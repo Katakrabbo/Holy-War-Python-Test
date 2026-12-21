@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import json
 import random
+import uuid
 import sys
 import threading
 import traceback
@@ -22,6 +23,7 @@ from holywar.core import card_play
 from holywar.core.engine import GameEngine, initial_match_flags
 from holywar.core.state import CardInstance, GameState, PlayerState
 from holywar.data.deck_builder import (
+    RELIGION_ALIASES,
     available_premade_decks,
     available_religions,
     delete_runtime_deck,
@@ -53,9 +55,12 @@ class WebGameSession:
         self.cards = load_cards_json(cards_path)
         self.seed = seed
         self.rng = random.Random(seed)
+        self.match_id = uuid.uuid4().hex
         self.engine: GameEngine | None = None
         self.mode = "ai"
+        self.religions = ("", "")
         self.ai_steps = 0
+        self.chain_start_seq = 0
         self.chain_active = False
         self._chain_enabled = [True, True]
         self._chain_auto = [False, False]
@@ -298,17 +303,20 @@ class WebGameSession:
             p1_name = str(payload.get("player_name") or "Pellegrino").strip() or "Pellegrino"
             default_p2_name = "Custode" if mode == "ai" else "Giocatore 2"
             p2_name = str(payload.get("opponent_name") or default_p2_name).strip() or default_p2_name
+            religions = (self._deck_religion(p1_deck), self._deck_religion(p2_deck))
             self.engine = GameEngine.create_new(
                 cards=self.cards,
                 p1_name=p1_name,
                 p2_name=p2_name,
-                p1_expansion=self._deck_religion(p1_deck),
-                p2_expansion=self._deck_religion(p2_deck),
+                p1_expansion=religions[0],
+                p2_expansion=religions[1],
                 p1_premade_deck_id=p1_deck,
                 p2_premade_deck_id=p2_deck,
                 seed=self.seed,
             )
+            self.religions = religions
             self.rng = random.Random(self.seed)
+            self.match_id = uuid.uuid4().hex
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [bool(payload.get("chain_enabled", True)), True]
@@ -325,6 +333,7 @@ class WebGameSession:
             return self.snapshot(message="Nuova partita avviata.")
 
     def test_editor(self) -> dict[str, Any]:
+        religions = {alias: name for name, aliases in RELIGION_ALIASES.items() for alias in aliases}
         unique: dict[str, Any] = {}
         for card in self.cards:
             key = card.name.strip().casefold()
@@ -334,6 +343,7 @@ class WebGameSession:
             "cards": [
                 {
                     **card.to_dict(),
+                    "religion": religions.get(card.expansion, card.expansion or "Neutre"),
                     "max_copies": (99 if card.card_type.strip().lower() == "token" else max_copies_for_crosses(card.crosses)),
                 }
                 for card in sorted(unique.values(), key=lambda item: item.name.casefold())
@@ -467,7 +477,9 @@ class WebGameSession:
                 seed=self.seed,
             )
             self.mode = mode
+            self.religions = ("", "")
             self.rng = random.Random(self.seed)
+            self.match_id = uuid.uuid4().hex
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [True, True]
@@ -711,6 +723,12 @@ class WebGameSession:
             "play_targeting": play_targeting,
             "play_requires_target": play_requires_target,
             "play_ready": play_ready,
+            "equipment": [
+                {"uid": item.uid, "name": item.definition.name, "effect": item.definition.effect_text}
+                for tag in inst.blessed if str(tag).startswith("equipped_by:")
+                if (item := self.engine.state.instances.get(tag.split(":", 1)[1])) is not None
+                and f"equipped_to:{uid}" in item.blessed
+            ],
             "blessed": list(inst.blessed),
             "cursed": list(inst.cursed),
         }
@@ -740,11 +758,11 @@ class WebGameSession:
         )
         return len(runtime_cards._collect_selectable_targets_for_manual_target(self.engine, player_idx, target))  # noqa: SLF001
 
-    def _candidate_label(self, uid: str, viewer_idx: int) -> str:
+    def _candidate_location(self, uid: str, viewer_idx: int) -> tuple[str, str]:
         assert self.engine is not None
         inst = self.engine.state.instances.get(uid)
         if inst is None:
-            return uid
+            return "", ""
         player = self.engine.state.players[inst.owner]
         side = "Tuo" if inst.owner == viewer_idx else "Avversario"
         if uid in player.deck:
@@ -765,11 +783,20 @@ class WebGameSession:
             zone = "Edificio"
         else:
             zone = "Zona effetto"
-        return f"{inst.definition.name} · {side} {zone}"
+        return side, zone
+
+    def _candidate_label(self, uid: str, viewer_idx: int) -> str:
+        side, zone = self._candidate_location(uid, viewer_idx)
+        if not side:
+            return uid
+        return f"{self.engine.state.instances[uid].definition.name} · {side} {zone}"
 
     def _candidate_option(self, uid: str, viewer_idx: int) -> dict[str, Any]:
         """Return both the target label and the complete public card preview."""
+        side, zone = self._candidate_location(uid, viewer_idx)
         return {
+            "side": side,
+            "zone": zone,
             "value": uid,
             "label": self._candidate_label(uid, viewer_idx),
             "card": self._card(uid),
@@ -1071,7 +1098,7 @@ class WebGameSession:
             if action.condition and not runtime_cards._eval_condition_node(context, player_idx, action.condition):  # noqa: SLF001
                 continue
             candidates = runtime_cards._collect_selectable_targets_for_manual_target(  # noqa: SLF001
-                self.engine, player_idx, target
+                self.engine, player_idx, target, source_uid=uid
             )
             minimum = runtime_cards._required_min_targets_for_manual_target(target)  # noqa: SLF001
             dynamic_max = self._dynamic_target_max(player_idx, target.max_targets_from)
@@ -1209,6 +1236,7 @@ class WebGameSession:
         return {
             "index": player_idx,
             "name": player.name,
+            "religion": self.religions[player_idx],
             "sin": player.sin,
             "inspiration": player.inspiration + player.temporary_inspiration,
             "deck_count": len(player.deck),
@@ -1332,6 +1360,7 @@ class WebGameSession:
         ]
         if not participants:
             return
+        self.chain_start_seq = len(self.engine.table_events)
         self.chain_active = True
         self.chain_participants = participants
         self.chain_priority_idx = participants[0]
@@ -1424,6 +1453,7 @@ class WebGameSession:
             "message": message,
             "game": {
                 "active_player": 0 if state.active_player == viewer_idx else 1,
+                "match_id": self.match_id,
                 "actual_active_player": state.active_player,
                 "viewer_index": viewer_idx,
                 "mode": self.mode,
@@ -1447,6 +1477,7 @@ class WebGameSession:
                     "enabled_players": list(self._chain_enabled),
                     "priority": 0 if self.chain_priority_idx == viewer_idx else 1,
                     "passes": self.chain_pass_count,
+                    "start_seq": self.chain_start_seq if self.chain_active else None,
                     "quick_cards": [state.players[viewer_idx].hand[index] for index in self._quick_hand_indexes(viewer_idx)]
                     if self.chain_active and self.chain_priority_idx == viewer_idx else [],
                 },
@@ -1461,7 +1492,17 @@ class WebGameSession:
                     self._player(viewer_idx, reveal_hand=True),
                     self._player(opponent_idx, reveal_hand=spectator, hide_field=hide_opponent_field),
                 ],
-                "logs": [] if hide_opponent_field else list(state.logs),
+                "events": [
+                    event for event in self.engine.table_events[-40:]
+                    if not hide_opponent_field or event["actor"] == viewer_idx
+                ],
+                "totals": None if state.winner is None or spectator else [
+                    {"plays": dict(self.engine.cards_played[i]), "sin": self.engine.sin_inflicted[i]}
+                    for i in range(2)
+                ],
+                "logs": [] if hide_opponent_field else [
+                    line for line in state.logs if not line.startswith("[DESTROY_TRACE]")
+                ],
             },
         }
 

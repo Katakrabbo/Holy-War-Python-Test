@@ -1074,6 +1074,8 @@ class RuntimeResolutionMixin:
         engine: GameEngine,
         owner_idx: int,
         target: TargetSpec,
+        *,
+        source_uid: str | None = None,
     ) -> list[str]:
         zones = [z for z in target.zones if str(z).strip()]
         if not zones:
@@ -1090,7 +1092,7 @@ class RuntimeResolutionMixin:
                 pool.extend(self._get_zone_cards(engine, scoped_owner, zone_name))
         # Preserve order but avoid duplicates.
         deduped_pool = list(dict.fromkeys(pool))
-        return self._filter_target_pool(engine, owner_idx, target, deduped_pool)
+        return self._filter_target_pool(engine, owner_idx, target, deduped_pool, source_uid=source_uid)
 
     # This method takes a pool of potential target UIDs and filters it according to the criteria defined in the target specification. It checks for name-based filters, type filters, cross value filters, strength filters, and other conditions that may be specified in the target's card filter. The method iterates through the pool of potential targets, applies all relevant filters, and returns a list of UIDs that match the criteria defined in the target specification. This filtered list represents the valid targets that can be selected by the player for manual selection.
     def _filter_target_pool(
@@ -1099,12 +1101,15 @@ class RuntimeResolutionMixin:
         owner_idx: int,
         target: TargetSpec,
         pool: list[str],
+        *,
+        source_uid: str | None = None,
     ) -> list[str]:
         needle_in = {_norm(v) for v in target.card_filter.name_in}
         needle = _norm(target.card_filter.name_contains or "")
         type_filter = {_norm(v) for v in target.card_filter.card_type_in}
         event_uid = str(engine.state.flags.get("_runtime_event_card", ""))
-        source_uid = str(engine.state.flags.get("_runtime_source_card", ""))
+        if source_uid is None:
+            source_uid = str(engine.state.flags.get("_runtime_source_card", ""))
         scoped_zones = [str(z).strip() for z in (target.zones if target.zones else [target.zone])]
         scoped_zone_keys = {_norm(z) for z in scoped_zones if z}
         non_field_move_zones = {"hand", "deck", "relicario", "reliquiary", "graveyard", "grave", "excommunicated", "excom"}

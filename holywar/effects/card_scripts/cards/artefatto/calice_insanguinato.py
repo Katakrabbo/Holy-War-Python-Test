@@ -40,7 +40,7 @@ def calice_endturn(self, engine, owner_idx, source_uid, targets, effect):
         engine.destroy_saint_by_uid(owner_idx, s_uid, cause="effect")
         destroyed += 1
     if destroyed > 0:
-        engine.gain_sin(1 - owner_idx, destroyed * 5)
+        engine.gain_sin(1 - owner_idx, destroyed * 5, source=owner_idx)
     return True
 
 

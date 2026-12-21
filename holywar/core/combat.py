@@ -214,7 +214,7 @@ def resolve_direct_attack(
     base_strength = max(0, attacker.definition.strength or 0)
     damage = engine.get_effective_strength(attacker_uid)
     sin_gain = _apply_sin_reduction_auras(engine, defender_idx, damage)
-    engine.gain_sin(defender_idx, sin_gain)
+    engine.gain_sin(defender_idx, sin_gain, source=player_idx)
     engine._emit_event(
         "on_this_card_deals_damage",
         player_idx,

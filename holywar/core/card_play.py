@@ -743,6 +743,7 @@ def quick_play(engine: "GameEngine", player_idx: int, hand_index: int, target: s
         if play_limit is not None:
             return play_limit
     uid = player.hand.pop(hand_index)
+    engine.state.log(f"T{engine.state.turn_number} · {player.name} risponde con {card.definition.name}.")
     emit_play_events(engine, player_idx, uid, ctype, target)
 
     if is_quick_override:

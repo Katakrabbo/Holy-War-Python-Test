@@ -6,6 +6,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from holywar.core.engine import ActionResult, GameEngine
+from holywar.effects.runtime import runtime_cards
 
 
 SAINT_TYPES = {"santo", "token"}

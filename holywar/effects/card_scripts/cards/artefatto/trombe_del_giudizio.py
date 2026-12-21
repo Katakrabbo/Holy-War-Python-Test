@@ -33,7 +33,7 @@ def trombe_del_giudizio_tick(self, engine, owner_idx, source_uid, targets, effec
     else:
         amount = 0
     if amount > 0:
-        engine.gain_sin(1 - owner_idx, amount)
+        engine.gain_sin(1 - owner_idx, amount, source=owner_idx)
     return True
 
 

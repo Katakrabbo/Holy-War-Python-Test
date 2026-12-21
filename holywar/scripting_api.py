@@ -642,7 +642,7 @@ class RuleAPI:
     def inflict_sin(self, player: int, amount: int) -> None:
         idx = int(player)
         old = int(self.state.players[idx].sin)
-        self.engine.gain_sin(idx, int(amount))
+        self.engine.gain_sin(idx, int(amount), source=self.controller_idx)
         self.emit("on_sin_changed", player=idx, old_value=old, new_value=self.state.players[idx].sin)
         self.emit("on_player_receives_sin", player=idx, amount=int(amount))
 

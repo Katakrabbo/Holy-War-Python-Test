@@ -28,6 +28,8 @@ class RuntimeEffectsTargetingMixin:
             engine: GameEngine,
             owner_idx: int,
             target: TargetSpec,
+            *,
+            source_uid: str | None = None,
         ) -> list[str]: ...
         def _filter_target_pool(
             self,
@@ -35,6 +37,8 @@ class RuntimeEffectsTargetingMixin:
             owner_idx: int,
             target: TargetSpec,
             pool: list[str],
+            *,
+            source_uid: str | None = None,
         ) -> list[str]: ...
         def resolve_enter(self, engine: GameEngine, player_idx: int, uid: str) -> object: ...
         def _target_owner_indices(self, owner_idx: int, owner_key: str | None) -> list[int]: ...
@@ -627,6 +631,8 @@ class RuntimeEffectsTargetingMixin:
         ]
         if target_uid and target_uid in engine.state.instances:
             target_inst = engine.state.instances[target_uid]
+            if f"equipped_by:{equipment_uid}" in target_inst.blessed:
+                engine.state.log(f"Equipaggiamento rimosso da {target_inst.definition.name} · {equipment.definition.name}.")
             target_inst.blessed = [
                 tag for tag in target_inst.blessed if str(tag) != f"equipped_by:{equipment_uid}"
             ]

@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="twilight.css">
   <link rel="stylesheet" href="screens.css">
   <link rel="stylesheet" href="duel.css">
+  <link rel="stylesheet" href="table.css">
+  <link rel="stylesheet" href="comfort.css">
 </head>
 
 <body>
@@ -48,9 +50,9 @@
             <h2>Avversario</h2>
           </div>
         </div>
-        <div class="resource-row">
-          <span><b>0</b> Peccato</span>
-          <span><b>0</b> Deck</span>
+        <div class="sin-meter">
+          <span>Peccato</span><strong>0</strong><small>/ 100</small>
+          <progress aria-label="Peccato" max="100" value="0"></progress>
         </div>
       </aside>
 
@@ -66,13 +68,16 @@
         <div class="side-actions">
           <button class="button button-primary" id="chain-pass-button" type="button" hidden>Passa priorità</button>
           <button class="button button-primary" id="end-turn-button" type="button">Termina turno</button>
+          <button class="button button-quiet" id="retry-ai" hidden type="button">Riprova mossa CPU</button>
           <button class="button button-danger" id="surrender-button" type="button">Resa</button>
         </div>
       </aside>
 
       <section class="board" aria-label="Campo di gioco">
         <div class="preparation-fog" id="preparation-fog" hidden aria-live="polite">
-          <strong>CAMPO AVVERSARIO NASCOSTO</strong>
+          <canvas id="veil" aria-hidden="true"></canvas>
+          <div class="veil-mark" aria-hidden="true">✦</div>
+          <strong>Schieramento avversario coperto</strong>
           <span>Verr&agrave; rivelato dopo il lancio della moneta.</span>
         </div>
         <div class="territory territory-enemy">
@@ -86,6 +91,8 @@
         </div>
 
         <div class="battlefield">
+          <div class="action-zone rival" aria-live="polite" hidden></div>
+          <div class="action-zone own" aria-live="polite" hidden></div>
           <span class="zone-title battlefield-title">Campo dei Santi</span>
           <div class="field-rails" aria-label="Deck, cimiteri e carte scomunicate">
             <div class="field-side-group">
@@ -195,6 +202,7 @@
 
           <div class="effect-box">
             <small>EFFETTO</small>
+            <div id="equipment-list"></div>
             <p id="preview-effect">Seleziona una carta per consultarne l'effetto.</p>
           </div>
 
@@ -219,9 +227,9 @@
             <h2>Giocatore</h2>
           </div>
         </div>
-        <div class="resource-row">
-          <span><b>0</b> Peccato</span>
-          <span><b>0</b> Deck</span>
+        <div class="sin-meter">
+          <span>Peccato</span><strong>0</strong><small>/ 100</small>
+          <progress aria-label="Peccato" max="100" value="0"></progress>
         </div>
       </aside>
     </section>
@@ -238,17 +246,22 @@
     <p class="eyebrow">&#10022; &nbsp; GIOCO DI CARTE &nbsp; &#10022;</p>
     <h2>HOLY WAR</h2>
     <div class="main-menu-actions">
-      <button class="button button-primary" id="menu-single-player" type="button">Giocatore singolo</button>
-      <button class="button button-quiet" id="menu-local-multiplayer" type="button">Duello locale</button>
-      <button class="button button-quiet" id="menu-online-multiplayer" type="button">Duello online</button>
+      <button class="button button-primary" id="menu-play" aria-expanded="false" aria-controls="play-modes">Gioca</button>
+      <div id="play-modes" hidden>
+        <button class="button button-quiet" id="menu-single-player" type="button">Giocatore singolo</button>
+        <button class="button button-quiet" id="menu-local-multiplayer" type="button">Duello locale</button>
+        <button class="button button-quiet" id="menu-online-multiplayer" type="button">Duello online</button>
+      </div>
       <button class="button button-quiet" id="menu-deck-editor" type="button">Deck Editor</button>
+      <button class="button button-quiet" id="menu-catalogue" type="button">Catalogo</button>
       <button class="button button-quiet" id="menu-test-field" type="button">Campo di prova</button>
+      <button class="button button-quiet" id="menu-statistics">Statistiche</button>
       <button class="button button-quiet" id="menu-tutorial">Tutorial</button>
       <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
       <button class="button button-quiet" id="menu-history">Storico e replay</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
-      <button class="button button-danger" id="menu-close" type="button">Chiudi</button>
+      <button class="button button-danger" id="menu-close" type="button">Esci</button>
     </div>
   </dialog>
 
@@ -545,14 +558,42 @@
 
   <dialog id="help-dialog" class="codex">
     <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2 id="book-title">Guida di gioco</h2></div>
+      <button class="button button-danger" id="reset-lessons" hidden>Azzera tutorial</button>
       <button class="button button-quiet" data-close-dialog>Indietro</button></div>
     <div class="book-layout"><div class="book-index"><input id="book-search" aria-label="Cerca nella guida" type="search" placeholder="Cerca una regola…">
         <nav id="chapters"></nav><p id="no-results" hidden>Nessun capitolo trovato.</p></div><article id="lesson"></article></div>
+  </dialog>
+  <dialog id="statistics" class="codex">
+    <div class="dialog-heading"><h2>Statistiche</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div id="records"></div>
   </dialog>
   <dialog id="archive" class="codex">
     <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2>Storico e replay</h2></div>
       <button class="button button-quiet" data-close-dialog>Indietro</button></div>
     <div class="book-layout"><nav id="matches"></nav><article id="replay"></article></div>
+  </dialog>
+
+  <dialog id="catalogue" class="codex" aria-labelledby="catalogue-title">
+    <header><h2 id="catalogue-title">Catalogo</h2><output></output>
+      <button class="button button-quiet" data-close-dialog="catalogue">Torna al menu</button>
+    </header>
+    <div class="catalogue-filters">
+      <input type="search" placeholder="Cerca per nome o effetto" aria-label="Nome o effetto">
+      <select aria-label="Religione"><option value="">Tutte le religioni</option></select>
+      <select aria-label="Tipo"><option value="">Tutti i tipi</option></select>
+      <select aria-label="Croci"><option value="">Tutte le croci</option></select>
+      <button class="button button-quiet">Azzera filtri</button>
+    </div>
+    <div class="catalogue-body">
+      <nav aria-label="Carte"></nav>
+      <aside>
+        <div id="catalogue-preview" class="card-preview">
+          <span class="preview-type"></span><div class="preview-symbol"></div>
+          <h2></h2><div class="preview-stats"></div>
+        </div>
+        <strong></strong><p></p>
+      </aside>
+    </div>
   </dialog>
 
   <dialog id="pause-dialog" class="pause-dialog">
@@ -661,9 +702,12 @@
     </form>
   </dialog>
 
+  <script src="card_faces.js"></script>
   <script src="live.js"></script>
+  <script src="comfort.js"></script>
   <script src="demonstrations.js"></script>
   <script src="academy.js"></script>
+  <script src="catalogue.js"></script>
   <script src="archive.js"></script>
 </body>
 

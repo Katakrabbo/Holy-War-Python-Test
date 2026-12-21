@@ -71,7 +71,7 @@ def cataclisma_ciclico(self, engine, owner_idx, source_uid, targets, effect):
     target_name = engine.state.instances[target_uid].definition.name
     engine.destroy_saint_by_uid(target_owner, target_uid, cause="effect")
     if target_owner == owner_idx:
-        engine.gain_sin(opp_idx, 2)
+        engine.gain_sin(opp_idx, 2, source=owner_idx)
         engine.state.log(
             f"Cataclisma Ciclico distrugge {target_name}: +2 Peccato a {engine.state.players[opp_idx].name}."
         )

@@ -30,7 +30,7 @@ class RuntimeEffectsResourcesMixin:
             if target not in {0, 1}:
                 target = owner_idx
             amount = max(0, int(effect.amount))
-            engine.gain_sin(target, amount)
+            engine.gain_sin(target, amount, source=owner_idx)
             if amount > 0:
                 engine._emit_event(
                     "on_sin_inflicted",
@@ -43,7 +43,7 @@ class RuntimeEffectsResourcesMixin:
         if action == "inflict_sin":
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
             amount = max(0, int(effect.amount))
-            engine.gain_sin(target, amount)
+            engine.gain_sin(target, amount, source=owner_idx)
             if amount > 0:
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
@@ -74,7 +74,7 @@ class RuntimeEffectsResourcesMixin:
             if amount <= 0:
                 return True
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
-            engine.gain_sin(target, amount)
+            engine.gain_sin(target, amount, source=owner_idx)
             if amount > 0:
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
@@ -105,7 +105,7 @@ class RuntimeEffectsResourcesMixin:
                 return True
 
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
-            engine.gain_sin(target, amount)
+            engine.gain_sin(target, amount, source=owner_idx)
             if amount > 0:
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
                 engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
@@ -135,7 +135,7 @@ class RuntimeEffectsResourcesMixin:
             if amount <= 0:
                 return True
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
-            engine.gain_sin(target, amount)
+            engine.gain_sin(target, amount, source=owner_idx)
             return True
         if action == "inflict_sin_to_target_owners":
             per_card = max(0, int(effect.amount))
@@ -150,7 +150,7 @@ class RuntimeEffectsResourcesMixin:
             for p_idx, qty in counts.items():
                 if qty > 0:
                     amount = per_card * qty
-                    engine.gain_sin(p_idx, amount)
+                    engine.gain_sin(p_idx, amount, source=owner_idx)
                     engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
                     engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(p_idx)}"] = amount
                     engine.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"] = (

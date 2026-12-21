@@ -226,6 +226,7 @@ class GUITargetingMixin:
                 self.engine,
                 player_idx,
                 target_spec,
+                source_uid=uid,
             )
         else:
             candidates = self._guided_target_candidates(uid)

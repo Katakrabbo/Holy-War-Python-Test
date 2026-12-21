@@ -431,7 +431,7 @@ class RuntimeEffectsCombatMixin:
                 amount = max(0, int(event_inst.definition.faith or 0))
                 if amount <= 0:
                     return True
-                engine.gain_sin(int(event_inst.owner), amount)
+                engine.gain_sin(int(event_inst.owner), amount, source=owner_idx)
                 return True
             if action == "reveal_stored_card":
                 store_name = str(effect.stored or "").strip()

@@ -58,6 +58,7 @@ async function api(path, payload) {
 
 function cardTheme(type = "") {
   const normalized = type.toLocaleLowerCase("it");
+  if (normalized.includes("innata")) return "innate";
   if (normalized.includes("santo") || normalized.includes("token")) return "saint";
   if (normalized.includes("artefatto")) return "artifact";
   if (normalized.includes("edificio")) return "building";
@@ -113,23 +114,25 @@ function previewStat(label, current, base) {
   return `<span>${label} <b class="stat-current${tone}">${current}</b>${original}</span>`;
 }
 
+function renderPreview(preview, card) {
+  preview.className = `card-preview ${cardTheme(card.type)}`;
+  preview.querySelector(".preview-symbol").innerHTML = crestFor(cardTheme(card.type));
+  preview.querySelector(".preview-type").textContent = card.type.toUpperCase();
+  preview.querySelector("h2").textContent = card.name;
+  const stats = [`<span>Costo <b>${card.cost ?? "–"}</b></span>`];
+  if (card.strength != null) stats.push(previewStat("Forza", card.strength, card.base_strength));
+  if (card.faith != null) stats.push(previewStat("Fede", card.faith, card.base_faith));
+  preview.querySelector(".preview-stats").innerHTML = stats.join("");
+}
+
 function showCard(card, element = null) {
   if (!card || card.hidden) return;
   ui.selectedUid = card.uid;
   $$(".game-card.selected, .mini-card.selected").forEach(node => node.classList.remove("selected"));
   element?.classList.add("selected");
-  const preview = $("#card-preview");
-  preview.className = `card-preview ${cardTheme(card.type)}`;
-  preview.querySelector(".preview-symbol").textContent = {
-    saint: "✦", artifact: "◈", building: "♜", blessing: "☀", curse: "☾",
-  }[cardTheme(card.type)];
-  $("#preview-type").textContent = card.type.toUpperCase();
-  $("#preview-name").textContent = card.name;
+  renderPreview($("#card-preview"), card);
+  showEquipment(card);
   $("#preview-effect").textContent = card.effect || "Nessun testo effetto.";
-  const stats = [`<span>Costo <b>${card.cost ?? "–"}</b></span>`];
-  if (card.strength != null) stats.push(previewStat("Forza", card.strength, card.base_strength));
-  if (card.faith != null) stats.push(previewStat("Fede", card.faith, card.base_faith));
-  $("#preview-stats").innerHTML = stats.join("");
   $(".inspector").classList.add("open");
 }
 
@@ -155,11 +158,11 @@ function makeUnit(card, side, token, label) {
   button.dataset.uid = card.uid;
   button.dataset.token = token;
   button.dataset.side = side;
-  button.innerHTML = `<strong>${card.name}</strong><span class="stats">✦ ${card.strength ?? "–"}&nbsp;&nbsp; ◈ ${card.faith ?? "–"}</span>`;
+  fillCardFace(button, card);
+  markEquipment(button, card);
   if (side === "player") button.draggable = true;
   button.addEventListener("click", () => selectOrTarget(card, button));
   button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
-  fitCardName(button.querySelector("strong"));
   return button;
 }
 
@@ -190,7 +193,8 @@ function makeSupport(card, side, token, className, building = false) {
   button.dataset.token = token;
   button.dataset.side = side;
   if (!building && side === "player") button.dataset.dropTarget = token;
-  button.innerHTML = `<span>${card.name}</span>`;
+  fillCardFace(button, card);
+  markEquipment(button, card);
   button.addEventListener("click", () => selectOrTarget(card, button));
   button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
   return button;
@@ -216,10 +220,7 @@ function makeHandCard(card) {
   button.dataset.uid = card.uid;
   button.dataset.side = "player";
   button.draggable = true;
-  const stats = card.strength != null
-    ? `<span class="stats">✦ ${card.strength}&nbsp;&nbsp; ◈ ${card.faith ?? "–"}</span>`
-    : `<span class="card-hint">${ready ? (responding ? "Rispondi" : "Giocabile") : "In attesa"}</span>`;
-  button.innerHTML = `<small>${card.type.toUpperCase()} · <i class="inspiration-symbol" aria-hidden="true"></i> ${card.cost ?? "–"}</small><strong>${card.name}</strong>${stats}`;
+  fillCardFace(button, card, true);
   button.addEventListener("click", () => {
     showCard(card, button);
     if (ui.placement) clearInteractionState();
@@ -232,9 +233,12 @@ function makeHandCard(card) {
 function updateSummary(selector, player) {
   const panel = $(selector);
   panel.querySelector("h2").textContent = player.name;
-  const values = panel.querySelectorAll(".resource-row b");
-  values[0].textContent = player.sin;
-  values[1].textContent = player.deck_count;
+  const meter = panel.querySelector(".sin-meter");
+  meter.dataset.religion = player.religion || "";
+  meter.title = [player.religion, "A 100 Peccato perdi la partita"].filter(Boolean).join(" · ");
+  meter.classList.toggle("danger", player.sin >= 80);
+  meter.querySelector("strong").textContent = player.sin;
+  meter.querySelector("progress").value = player.sin;
 }
 
 function updateZoneButtons(player, owner) {
@@ -277,7 +281,9 @@ function renderLog(logs) {
   list.replaceChildren(...[...logs].reverse().map((message, index) => {
     const item = document.createElement("li");
     const time = document.createElement("time");
-    time.textContent = index === 0 ? "Adesso" : "Prima";
+    time.textContent = index === 0 ? "Ora" : "#" + (logs.length - index);
+    if (/distrutt|peccato|danno/i.test(message)) item.classList.add("loss");
+    else if (/gioca|evoca|attiva|equipagg/i.test(message)) item.classList.add("entry");
     item.append(time, document.createTextNode(message));
     return item;
   }));
@@ -297,10 +303,12 @@ function animateTable(before) {
   for (const [uid, {node, rect}] of after) {
     const old = before.get(uid);
     if (!old || old.node.dataset.token !== node.dataset.token) {
-      const dx = old ? old.rect.left - rect.left : 0;
-      const dy = old ? old.rect.top - rect.top : 22;
+      const rival = !old && node.dataset.side === "opponent";
+      const origin = rival ? $(".enemy-hand").getBoundingClientRect() : old?.rect;
+      const dx = origin ? origin.left + (origin.width - rect.width)/2 - rect.left : 0;
+      const dy = origin ? origin.top - rect.top : 22;
       node.animate([{translate:dx+"px "+dy+"px",opacity:.25,scale:.82},
-        {translate:"0 0",opacity:1,scale:1}], {duration:340,easing:"ease-out"});
+        {translate:"0 0",opacity:1,scale:1}], {duration:rival ? 740 : 340,easing:"ease-out"});
     } else if (node.textContent !== old.node.textContent) {
       node.animate([{filter:"brightness(2)"},{filter:"brightness(1)"}], 380);
     }
@@ -321,6 +329,7 @@ function animateTable(before) {
 function render(data) {
   if (!data?.game) return;
   showGameScreen();
+  $("#card-context-menu").hidden = true;
   const previous = ui.state;
   const oldCards = captureTable();
   ui.state = data.game;
@@ -350,8 +359,9 @@ function render(data) {
     button.style.setProperty("--arc", offset * offset * .45 + "px");
     return button;
   }));
+  presentActions(previous, ui.state);
   renderLog(ui.state.logs);
-  if (previous && previous.viewer_index === ui.state.viewer_index) animateTable(oldCards);
+  if (previous?.match_id === ui.state.match_id && previous?.viewer_index === ui.state.viewer_index) animateTable(oldCards);
 
   const active = ui.state.players[ui.state.active_player];
   $("#turn-label").textContent = ui.state.winner == null
@@ -378,6 +388,10 @@ function render(data) {
   }
   const bar = $("#response-bar");
   bar.hidden = chainPass.hidden || !ui.state.can_act;
+  const links = (ui.state.events || []).filter(e => e.seq >= ui.state.chain.start_seq);
+  const caption = bar.querySelector("strong");
+  caption.textContent = links.length ? "Rispondi a " + links.at(-1).name : "Puoi rispondere";
+  caption.title = links.map(e => ui.state.players.find(p=>p.index === e.actor).name + " · " + e.name).join(" → ");
   const responses = player.hand.filter(card => ui.state.chain.quick_cards.includes(card.uid));
   $("#response-cards").replaceChildren(...responses.map(card => {
     const button = document.createElement("button");
@@ -406,22 +420,32 @@ function render(data) {
     if (selected) showCard(selected, $(`[data-uid="${CSS.escape(ui.selectedUid)}"]`));
   }
   renderRuntimeDecision(ui.state.decision);
-  scheduleAiStep();
+  const failed = data.ok === false && data.message?.startsWith("Errore durante la risoluzione");
+  $("#retry-ai").hidden = !failed || !ui.state.ai_pending;
+  clearTimeout(ui.aiTimer);
+  if (!failed) scheduleAiStep();
 }
+
+$("#retry-ai").onclick = () => {
+  $("#retry-ai").hidden = true;
+  scheduleAiStep();
+};
 
 function scheduleAiStep() {
   clearTimeout(ui.aiTimer);
   ui.aiTimer = null;
-  if (!ui.state?.ai_pending || ui.state?.decision) return;
+  if (!ui.state?.ai_pending || ui.state?.decision || $(".app-shell").hidden) return;
   ui.aiTimer = setTimeout(async () => {
     try {
+      if ($(".app-shell").hidden) return;
+      if ($("dialog[open]")) return scheduleAiStep();
       const data = await api("/api/ai-step", {});
       render(data);
       if (data.message && data.message !== "AI passa.") setMessage(data.message, !data.ok);
     } catch (error) {
       setMessage(error.message, true);
     }
-  }, 1000);
+  }, ui.state.chain.active ? 1250 : 1750);
 }
 
 function showEffectChoicePreview(card, selector) {
@@ -464,7 +488,9 @@ function makeEffectChoiceContent(option, previewSelector) {
     `<span title="Attacco">✦ ${option.card.strength ?? "–"}</span>`,
     `<span title="Fede">◈ ${option.card.faith ?? "–"}</span>`
   ].join("");
-  content.append(name, location, stats);
+  content.title = [option.label, option.card.effect].filter(Boolean).join("\n");
+  if (option.zone) location.textContent = option.zone;
+  content.append(location, name, stats);
   content.addEventListener("mouseenter", () => showEffectChoicePreview(option.card, previewSelector));
   return content;
 }
@@ -519,6 +545,7 @@ function renderRuntimeDecision(decision) {
       return label;
     }));
   }
+  organizeChoices(options, decision.options);
   const firstCard = decision.options.find(option => option.card)?.card;
   if (firstCard) showEffectChoicePreview(firstCard, "#runtime-choice-preview");
   $("#cancel-runtime-decision").hidden = !decision.allow_cancel;
@@ -602,10 +629,15 @@ document.addEventListener("dragstart", event => {
   if (!card) return event.preventDefault();
   if (source.matches(".hand-card")) {
     if (source.classList.contains("unavailable")) return event.preventDefault();
-    const targets = validPlayTargets(card);
-    if (!targets.length) return event.preventDefault();
-    ui.drag = { type: "play", uid: card.uid, targets };
-    lightPlacements(card, targets);
+    if (["Benedizione", "Maledizione"].includes(card.type)) {
+      ui.drag = { type: "spell", uid: card.uid };
+      $(".battlefield").classList.add("spell-ready");
+    } else {
+      const targets = validPlayTargets(card);
+      if (!targets.length) return event.preventDefault();
+      ui.drag = { type: "play", uid: card.uid, targets };
+      lightPlacements(card, targets);
+    }
   } else if (source.dataset.side === "player" && source.closest(".player-attack-line, .player-defense-line")) {
     const targets = card.attack_targets || [];
     if (!targets.length) return event.preventDefault();
@@ -637,8 +669,19 @@ function resolveDropElement(event) {
   }, null)?.element || null;
 }
 
+function handleSpellDrag(event) {
+  if (!event.target.closest(".battlefield")) return;
+  event.preventDefault();
+  if (event.type === "drop") {
+    const card = cardByUid(ui.drag.uid);
+    clearInteractionState();
+    if (card) beginPlay(card);
+  }
+}
+
 document.addEventListener("dragover", event => {
   if (!ui.drag) return;
+  if (ui.drag.type === "spell") return handleSpellDrag(event);
   const target = resolveDropElement(event);
   const token = target?.dataset.directAttack || target?.dataset.dropTarget || target?.dataset.token;
   if (!target || !ui.drag.targets.includes(token) || (ui.drag.type === "play" && !target.classList.contains("drop-valid"))) return;
@@ -651,6 +694,7 @@ document.addEventListener("dragleave", event => event.target.closest(".drop-hove
 
 document.addEventListener("drop", event => {
   if (!ui.drag) return;
+  if (ui.drag.type === "spell") return handleSpellDrag(event);
   const target = resolveDropElement(event);
   const token = target?.dataset.directAttack || target?.dataset.dropTarget || target?.dataset.token;
   if (!target || !ui.drag.targets.includes(token) || (ui.drag.type === "play" && !target.classList.contains("drop-valid"))) return;
@@ -666,6 +710,7 @@ document.addEventListener("drop", event => {
 document.addEventListener("dragend", clearInteractionState);
 
 function clearInteractionState() {
+  $(".battlefield").classList.remove("spell-ready");
   $$(".drop-valid, .drop-hover, .attack-target, .dragging").forEach(node => node.classList.remove("drop-valid", "drop-hover", "attack-target", "dragging"));
   ui.drag = null;
   ui.placement = null;
@@ -700,6 +745,10 @@ function selectOrTarget(card, element) {
     return;
   }
   showCard(card, element);
+  const inspector = $(".card-inspector-pane");
+  inspector.scrollTop = card.equipment?.length
+    ? $("#equipment-list").getBoundingClientRect().top - inspector.getBoundingClientRect().top + inspector.scrollTop - 14
+    : 0;
 }
 
 function setTarget(uid, element = null) {
@@ -742,6 +791,7 @@ $("#cancel-targets-button").addEventListener("click", cancelTargeting);
 
 function openContextMenu(event, card, element) {
   event.preventDefault();
+  if (ui.placement) clearInteractionState();
   showCard(card, element);
   ui.contextCard = { card, element };
   const menu = $("#card-context-menu");
@@ -751,8 +801,16 @@ function openContextMenu(event, card, element) {
   $("#activate-effect-button").disabled = !ui.state.can_act || (isHand
     ? element.classList.contains("unavailable") : !card.can_activate);
   menu.hidden = false;
-  menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - 205))}px`;
-  menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - 115))}px`;
+  const edge = 10;
+  menu.style.left = menu.style.top = "0px";
+  const {width, height} = menu.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const x = event.clientX + width + edge > viewport.clientWidth ? event.clientX - width : event.clientX;
+  const above = (isHand ? element.getBoundingClientRect().top : event.clientY) - height - edge;
+  const y = isHand || event.clientY + height + edge > viewport.clientHeight
+    ? above : event.clientY + 6;
+  menu.style.left = Math.max(edge, Math.min(x, viewport.clientWidth - width - edge)) + "px";
+  menu.style.top = Math.max(edge, Math.min(y, viewport.clientHeight - height - edge)) + "px";
 }
 
 function openEffectSelection(card, steps, action) {
@@ -767,7 +825,11 @@ function openEffectSelection(card, steps, action) {
     const fieldset = document.createElement("fieldset");
     fieldset.className = "effect-selection-step";
     const legend = document.createElement("legend");
-    legend.textContent = steps.length > 1 ? `Scelta ${stepIndex + 1} · ${step.zone}` : step.zone;
+    const zone = ({field:"Terreno",deck:"Reliquiario",hand:"Mano",graveyard:"Cimitero",
+      excommunicated:"Scomunicate",attack:"Attacco",defense:"Difesa"})[step.zone] || step.zone;
+    const types = [...new Set(step.candidates.map(c=>c.card?.type).filter(Boolean))];
+    legend.textContent = [steps.length > 1 && "Scelta " + (stepIndex+1), zone,
+      types.length === 1 && types[0]].filter(Boolean).join(" · ");
     const rule = document.createElement("p");
     rule.className = "effect-selection-rule";
     rule.textContent = step.minimum === step.maximum
@@ -803,6 +865,7 @@ function openEffectSelection(card, steps, action) {
         list.append(label);
       });
     }
+    organizeChoices(list, step.candidates);
     fieldset.append(legend, rule, list);
     return fieldset;
   }));
@@ -2095,8 +2158,17 @@ async function boot() {
 
 // Keep the full hand and both support columns visible on laptop displays.
 function fitTable() {
-  const scale = Math.max(.76, Math.min(1, innerWidth / 1480, innerHeight / 915));
-  $(".app-shell").style.zoom = innerWidth >= 1024 ? scale : 1;
+  const scale = Math.min(1, innerWidth / 1440, innerHeight / 938);
+  const shell = $(".app-shell");
+  shell.style.zoom = innerWidth >= 1024 ? scale : 1;
+  shell.style.setProperty("--table-width", Math.floor(innerWidth / Number(shell.style.zoom)) + "px");
+  shell.style.setProperty("--table-height", Math.floor(innerHeight / Number(shell.style.zoom)) + "px");
+  $("#card-context-menu").hidden = true;
+  const sky = $("#citadel");
+  const veil = $("#veil");
+  veil.width = sky.width;
+  veil.height = sky.height;
+  veil.getContext("2d").drawImage(sky, 0, 0);
 }
 window.addEventListener("resize", fitTable);
 fitTable();

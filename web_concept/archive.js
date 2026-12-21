@@ -4,27 +4,41 @@ const matchArchive = (() => {
   let recording, timer, database;
   function openDatabase() {
     if (!database) database = new Promise((resolve, reject) => {
-      const request = indexedDB.open("holywar-matches", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("games", {keyPath:"id"});
+      const request = indexedDB.open("holywar-matches", 2);
+      request.onupgradeneeded = () => {
+        for (const store of ["games","stats"]) {
+          if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store,{keyPath:"id"});
+        }
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     return database;
   }
-  async function access(method, ...args) {
+  async function access(method, store = "games", value) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("games", method === "getAll" ? "readonly" : "readwrite");
-      const request = tx.objectStore("games")[method](...args);
+      const tx = db.transaction(store, method === "getAll" ? "readonly" : "readwrite");
+      const request = tx.objectStore(store)[method](...(value ? [value] : []));
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error);
     });
   }
   function start() {
-    recording = {id: Date.now(), frames: []};
+    recording = {id: Date.now(), frames: [], peaks: {}};
   }
   function record(game) {
     if (!recording || game.spectator || !["ai","local","online"].includes(game.mode)) return;
+    const seat = game.mode === "local" ? 0 : game.viewer_index;
+    const player = game.players.find(p => p.index === seat);
+    if (!player) return;
+    for (const card of [...player.attack,...player.defense]) {
+      if (!card || card.hidden) continue;
+      for (const stat of ["strength","faith"]) {
+        if (card[stat] != null && card[stat] > (recording.peaks[stat]?.value ?? -Infinity))
+          recording.peaks[stat] = {name:card.name,value:card[stat]};
+      }
+    }
     const playerView = p => ({
       name:p.name, sin:p.sin, inspiration:p.inspiration, deck:p.deck_count, hand:p.hand_count,
       hidden:p.field_hidden,
@@ -40,7 +54,13 @@ const matchArchive = (() => {
     recording.frames.push(frame);
     if (game.winner == null) return;
     recording.mode = game.mode;
-    access("put",recording).catch(() => setMessage("Storico locale non disponibile.",true));
+    const stats = {
+      id:recording.id, mode:game.mode, duration:Math.max(0,Date.now()-recording.id),
+      won:game.players[game.winner]?.index === seat, opponent:game.players.find(p=>p.index!==seat).name,
+      peaks:recording.peaks, ...game.totals?.[seat]
+    };
+    Promise.all([access("put","games",recording),access("put","stats",stats)])
+      .catch(() => setMessage("Salvataggio locale incompleto.",true));
     recording = null;
   }
   function node(tag, label, parent, style = "") {
@@ -125,6 +145,56 @@ const matchArchive = (() => {
       }
     } catch { pane.textContent = "Archivio non disponibile. Controlla le autorizzazioni per i dati locali."; }
   }
+  async function statistics() {
+    const pane = $("#records");
+    pane.replaceChildren();
+    try {
+      const games = (await access("getAll","stats")).reverse();
+      const wins = games.filter(g=>g.won).length;
+      const seconds = Math.floor(games.reduce((sum,g)=>sum+g.duration,0)/1000);
+      const minutes = Math.floor(seconds/60);
+      const cards = new Map();
+      for (const game of games) {
+        for (const [name,n] of Object.entries(game.plays || {})) cards.set(name,(cards.get(name)||0)+n);
+      }
+      const totals = node("div","",pane,"record-grid");
+      const summary = [
+        ["Partite",games.length],["Vittorie / sconfitte",wins+" / "+(games.length-wins)],
+        ["Vittorie",games.length ? (100*wins/games.length).toFixed(1)+"%" : "—"],
+        ["Tempo in partita",minutes ? Math.floor(minutes/60)+" h "+minutes%60+" min" : seconds+" s"],
+        ["Peccato inflitto",games.reduce((sum,g)=>sum+(g.sin||0),0)]
+      ];
+      for (const [label,value] of summary) node("strong",String(value),node("div",label,totals));
+      const columns = node("div","",pane,"record-columns");
+      const best = node("section","",columns);
+      node("h3","Primati sul campo",best);
+      for (const [stat,label] of [["strength","Attacco"],["faith","Fede"]]) {
+        const peak = games.map(g=>g.peaks[stat]).filter(Boolean).sort((a,b)=>b.value-a.value)[0];
+        node("p",label+"  ·  "+(peak ? peak.name+"  "+peak.value : "—"),best);
+      }
+      node("h3","Carte più giocate",best);
+      for (const [name,count] of [...cards].sort((a,b)=>b[1]-a[1]).slice(0,5)) node("p",name+"  × "+count,best);
+      const recent = node("section","",columns);
+      node("h3","Ultime 10 partite",recent);
+      for (const game of games.slice(0,10)) {
+        const line = node("p","",recent);
+        node("b",game.won ? "Vinta" : "Persa",line,game.won ? "win" : "loss");
+        line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase());
+      }
+      node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. In locale segui il giocatore 1. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
+      if (games.length) node("button","Azzera statistiche",pane,"button button-danger").onclick = async () => {
+        if (!confirm("Eliminare le statistiche? Storico e replay saranno conservati.")) return;
+        try { await access("clear","stats"); await statistics(); }
+        catch { pane.textContent = "Impossibile azzerare le statistiche."; }
+      };
+    } catch { pane.textContent = "Statistiche locali non disponibili."; }
+  }
+  $("#menu-statistics").onclick = () => {
+    $("#main-menu-dialog").close();
+    $("#statistics").showModal();
+    statistics();
+  };
+  $("#statistics").onclose = openMainMenu;
   $("#menu-history").onclick = () => {
     $("#main-menu-dialog").close();
     panel.showModal();

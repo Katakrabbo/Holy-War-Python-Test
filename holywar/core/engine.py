@@ -53,6 +53,10 @@ class GameEngine:
     # Initializes the engine with a game state and runtime bookkeeping.
     def __init__(self, state: GameState, seed: int | None = None):
         self.state = state
+        # Public presentation data, separate from rule flags and private choices.
+        self.table_events = []
+        self.sin_inflicted = [0, 0]
+        self.cards_played = [{}, {}]
         self.rng = random.Random(seed)
         self.choose_battle_survival_from_graveyard: Optional[
             Callable[[int, str, list[str]], Optional[str]]
@@ -111,8 +115,32 @@ class GameEngine:
         inst.exhausted = False
 
     # Dispatches a gameplay event to the scripting runtime and aliases.
+    def record_table_action(self, kind: str, actor: int, uid: str) -> None:
+        inst = self.state.instances.get(uid)
+        if inst is None:
+            return
+        card = inst.definition
+        if kind == "play":
+            counts = self.cards_played[actor]
+            counts[card.name] = counts.get(card.name, 0) + 1
+        if kind == "attack":
+            self.state.log(f"T{self.state.turn_number} · {self.state.players[actor].name} attacca con {card.name}.")
+        self.table_events.append({
+            "seq": len(self.table_events) + 1, "actor": actor, "turn": self.state.turn_number,
+            "kind": kind, "uid": uid, "name": card.name, "type": card.card_type,
+            "preparation": self.state.phase == "preparation",
+        })
+
     def _emit_event(self, event: str, actor_idx: int, **payload) -> None:
         
+        if event in {"on_card_played", "on_attack_declared"}:
+            self.record_table_action("play" if event == "on_card_played" else "attack",
+                                     actor_idx, payload.get("card", ""))
+        elif event == "on_player_equips_card":
+            item = self.state.instances.get(payload.get("equipment"))
+            host = self.state.instances.get(payload.get("target"))
+            if host and item:
+                self.state.log(f"{host.definition.name} equipaggia {item.definition.name}.")
         if event == "on_card_sent_to_graveyard":
             card_uid = str(payload.get("card", "")).strip()
             from_zone = str(payload.get("from_zone", "")).strip().lower()
@@ -150,7 +178,7 @@ class GameEngine:
         # Skip noise for ordinary board placement tokens.
         if raw.lower() in {"a1", "a2", "a3", "d1", "d2", "d3", "r1", "r2", "r3", "r4", "b"}:
             return ""
-        uid_hits = re.findall(r"c\d{5}", raw)
+        uid_hits = re.findall(r"(?:c|test)\d{5}", raw)
         if not uid_hits:
             return raw
         names: list[str] = []
@@ -158,10 +186,18 @@ class GameEngine:
             inst = self.state.instances.get(uid)
             if inst is None:
                 continue
-            names.append(inst.definition.name)
+            player = self.state.players[inst.owner]
+            if uid in player.hand or uid in player.deck or uid in player.white_deck:
+                names.append("Carta coperta")
+            elif uid in player.attack:
+                names.append(f"{inst.definition.name} (Attacco {player.attack.index(uid)+1})")
+            elif uid in player.defense:
+                names.append(f"{inst.definition.name} (Difesa {player.defense.index(uid)+1})")
+            else:
+                names.append(inst.definition.name)
         if not names:
             return raw
-        return f"{raw} ({', '.join(dict.fromkeys(names))})"
+        return ", ".join(names)
 
     def _clean_effect_outcome(self, source_name: str, message: str | None) -> str:
         text = str(message or "").strip()
@@ -292,7 +328,7 @@ class GameEngine:
             inst = self.state.instances.get(uid)
             if inst is not None:
                 card_name = inst.definition.name
-        self.state.log(f"{player.name} gioca {card_name}.")
+        self.state.log(f"T{self.state.turn_number} · {player.name} gioca {card_name}.")
         selected_target = self._describe_selected_target(target)
         if selected_target:
             self.state.log(f"{card_name}: bersaglio selezionato -> {selected_target}.")
@@ -454,9 +490,11 @@ class GameEngine:
         return max(0, strength)
 
     # Adds Sin to a player and refreshes any derived runtime flags.
-    def gain_sin(self, player_idx: int, amount: int) -> None:
+    def gain_sin(self, player_idx: int, amount: int, *, source: int | None = None) -> None:
         if amount <= 0:
             return
+        if source == 1 - player_idx:
+            self.sin_inflicted[source] += amount
         self.state.players[player_idx].sin += amount
         self._emit_event(
             "on_sin_gained",
@@ -469,6 +507,7 @@ class GameEngine:
         if pending > 0:
             mirror[str(player_idx)] = max(0, pending - 1)
             opp = 1 - int(player_idx)
+            self.sin_inflicted[player_idx] += int(amount)
             self.state.players[opp].sin += int(amount)
             self._emit_event(
                 "on_sin_gained",
@@ -598,7 +637,7 @@ class GameEngine:
             return ActionResult(False, "Sorgente non valida. Usa a1..a3, d1..d3, r1..r4 o b.")
         inst = self.state.instances[uid]
         src_name = inst.definition.name
-        self.state.log(f"{player.name} attiva l'effetto di {src_name}.")
+        self.state.log(f"T{self.state.turn_number} · {player.name} attiva l'effetto di {src_name}.")
         selected_target = self._describe_selected_target(target)
         if selected_target:
             self.state.log(f"{src_name}: bersaglio selezionato -> {selected_target}.")
@@ -628,6 +667,7 @@ class GameEngine:
         if not can_activate:
             self.state.log(f"{src_name}: attivazione fallita. {reason or 'Nessun bersaglio valido disponibile per questa abilita.'}")
             return ActionResult(False, reason or "Nessun bersaglio valido disponibile per questa abilita.")
+        self.record_table_action("activate", player_idx, uid)
         msg = resolve_activated_effect(self, player_idx, uid, target)
         self._cleanup_zero_faith_saints()
         self.check_win_conditions()

@@ -65,6 +65,8 @@ class RuntimeEffectsMixin(
             engine: GameEngine,
             owner_idx: int,
             target: TargetSpec,
+            *,
+            source_uid: str | None = None,
         ) -> list[str]: ...
         def _filter_target_pool(
             self,
@@ -72,6 +74,8 @@ class RuntimeEffectsMixin(
             owner_idx: int,
             target: TargetSpec,
             pool: list[str],
+            *,
+            source_uid: str | None = None,
         ) -> list[str]: ...
         def _is_uid_on_field(self, engine: GameEngine, uid: str) -> bool: ...
         def _eval_condition_node(self, ctx: RuleEventContext, owner_idx: int, node: dict[str, Any]) -> bool: ...
@@ -240,7 +244,7 @@ class RuntimeEffectsMixin(
                 if requested > 0:
                     drawn = int(engine.draw_cards(target, requested))
                 if drawn > 0:
-                    engine.gain_sin(target, drawn * per_card_sin)
+                    engine.gain_sin(target, drawn * per_card_sin, source=owner_idx)
 
                 for key in (
                     "_runtime_choice_source",

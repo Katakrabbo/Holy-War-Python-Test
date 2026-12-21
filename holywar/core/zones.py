@@ -133,6 +133,8 @@ def _clear_equipment_link(engine: "GameEngine", equipment_uid: str, target_uid: 
     ]
     if target_uid and target_uid in engine.state.instances:
         target_inst = engine.state.instances[target_uid]
+        if f"equipped_by:{equipment_uid}" in target_inst.blessed:
+            engine.state.log(f"Equipaggiamento rimosso da {target_inst.definition.name} · {equip_inst.definition.name}.")
         target_inst.blessed = [tag for tag in target_inst.blessed if str(tag) != f"equipped_by:{equipment_uid}"]
 
 # Handles cleanup of equipment links when a card leaves the field, including detaching equipment from hosts and sending attached equipment to the graveyard if they also leave the field.

@@ -655,6 +655,7 @@ class GUIGameActionsMixin:
                 self.engine,
                 own_idx,
                 target_spec,
+                source_uid=uid,
             )
 
             min_targets = target_spec.min_targets if target_spec.min_targets is not None else 1
@@ -743,6 +744,7 @@ class GUIGameActionsMixin:
                 self.engine,
                 own_idx,
                 target_spec,
+                source_uid=uid,
             )
         else:
             candidates = self._guided_target_candidates(uid)

@@ -29,6 +29,26 @@ def test_web_snapshot_hides_opponent_hand_and_exposes_real_cards() -> None:
     }
 
 
+def test_catalogue_includes_tokens_and_maps_expansion_to_religion() -> None:
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    cards = session.test_editor()["cards"]
+    assert {card["name"] for card in cards} == {card.name for card in session.cards}
+    assert any(card["card_type"] == "Token" for card in cards)
+    assert next(card for card in cards if card["name"] == "Acqua")["religion"] == "Cristianesimo"
+
+
+def test_sin_meter_religion_follows_player_and_resets_in_test_games() -> None:
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    decks = {religion: key for key, religion, _ in deck_builder.available_premade_decks()}
+    first, second = list(decks)[:2]
+    session.new_game({"player_deck": decks[first], "opponent_deck": decks[second]})
+    for viewer in (0, 1):
+        for player in session.snapshot(viewer_idx=viewer)["game"]["players"]:
+            assert player["religion"] == (first, second)[player["index"]]
+    session.start_test_game({"players": [{"deck": ["Sif"]}, {"deck": ["Muninn"]}], "initial_draw": False})
+    assert all(not player["religion"] for player in session.snapshot()["game"]["players"])
+
+
 def test_web_config_identifies_the_packaged_application() -> None:
     session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
 
@@ -1405,3 +1425,31 @@ def test_tutorial_can_be_completed_without_saved_decks():
     result = session.action({"type": "attack", "source": "a1"})
     assert result["game"]["winner"] == 0
     assert result["game"]["players"][1]["sin"] == 100
+
+
+@pytest.mark.parametrize("name", ["Meditazione", "Assalto", "Monsone"])
+def test_discard_picker_hides_only_the_played_copy(name):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({
+        "mode": "ai", "initial_draw": False,
+        "players": [
+            {"hand": [name, name, "Sif"], "deck": ["Muninn"]},
+            {"artifacts": ["Acqua"], "deck": ["Sif"]},
+        ],
+    })
+    source, other, saint = session.engine.state.players[0].hand
+    steps = session.play_options({"uid": source})["steps"]
+    assert [entry["value"] for entry in steps[0]["candidates"]] == [other, saint]
+    if name == "Assalto":
+        assert [entry["card"]["name"] for entry in steps[1]["candidates"]] == ["Acqua"]
+
+
+def test_meditazione_alone_has_no_discard_candidate():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    game = session.start_test_game({
+        "mode": "ai", "initial_draw": False,
+        "players": [{"hand": ["Meditazione"], "deck": ["Sif"]}, {"deck": ["Muninn"]}],
+    })["game"]
+    card = game["players"][0]["hand"][0]
+    assert not card["play_ready"]
+    assert session.play_options({"uid": card["uid"]})["steps"][0]["candidates"] == []

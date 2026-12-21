@@ -195,6 +195,7 @@
     });
   }
   function open(training, fromHome) {
+    $("#reset-lessons").hidden = !training;
     search.hidden = training;
     search.value = "";
     home = fromHome;
@@ -204,6 +205,14 @@
     draw();
     book.showModal();
   }
+  $("#reset-lessons").onclick = () => {
+    if (!confirm("Azzerare i progressi di tutte le lezioni?")) return;
+    try { localStorage.removeItem(key); }
+    catch { alert("Impossibile cancellare i progressi locali."); return; }
+    passed.clear();
+    index = 0;
+    draw();
+  };
   $("#menu-guide").onclick = () => open(false, true);
   $("#menu-tutorial").onclick = () => open(true, true);
   $("#pause-help-button").onclick = () => { $("#pause-dialog").close(); open(false, false); };
