@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="twilight.css">
   <link rel="stylesheet" href="screens.css">
+  <link rel="stylesheet" href="duel.css">
 </head>
 
 <body>
@@ -158,8 +159,8 @@
         <div class="territory territory-player">
           <div class="hand-area" aria-label="La tua mano">
             <div class="hand-heading">
-              <span class="zone-title">La tua mano</span>
-              <span class="hand-interaction-hint">Passa qui per aprire</span>
+              <span class="zone-title" id="hand-label">La tua mano</span>
+              <span class="hand-interaction-hint">Trascina per giocare · Tasto destro per le azioni</span>
             </div>
             <div class="hand-cards" style="--hand-count: 1"></div>
           </div>
@@ -545,7 +546,8 @@
   <dialog id="help-dialog" class="codex">
     <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2 id="book-title">Guida di gioco</h2></div>
       <button class="button button-quiet" data-close-dialog>Indietro</button></div>
-    <div class="book-layout"><nav id="chapters"></nav><article id="lesson"></article></div>
+    <div class="book-layout"><div class="book-index"><input id="book-search" aria-label="Cerca nella guida" type="search" placeholder="Cerca una regola…">
+        <nav id="chapters"></nav><p id="no-results" hidden>Nessun capitolo trovato.</p></div><article id="lesson"></article></div>
   </dialog>
   <dialog id="archive" class="codex">
     <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2>Storico e replay</h2></div>
@@ -660,6 +662,7 @@
   </dialog>
 
   <script src="live.js"></script>
+  <script src="demonstrations.js"></script>
   <script src="academy.js"></script>
   <script src="archive.js"></script>
 </body>

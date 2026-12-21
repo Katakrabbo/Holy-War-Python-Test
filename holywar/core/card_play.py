@@ -137,7 +137,8 @@ def validate_play_constraints(
         if current is not None:
             return False, "Slot occupato.", place_owner_idx, zone, slot
     elif ctype == "artefatto":
-        pass
+        if next_artifact_slot(engine, player_idx) is None:
+            return False, "Tutte le zone Artefatto sono bloccate.", place_owner_idx, zone, slot
     elif ctype == "edificio":
         if player.building:
             return False, "Hai gia un Edificio. Va distrutto prima di giocarne un altro.", place_owner_idx, zone, slot
@@ -271,6 +272,7 @@ def _consume_scripted_play_costs(
     player_idx: int,
     card: "CardInstance",
     play_target: str | None = None,
+    *, validate_only: bool = False,
 ) -> tuple[ActionResult | None, int]:
     script = runtime_cards.get_script(card.effect_name)
     if script is None:
@@ -290,15 +292,16 @@ def _consume_scripted_play_costs(
             raw_selected = str(directives.get("sac", "")).strip()
             requested = [v.strip() for v in raw_selected.split(",") if v.strip()]
             allowed = set(candidates)
-            selected_uids = [uid for uid in requested if uid in allowed]
-            if len(selected_uids) < count:
+            if len(requested) != count or len(set(requested)) != count or not allowed.issuperset(requested):
                 return (
                     ActionResult(False, f"Per giocare {card.definition.name} devi selezionare {count} carta/e da sacrificare."),
                     0,
                 )
-            selected_uids = selected_uids[:count]
+            selected_uids = requested
         else:
             selected_uids = candidates[:count]
+        if validate_only:
+            return None, 0
         for uid in selected_uids:
             sacr_inst = engine.state.instances[uid]
             owner = sacr_inst.owner
@@ -332,6 +335,8 @@ def _consume_scripted_play_costs(
         sacrifice_uid = _find_owned_field_uid_by_name(engine, player_idx, legacy_requirement)
         if not sacrifice_uid:
             return ActionResult(False, f"Per giocare {card.definition.name} devi sacrificare {legacy_requirement} dal tuo campo."), 0
+        if validate_only:
+            return None, 0
         sacr_inst = engine.state.instances[sacrifice_uid]
         sacrificed_total_faith += max(0, int(sacr_inst.definition.faith or 0))
         if mark_sacrifices_no_sin and "no_sin_on_death" not in sacr_inst.blessed:
@@ -607,7 +612,6 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
     card = engine.card_from_hand(player_idx, hand_index)
     if card is None:
         return ActionResult(False, "Indice mano non valido.")
-    selected_uid = player.hand[hand_index]
     script = runtime_cards.get_script(card.effect_name)
 
     # Determine the card type and handle preparation phase restrictions for Innate cards, including the requirement to play or remove unplayed Innate cards before playing other cards during the preparation phase. This ensures that the rules regarding Innate cards are enforced correctly based on the current game phase and the player's hand.
@@ -615,17 +619,6 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
     if ctype == "innata":
         if engine.state.phase != "preparation":
             return ActionResult(False, "Le carte Innata si possono giocare solo nel turno di preparazione.")
-    elif engine.state.phase == "preparation" and _has_unplayed_innate_in_hand(engine, player_idx):
-        _remove_unplayed_innate_from_hand(engine, player_idx)
-        player = engine.state.players[player_idx]
-        if selected_uid not in player.hand:
-            return ActionResult(False, "La carta selezionata non e piu valida dopo l'eliminazione della carta Innata.")
-        hand_index = player.hand.index(selected_uid)
-        card = engine.card_from_hand(player_idx, hand_index)
-        if card is None:
-            return ActionResult(False, "Indice mano non valido.")
-        script = runtime_cards.get_script(card.effect_name)
-        ctype = _norm(card.definition.card_type)
 
     placement_target, _directives = _split_play_target_with_directives(target)
 
@@ -650,6 +643,10 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
         return ActionResult(False, error_message)
 
     # Calculate the cost of playing the card, including any modifiers from other cards or game state, and attempt to spend the required Inspiration. This handles the payment of costs for playing the card and ensures that the player has sufficient resources to play it, while also applying any relevant cost modifications based on the current game context.
+    if script and script.play_requirements:
+        error, _ = _consume_scripted_play_costs(engine, player_idx, card, target, validate_only=True)
+        if error is not None:
+            return error
     paid_inspiration = hand_play_cost(engine, player_idx, hand_index, card)
     if ctype not in QUICK_TYPES:
         spend_error = spend_inspiration_for_cost(engine, player_idx, paid_inspiration)
@@ -658,6 +655,8 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
 
     # Remove the card from hand and handle any special logic for Saints/Tokens that depends on the paid Inspiration, such as setting current faith or storing the paid inspiration as a tag on the card. This ensures that the card is properly removed from the player's hand and that any relevant effects based on the cost payment are applied to the card before it is placed on the field or resolved.
     uid = player.hand.pop(hand_index)
+    if ctype != "innata" and engine.state.phase == "preparation" and _has_unplayed_innate_in_hand(engine, player_idx):
+        _remove_unplayed_innate_from_hand(engine, player_idx)
     if script is not None and ctype in SAINT_TYPES:
         faith_mult_raw = script.play_requirements.get("set_source_faith_from_paid_inspiration_multiplier")
         if faith_mult_raw is not None:
@@ -728,6 +727,17 @@ def quick_play(engine: "GameEngine", player_idx: int, hand_index: int, target: s
     is_quick_override = bool(quick_cfg.get("allow_quick_play_out_of_turn", False))
     if ctype not in QUICK_TYPES and not is_quick_override:
         return ActionResult(False, "Solo Benedizione/Maledizione (o carte con Quick Play dedicato) sono giocabili fuori turno.")
+    if is_quick_override:
+        target_card = engine.resolve_target_saint(player_idx, target)
+        if target_card is None and not target:
+            own = engine.all_saints_on_field(player_idx)
+            target_card = engine.state.instances[own[0]] if own else None
+        if target_card is None or target_card.owner != player_idx:
+            return ActionResult(False, "Nessun santo valido bersaglio per il Quick Play.")
+    else:
+        valid, reason = runtime_cards.can_play(engine, player_idx, player.hand[hand_index], target)
+        if not valid:
+            return ActionResult(False, reason or "Risposta non valida.")
     if ctype in QUICK_TYPES:
         play_limit = _consume_named_play_limit(engine, player_idx, card)
         if play_limit is not None:
@@ -736,13 +746,6 @@ def quick_play(engine: "GameEngine", player_idx: int, hand_index: int, target: s
     emit_play_events(engine, player_idx, uid, ctype, target)
 
     if is_quick_override:
-        target_card = engine.resolve_target_saint(player_idx, target)
-        if target_card is None:
-            own = engine.all_saints_on_field(player_idx)
-            target_card = engine.state.instances[own[0]] if own else None
-        if target_card is None:
-            player.hand.insert(hand_index, uid)
-            return ActionResult(False, "Nessun santo valido bersaglio per il Quick Play.")
         if bool(quick_cfg.get("quick_play_excommunicate_self", True)):
             player.excommunicated.append(uid)
         else:

@@ -218,9 +218,13 @@ function makeHandCard(card) {
   button.draggable = true;
   const stats = card.strength != null
     ? `<span class="stats">✦ ${card.strength}&nbsp;&nbsp; ◈ ${card.faith ?? "–"}</span>`
-    : `<span class="card-hint">Trascina o usa il tasto destro</span>`;
+    : `<span class="card-hint">${ready ? (responding ? "Rispondi" : "Giocabile") : "In attesa"}</span>`;
   button.innerHTML = `<small>${card.type.toUpperCase()} · <i class="inspiration-symbol" aria-hidden="true"></i> ${card.cost ?? "–"}</small><strong>${card.name}</strong>${stats}`;
-  button.addEventListener("click", () => showCard(card, button));
+  button.addEventListener("click", () => {
+    showCard(card, button);
+    if (ui.placement) clearInteractionState();
+    if (ready && validPlayTargets(card).length) startPlacement(card);
+  });
   button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
   return button;
 }
@@ -338,7 +342,14 @@ function render(data) {
   renderSupports(".own-support", player, "player");
   const hand = $(".hand-cards");
   hand.style.setProperty("--hand-count", String(Math.max(1, player.hand.length)));
-  hand.replaceChildren(...player.hand.map(makeHandCard));
+  $("#hand-label").textContent = "La tua mano · " + player.hand.length;
+  hand.replaceChildren(...player.hand.map((card, i) => {
+    const button = makeHandCard(card);
+    const offset = i - (player.hand.length - 1) / 2;
+    button.style.setProperty("--angle", offset * 1.4 + "deg");
+    button.style.setProperty("--arc", offset * offset * .45 + "px");
+    return button;
+  }));
   renderLog(ui.state.logs);
   if (previous && previous.viewer_index === ui.state.viewer_index) animateTable(oldCards);
 

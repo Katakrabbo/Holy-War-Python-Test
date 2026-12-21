@@ -38,11 +38,12 @@ def resolve_monsone_payload(self, engine, owner_idx, source_uid, targets, effect
     for uid in selections["discard"][:3]:
         if uid not in player.hand or uid == source_uid:
             continue
+        player.hand.remove(uid)
         engine.send_to_graveyard(owner_idx, uid, from_zone_override="hand")
         discarded += 1
     while discarded < 3 and player.deck:
-        uid = player.deck[-1]
-        engine.send_to_graveyard(owner_idx, uid, from_zone_override="deck")
+        uid = player.deck.pop()
+        engine.send_to_graveyard(owner_idx, uid, from_zone_override="relicario")
         discarded += 1
 
     for uid in selections["return"][:3]:

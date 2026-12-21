@@ -1363,7 +1363,21 @@ class WebGameSession:
     def _perform_ai_chain_step(self) -> Any:
         assert self.engine is not None
         for hand_index in self._quick_hand_indexes(self.chain_priority_idx):
-            target = self._default_quick_target(self.chain_priority_idx, hand_index)
+            actor = self.chain_priority_idx
+            uid = self.engine.state.players[actor].hand[hand_index]
+            steps = self._manual_play_steps(uid, actor)
+            if steps:
+                if any(len(step["candidates"]) < step["minimum"] for step in steps):
+                    continue
+                choices = [
+                    ",".join(option["value"] for option in step["candidates"][:step["minimum"]])
+                    for step in steps
+                ]
+                target = choices[0] if len(steps) == 1 else "seq:" + ";;".join(
+                    f"{step['action_index']}={choice}" for step, choice in zip(steps, choices)
+                )
+            else:
+                target = self._default_quick_target(actor, hand_index)
             result = self.engine.quick_play(self.chain_priority_idx, hand_index, target)
             if result.ok:
                 self._after_quick_response(self.chain_priority_idx)

@@ -319,3 +319,153 @@ def test_mass_faith_effects_cover_both_rows(name: str, own: int, enemy: int) -> 
     assert [engine.state.instances[f"c{i}"].current_faith for i in range(1, 5)] == [
         10 + own, 10 + own, 10 + enemy, 10 + enemy,
     ]
+
+
+@pytest.mark.parametrize("target", [None, "c1", "c1,c1", "c1,c3", "c1,c4"])
+def test_quick_healing_rejects_bad_selection_without_consuming_card(target):
+    engine = game("Cura Rapida", "Sif", "Muninn", "Sif", "Muninn")
+    player, enemy = engine.state.players
+    player.hand = ["c0", "c4"]
+    player.attack[:2] = ["c1", "c2"]
+    enemy.attack[0] = "c3"
+    engine.state.instances["c3"].owner = 1
+    engine.state.active_player = 1
+    before = [card.current_faith for card in engine.state.instances.values()]
+    assert not engine.quick_play(0, 0, target).ok
+    assert player.hand == ["c0", "c4"] and not player.graveyard
+    assert [card.current_faith for card in engine.state.instances.values()] == before
+
+
+def test_quick_healing_resolves_during_enemy_turn():
+    engine = game("Cura Rapida", "Sif", "Muninn")
+    player = engine.state.players[0]
+    player.hand = ["c0"]
+    player.attack[0], player.defense[0] = "c1", "c2"
+    engine.state.active_player = 1
+    assert engine.quick_play(0, 0, "c1,c2").ok
+    assert player.graveyard == ["c0"]
+    for uid in ("c1", "c2"):
+        inst = engine.state.instances[uid]
+        assert inst.current_faith == inst.definition.faith + 3
+
+
+@pytest.mark.parametrize("sacrifices", ["", "c1,c1,c1", "c1,c2", "c1,c2,c3,c4", "c1,c2,c9"])
+def test_portatore_requires_exactly_three_distinct_plagues(sacrifices):
+    engine = game("Portatore delle Piaghe", *["Piaga Ignota"] * 4)
+    player = engine.state.players[0]
+    player.hand = ["c0", "c1", "c2"]
+    player.graveyard = ["c3", "c4"]
+    result = engine.play_card(0, 0, f"a1|sac:{sacrifices}")
+    assert not result.ok
+    assert player.hand == ["c0", "c1", "c2"]
+    assert player.graveyard == ["c3", "c4"]
+    assert not player.excommunicated and not any(player.attack)
+
+
+def test_portatore_pays_from_both_zones_without_inspiration():
+    engine = game("Portatore delle Piaghe", *["Piaga Ignota"] * 3)
+    player = engine.state.players[0]
+    player.hand, player.graveyard = ["c0", "c1"], ["c2", "c3"]
+    player.inspiration = 0
+    assert engine.play_card(0, 0, "a1|sac:c1,c2,c3").ok
+    assert player.attack[0] == "c0"
+    assert not player.hand and not player.graveyard
+    assert sorted(player.excommunicated) == ["c1", "c2", "c3"]
+
+
+def test_rejected_sacrifice_preserves_temporary_and_regular_inspiration():
+    engine = game("Brigante", "Sif")
+    player = engine.state.players[0]
+    player.hand, player.attack[0] = ["c0"], "c1"
+    player.inspiration, player.temporary_inspiration = 10, 1
+    engine.state.flags["drawn_play_cost_override_until_turn_end"] = {"0": {"c0": 3}}
+    assert not engine.play_card(0, 0, "a2|sac:missing").ok
+    assert (player.inspiration, player.temporary_inspiration) == (10, 1)
+    assert player.hand == ["c0"] and player.attack[0] == "c1"
+
+
+def test_invalid_preparation_drop_keeps_innate():
+    innate = next(name for name, card in CARDS.items() if card.card_type == "Innata")
+    engine = game(innate, "Sif", "Muninn")
+    engine.state.phase = "preparation"
+    player = engine.state.players[0]
+    player.hand, player.attack[0] = ["c0", "c1"], "c2"
+    assert not engine.play_card(0, 1, "a1").ok
+    assert player.hand == ["c0", "c1"]
+
+
+@pytest.mark.parametrize("name", [name for name, card in CARDS.items() if not card.is_token])
+def test_actual_play_with_populated_field_and_zone_integrity(name):
+    """Run the actual dispatcher for every collectible, including refused plays."""
+    engine = game(name, "Sif", "Muninn", "Sif", "Muninn", "Acqua", "Sif", "Muninn",
+                  "Preghiera", "Cura", "Sif", "Muninn", "Sif", "Muninn")
+    engine.rng.seed(7)
+    state = engine.state
+    p, enemy = state.players
+    p.hand, p.deck = ["c0", "c8"], ["c6", "c7", "c9"]
+    p.attack[0], p.defense[0] = "c1", "c2"
+    enemy.attack[0], enemy.defense[0], enemy.artifacts[0] = "c3", "c4", "c5"
+    enemy.hand, enemy.deck = ["c10"], ["c11", "c12", "c13"]
+    for uid in ("c3", "c4", "c5", "c10", "c11", "c12", "c13"):
+        state.instances[uid].owner = 1
+    p.sin = enemy.sin = 25
+    p.inspiration = 20
+    kind = CARDS[name].card_type
+    if kind == "Innata":
+        state.phase = "preparation"
+    target = {"Santo": "a2", "Benedizione": "c1", "Maledizione": "c3"}.get(kind)
+    result = engine.play_card(0, 0, target)
+    if not result.ok:
+        assert p.hand == ["c0", "c8"]
+        assert p.inspiration == 20
+    occupied = []
+    for side in state.players:
+        for zone in (side.hand, side.deck, side.attack, side.defense, side.artifacts, [side.building],
+                     side.graveyard, side.excommunicated, side.white_deck):
+            occupied.extend(uid for uid in zone if uid)
+        assert side.inspiration >= 0
+    assert len(occupied) == len(set(occupied)), name
+    assert set(occupied) <= state.instances.keys()
+
+
+@pytest.mark.parametrize("discard_count", range(4))
+def test_monsone_discards_three_distinct_cards_and_removes_them_from_source(discard_count):
+    engine = game("Monsone", *(["Sif"] * 7))
+    p = engine.state.players[0]
+    p.hand = ["c0", "c1", "c2", "c3"]
+    p.deck = ["c4", "c5", "c6", "c7"]
+    selected = p.hand[1:1 + discard_count]
+    expected = selected + list(reversed(p.deck))[:3 - discard_count]
+    assert engine.play_card(0, 0, "monsone:discard=" + ",".join(selected) + ";return=").ok
+    assert set(p.graveyard) == set(expected + ["c0"])
+    assert not set(p.graveyard).intersection(p.hand + p.deck)
+    assert len(p.deck) + len(p.hand) == 4
+
+
+def test_blocked_artifact_keeps_card_and_inspiration(monkeypatch):
+    from holywar.core import query_helpers
+
+    engine = game("Acqua")
+    player = engine.state.players[0]
+    player.hand = ["c0"]
+    player.inspiration = 10
+    monkeypatch.setattr(query_helpers, "get_blocked_artifact_slots_for_player", lambda *_: set(range(4)))
+    assert not engine.play_card(0, 0).ok
+    assert player.hand == ["c0"] and player.inspiration == 10
+
+
+def test_ai_chain_uses_two_legal_targets_for_quick_healing():
+    engine = game("Cura Rapida", "Sif", "Muninn")
+    ai = engine.state.players[1]
+    ai.hand, ai.attack[0], ai.defense[0] = ["c0"], "c1", "c2"
+    for card in engine.state.instances.values():
+        card.owner = 1
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.engine = engine
+    session._start_chain(0)
+    assert session.chain_priority_idx == 1
+    assert session._perform_ai_chain_step().ok
+    assert ai.graveyard == ["c0"] and not session.chain_active
+    for uid in ("c1", "c2"):
+        inst = engine.state.instances[uid]
+        assert inst.current_faith == inst.definition.faith + 3

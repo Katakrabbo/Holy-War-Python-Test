@@ -1,50 +1,46 @@
 # Holy War
 
-Holy War in Python con interfaccia web locale e motore a script carta-per-carta.
+## Primo avvio su Windows 10 o 11 a 64 bit
 
-## Setup
+1. Clona il repository oppure estrai lo ZIP di GitHub in una cartella scrivibile. Non eseguire i file dall’archivio compresso.
+2. Fai doppio clic su **Prepara Holy War.bat**. Al primo avvio serve una connessione Internet.
+3. Quando leggi **Ambiente pronto**, apri **Avvia Holy War.bat**. Per modificare il gioco, apri la cartella del progetto nel tuo editor e seleziona `.venv\Scripts\python.exe` come interprete.
 
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e .[dev]
-```
+La preparazione cerca Python 3.11 o successivo a 64 bit. Se manca usa WinGet per installare Python 3.13 per l’utente corrente e accetta le condizioni del pacchetto e della sorgente WinGet. Crea un ambiente isolato in `.venv`, installa il progetto modificabile con le dipendenze di sviluppo dichiarate in `pyproject.toml`, esegue la validazione delle carte e i test. Se trova un ambiente inutilizzabile, lo rinomina in `.venv-backup-<data e ora>`. Puoi ripetere la preparazione dopo un aggiornamento.
 
-## Avvio
+Per giocare offline e sviluppare il motore bastano questi passaggi. La finestra desktop usa Microsoft Edge WebView2. Se la preparazione non trova WebView2 prova a installarlo tramite WinGet. Se l’operazione fallisce, installa il [runtime WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) oppure usa il browser. Node.js è facoltativo.
 
-Se hai Node.js installato, dalla cartella del progetto puoi avviare l'app come una normale app web:
+## Comandi da PowerShell
 
-```powershell
-npm run dev
-```
+Esegui i comandi dalla cartella che contiene `pyproject.toml`. Non serve attivare manualmente l’ambiente virtuale.
 
-Al primo avvio il comando crea automaticamente `.venv`, installa le dipendenze Python mancanti e apre `http://127.0.0.1:5174/`. Arresta il server con `Ctrl+C`. Non serve eseguire `npm install`, perche il progetto non ha dipendenze Node.
+| Operazione | Comando |
+|---|---|
+| Preparazione completa | `& ".\Prepara Holy War.bat"` |
+| Aggiornamento dipendenze senza test | `& ".\Prepara Holy War.bat" -SkipTests` |
+| Gioco in finestra | `& ".\Avvia Holy War.bat"` |
+| Gioco nel browser | `& ".\Avvia Holy War.bat" --browser` |
+| Solo server locale | `.\.venv\Scripts\python.exe -m holywar.web --no-browser` |
+| Validazione dati e script delle carte | `.\.venv\Scripts\python.exe -m holywar.validation` |
+| Tutti i test | `.\.venv\Scripts\python.exe -m pytest -ra` |
+| Test del motore e delle carte | `.\.venv\Scripts\python.exe -m pytest tests/test_card_mechanics_regressions.py -v` |
+| Solo test relativi a Monsone | `.\.venv\Scripts\python.exe -m pytest -k monsone` |
+| Verifica apertura finestra desktop | `.\.venv\Scripts\python.exe -m holywar.web --smoke-window --port 0` |
 
-Su Windows puoi fare doppio clic su `Avvia Holy War.bat`: al primo avvio crea automaticamente `.venv`, installa le dipendenze mancanti e apre l'interfaccia web.
+Per modificare HTML, CSS e JavaScript avvia in modalità browser e aggiorna la pagina con **Ctrl+F5**. Per modifiche Python riavvia il server. L’indirizzo predefinito è `http://127.0.0.1:5174/`. Usa **Ctrl+C** nel terminale per fermarlo. Se usi Node, `npm run dev -- --browser` richiama lo stesso avvio.
 
-In alternativa:
+### Preparazione manuale
 
-```powershell
-.\.venv\Scripts\python.exe -m holywar.web --cards-json "holywar/data/cards.json"
-```
-
-Il comando apre Holy War in una finestra desktop dedicata e mantiene tutte le regole nel motore Python.
-Per la diagnostica puoi ancora aprire l'interfaccia nel browser con `--browser`, oppure avviare
-soltanto il servizio locale con `--no-browser`.
-
-Gli stessi parametri funzionano anche con il comando npm:
-
-```powershell
-npm run dev -- --browser
-```
-
-Prima di aggiungere o modificare carte puoi controllare dati e script senza avviare una partita:
+Se WinGet non è disponibile, installa [Python per Windows](https://www.python.org/downloads/windows/) a 64 bit con il launcher, riapri PowerShell e riprova il BAT. In alternativa esegui questi comandi.
 
 ```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m holywar.validation
+.\.venv\Scripts\python.exe -m pytest
 ```
 
-Il comando non modifica alcun file: termina con codice `1` se trova errori strutturali e distingue gli avvisi non bloccanti.
+## Sviluppare le carte
 
 Ogni carta del catalogo deve avere un unico file in `holywar/effects/card_scripts/cards/<tipo>/`.
 `SCRIPT` descrive le azioni e le condizioni usando le operazioni generiche del runtime.
@@ -76,7 +72,7 @@ La vecchia GUI desktop e la CLI restano nel repository soltanto come riferimento
 
 ## Guida, tutorial e dati locali
 
-La guida è disponibile dalla home e dal menu di pausa. Il tutorial comprende 12 capitoli e una prova sul campo contro il Custode. La prova e il Campo di prova funzionano anche senza mazzi salvati.
+La guida è disponibile dalla home e dal menu di pausa. Cerca una regola e premi Invio. Le dimostrazioni si possono rivedere, avanzare a mano e, dove indicato, controllare trascinando la carta nella zona illuminata. Il tutorial comprende 12 capitoli e una prova sul campo contro il Custode. La prova e il Campo di prova funzionano anche senza mazzi salvati.
 
 Il Deck Editor conserva la libreria in `%APPDATA%\HolyWar\premade_decks.json`. Il file distribuito in `holywar/data` serve per la prima inizializzazione e per il pulsante **Recupera deck iniziali**. Una libreria vuota è valida. Il recupero aggiunge gli identificativi mancanti e conserva i mazzi modificati. Per conservare un originale usa **Salva copia** prima di modificarlo.
 
@@ -86,7 +82,7 @@ I progressi del tutorial e lo storico delle partite concluse vengono salvati nel
 
 La modalità **Auto** esclude le risposte per cui il motore segnala esplicitamente l’assenza di bersagli validi. **Sì** mantiene le finestre complete e **No** disattiva le risposte facoltative. Usa i pulsanti nella barra per rispondere o premi Spazio per passare quando il campo ha il focus.
 
-## Funzionalita MVP
+## Modalità e strumenti
 
 - Modalita `1v1 locale`, `vs AI` e multiplayer online 1v1 tramite Epic Online Services
 - Deck test deterministici per ogni religione (niente deck casuali)
@@ -118,64 +114,37 @@ La modalità **Auto** esclude le risposte per cui il motore segnala esplicitamen
 
 Il motore usa nomi/variabili in inglese e testi output in italiano.
 
-## Installer Windows (.exe setup)
+## Creare l’installer Windows x64
 
-Prerequisiti sul solo PC usato per creare l'installer:
-- Python 3.11 o successivo
-- Inno Setup 6 installato (`ISCC.exe`)
-- SDK EOS C# estratto e credenziali configurate come descritto in `multiplayer/README.md`
-- SDK .NET 8 (installabile localmente con `scripts\setup_multiplayer_dev.ps1`)
-
-Gli amici che installano il gioco non devono avere Python, Node.js, .NET o Inno Setup.
-
-Dalla cartella principale del progetto, il comando da usare per generare l'installer completo e:
+### Una volta per ogni PC di sviluppo
 
 ```powershell
-.\scripts\build_installer.ps1 -Version "0.4.0"
+& ".\Prepara Holy War.bat" -BuildTools
 ```
 
-Per una nuova release, sostituisci `0.4.0` con il numero di versione desiderato. Ad esempio:
+Questa opzione prepara anche PyInstaller, il kit .NET 8 locale in `.tools\dotnet` e Inno Setup 6 tramite WinGet. Potrebbe apparire una richiesta di autorizzazione di Windows. Se WinGet manca, installa [Inno Setup 6](https://jrsoftware.org/isdl.php) manualmente.
+
+Il pacchetto completo include il multiplayer Epic Online Services. I file seguenti sono esclusi da Git e richiedono l’accesso al progetto Epic. Se il BAT li segnala come mancanti puoi già lavorare sul gioco locale.
+
+1. Scarica l’SDK EOS C# per Windows dal portale Epic e scompattalo in `multiplayer\eos-sdk`. Controlla la presenza di `SDK\Source` e `SDK\Bin\EOSSDK-Win64-Shipping.dll` dentro quella cartella.
+2. Configura il client con il comando seguente. Lo script crea `multiplayer\eos.settings.json`. Usa le credenziali del client destinato alla distribuzione. Il file viene incluso nella build. Non pubblicarlo nel repository.
 
 ```powershell
-.\scripts\build_installer.ps1 -Version "0.4.1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configure_eos.ps1"
 ```
 
-Se PowerShell impedisce l'esecuzione degli script per la policy locale, usa:
+Vedi [guida multiplayer](multiplayer/README.md) per configurare il prodotto Epic.
+
+### Per ogni nuova versione
+
+Chiudi le copie di Holy War eseguite da `dist`. Sostituisci `0.5.0` con il numero della release.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ".\scripts\build_installer.ps1" -Version "0.4.0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\build_installer.ps1" -Version "0.5.0"
 ```
 
-Il comando crea automaticamente `.venv` se manca, installa gli strumenti di build,
-esegue i test, genera l'app portabile e verifica che il suo server locale risponda
-prima di compilare l'installer.
+Lo script aggiorna gli strumenti, esegue i test, rigenera `build` e `dist\HolyWar`, verifica il server e la finestra, pubblica il bridge EOS e compila il setup. Il file da distribuire è **`installer\dist\HolyWar-Setup-0.5.0.exe`**. Chi lo installa non deve preparare l’ambiente di sviluppo.
 
-Comando rapido (se hai gia `dist\HolyWar` e vuoi solo rigenerare il setup):
+Usa `-SkipPyInstaller` solo per ricreare il setup da una build già aggiornata. Questa opzione riutilizza anche le vecchie copie di codice, grafica e carte dentro `dist\HolyWar`.
 
-```powershell
-.\scripts\build_installer.ps1 -Version "0.4.0" -SkipPyInstaller
-```
-
-Cosa fa lo script:
-- compila l'app web locale con PyInstaller in `dist\HolyWar\`
-- include catalogo, script degli effetti, interfaccia web e deck precreati
-- pubblica il bridge EOS e il runtime .NET 8 self-contained in `dist\HolyWar\multiplayer\`
-- verifica il bridge incluso prima di creare il setup
-- compila l'installer Inno Setup usando `installer\HolyWar.iss`
-
-Output finale:
-- `installer\dist\HolyWar-Setup-<version>.exe`
-
-L'installer crea:
-- installazione per utente in `%LOCALAPPDATA%\Programs\Holy War` (non richiede privilegi amministrativi)
-- shortcut menu Start
-- shortcut desktop (opzionale)
-- disinstallazione standard Windows
-
-La disinstallazione rimuove anche:
-- `%APPDATA%\HolyWar`
-- `%LOCALAPPDATA%\HolyWar`
-- `%LOCALAPPDATA%\Temp\HolyWar`
-
-Se l'app installata non parte:
-- controlla il log `%APPDATA%\HolyWar\startup_error.log`
+L’app si installa in `%LOCALAPPDATA%\Programs\Holy War`. Se non parte, consulta `%APPDATA%\HolyWar\startup_error.log`. Le nuove build conservano i profili alla disinstallazione. Esporta i mazzi prima di disinstallare una versione precedente.

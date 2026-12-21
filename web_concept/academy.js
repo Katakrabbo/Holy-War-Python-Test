@@ -117,7 +117,25 @@
   const key = "holywar.lessons.v1";
   let passed = new Set();
   try { passed = new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch {}
+  let stopDemo = () => {};
+  const search = $("#book-search");
+  function filterChapters() {
+    const query = search.value.toLocaleLowerCase("it").trim();
+    const buttons = [...$("#chapters").children];
+    buttons.forEach((button,n) => {
+      button.hidden = !chapters[n].join(" ").toLocaleLowerCase("it").includes(query);
+    });
+    $("#no-results").hidden = buttons.some(b => !b.hidden);
+  }
+  search.oninput = filterChapters;
+  search.onkeydown = event => {
+    if (event.key === "Enter") {
+      $("#chapters button:not([hidden])")?.click();
+      search.blur();
+    }
+  };
   function draw() {
+    stopDemo();
     const [title, intro, details, question, answers, right, reason] = chapters[index];
     $("#book-title").textContent = tutorial ? "Tutorial" : "Guida di gioco";
     $("#chapters").replaceChildren(...chapters.map(([name], n) => {
@@ -128,13 +146,16 @@
       button.onclick = () => { index = n; draw(); };
       return button;
     }));
+    filterChapters();
     const pane = $("#lesson");
     pane.innerHTML = `<small class="eyebrow">${tutorial ? passed.size + " / " + chapters.length + " COMPLETATI" : "CAPITOLO " + (index + 1)}</small>
-      ${tutorial ? '<progress max="12" value="' + passed.size + '"></progress>' : ""}
-      <h3>${title}</h3><p>${intro}</p><p>${details}</p>
+      ${tutorial ? '<progress max="' + chapters.length + '" value="' + passed.size + '"></progress>' : ""}
+      <h3>${title}</h3><div id="demonstration"></div>
+      <details class="rule-text"><summary>Regola completa</summary><p>${intro}</p><p>${details}</p></details>
       <section class="exercise" ${tutorial ? "" : "hidden"}><strong>${question}</strong><div id="choices"></div><p role="status"></p></section>
       <button class="button button-quiet" id="previous">Precedente</button>
       <button class="button button-primary" id="next"></button>`;
+    stopDemo = mountDemonstration($("#demonstration"), index, tutorial);
     if (tutorial) {
       const play = document.createElement("button");
       play.className = "button button-primary";
@@ -143,7 +164,7 @@
       pane.append(play);
     }
     const next = $("#next");
-    next.textContent = index < chapters.length-1 ? "Continua" : "Torna al menu";
+    next.textContent = index < chapters.length-1 ? "Capitolo successivo" : "Torna al menu";
     next.disabled = tutorial && !passed.has(index);
     $("#previous").disabled = index === 0;
     $("#previous").onclick = () => { index--; draw(); };
@@ -161,7 +182,10 @@
         if (n !== right) return;
         passed.add(index);
         try { localStorage.setItem(key, JSON.stringify([...passed])); } catch {}
-        draw();
+        $("#chapters").children[index].textContent = "✓ " + title;
+        pane.querySelector("progress").value = passed.size;
+        pane.querySelector(".eyebrow").textContent = passed.size + " / " + chapters.length + " COMPLETATI";
+        next.disabled = false;
         const result = $("#lesson [role=status]");
         result.className = "correct";
         result.textContent = (passed.size === chapters.length ? "Tutorial completato! " : "Esatto. ") + reason;
@@ -171,6 +195,8 @@
     });
   }
   function open(training, fromHome) {
+    search.hidden = training;
+    search.value = "";
     home = fromHome;
     tutorial = training;
     index = training ? Math.max(0, chapters.findIndex((_, n) => !passed.has(n))) : 0;
@@ -182,6 +208,7 @@
   $("#menu-tutorial").onclick = () => open(true, true);
   $("#pause-help-button").onclick = () => { $("#pause-dialog").close(); open(false, false); };
   book.onclose = () => {
+    stopDemo();
     if (launching) { launching = false; return; }
     if (home) openMainMenu();
     else openPause();

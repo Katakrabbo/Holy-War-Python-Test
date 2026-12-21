@@ -1,0 +1,101 @@
+/* Playbook */
+#help-dialog {padding:2.6vh 4vw;background:linear-gradient(112deg,#080e1cf9,#101930f2 60%,#15182bcd)}
+#help-dialog h2 {margin:4px 0;font-size:clamp(28px,3vw,42px)}
+#help-dialog .book-layout {margin-top:2vh;gap:3vw}
+#book-search {width:100%;padding:11px 14px;margin-bottom:12px;border:1px solid #495878}
+#chapters {max-height:73vh}
+#chapters button {font-size:.87rem;font-weight:500;line-height:1.2;padding:11px 14px}
+#chapters [aria-current=true] {border-left:4px solid var(--gold);background:linear-gradient(90deg,#573f35,#292338)}
+#chapters button[hidden] {display:none}
+#lesson {font-size:clamp(15px,1.08vw,18px)}
+#lesson > small {font-size:.7rem;letter-spacing:.14em;color:#aac0df}
+#lesson progress {height:6px;max-width:180px;margin-left:12px;vertical-align:middle}
+#lesson h3 {margin:4px 0 12px;font-size:clamp(24px,2.1vw,36px)}
+.demo-field {display:grid;grid-template-columns:repeat(3,1fr);height:clamp(177px,27vh,305px);
+ position:relative;border:1px solid #6f614e;overflow:hidden;
+ background:repeating-radial-gradient(circle at center,transparent 0 48px,#dec48b21 49px,transparent 50px 55px),
+ radial-gradient(ellipse at center,#334355,#121b32 82%)}
+.demo-zone {display:flex;flex-direction:column;justify-content:space-between;text-align:center;padding:12px 4px;
+ border-right:1px dashed #b49b7355;color:#fce0ac}
+.demo-zone small {text-transform:uppercase;letter-spacing:.1em;color:#c1d3eb;font-size:.73rem}
+.demo-zone strong.changed {color:#8df2cd}
+.demo-piece {position:absolute;top:50%;height:62%;aspect-ratio:.77;display:flex;flex-direction:column;
+ align-items:center;justify-content:space-evenly;background:linear-gradient(155deg,#286172,#102039 80%);
+ border:1px solid #d5b987;outline:1px solid #efcc7d52;outline-offset:-5px;
+ border-radius:5px;box-shadow:0 7px 18px #040b1b8c;text-align:center;font: bold clamp(12px,1vw,16px) Georgia,serif;
+ padding:6px;pointer-events:none}
+.demo-piece:nth-child(5) {background:linear-gradient(145deg,#844765,#241832)}
+.demo-piece:nth-child(6) {background:linear-gradient(145deg,#896042,#251c25)}
+.demo-piece span {font:normal clamp(20px,3vh,38px) Georgia;color:#ffdd9c}
+.demo-piece small {color:#ffe8b9;font:500 .77em system-ui}
+.demo-control {display:flex;align-items:center;gap:14px;padding:12px;background:#1a2841;border:1px solid #43536a}
+.demo-control div {flex:1;line-height:1.35}
+.demo-control small {display:block;font-size:.67rem;color:#cdb07b;letter-spacing:.1em;margin-bottom:4px}
+#lesson .demo-control button {margin:0;min-width:42px}
+.rule-text {padding:10px 0;color:#e3c18a}
+.rule-text summary {cursor:pointer;width:fit-content}
+#lesson .exercise {margin:0 0 12px;padding:12px 16px}
+#lesson .exercise p {margin:4px 0}
+#lesson .exercise p:empty {display:none}
+#lesson button {font-size:.87rem;padding:9px 14px}
+#choices {margin-top:6px}
+@media(prefers-reduced-motion:no-preference){
+ .demo-piece {transition:left .7s cubic-bezier(.27,.75,.22,1),transform .55s,opacity .36s}
+ .demo-zone strong.changed {animation:count-pop .52s ease-out}
+}
+@keyframes count-pop {50%{transform:scale(1.13)}}
+
+/* Duel table */
+.battlefield {
+ background:
+ radial-gradient(ellipse at 42% 50%,transparent 40%,#050c1f77),
+ repeating-radial-gradient(circle at 42% 50%,transparent 0 94px,#d2b77819 95px,transparent 96px 101px),
+ repeating-conic-gradient(from 22.5deg at 42% 50%,#eac18209 0 1deg,transparent 1deg 45deg),
+ linear-gradient(#382432,#151e33 49%,#1b2c40 51%,#103644);
+ box-shadow:inset 0 0 56px #05081866;
+}
+.field-divider {color:#f2d297;letter-spacing:.15em}
+.field-rails,.field-supports {border-color:#d6b98b35}
+.battlefield .empty-slot:not(.drop-valid) {
+ background:linear-gradient(145deg,#070e218c,#10182a77);
+ border:1px solid #8199b34d;box-shadow:inset 0 1px 9px #02061370; color:#b3c2d7;
+}
+.battlefield .empty-slot:not(.unit):empty::before {content:"◇";font-size:1.4rem;color:#c7dafa4f}
+.battlefield .building-slot:empty::before {content:"♜"!important}
+.territory-player {background:radial-gradient(ellipse at top,#234354,#0b1425 83%);border-top:1px solid #bdab72}
+.territory-enemy {background:radial-gradient(ellipse at bottom,#492b3c,#161421 84%)}
+.hand-area {width:96%;min-height:0;justify-content:start;padding-top:0}
+.hand-heading {position:absolute;top:1px;left:0;right:0;pointer-events:none}
+.hand-area .hand-cards {
+ grid-template-columns:repeat(var(--hand-count),minmax(0,min(9.2vw,128px)));gap:4px;
+ transform:translateY(11px);padding-top:5px;justify-items:center;min-height:0;
+}
+.hand-area .hand-card {
+ --card-w:clamp(97px,7vw,118px);
+ height:119px;padding:9px;transform:translateY(var(--arc)) rotate(var(--angle));
+ transform-origin:50% 105%;border-radius:5px;
+}
+.hand-card strong {font-size:.86rem;text-wrap:balance}
+.hand-card .stats,.hand-card .card-hint {font-size:.7rem}
+.hand-area:is(:hover,:focus-within) {width:96%;background:transparent;border-color:transparent}
+.hand-area:is(:hover,:focus-within) .hand-cards {grid-template-columns:repeat(var(--hand-count),minmax(0,min(9.2vw,128px)));transform:translateY(0)}
+.hand-area:is(:hover,:focus-within) .hand-card {transform:none}
+.hand-area .hand-card:is(:hover,:focus-visible,.selected) {transform:translateY(-9px);z-index:15}
+.hand-area:is(:hover,:focus-within) .hand-heading {opacity:0}
+.hand-area .hand-card.playable {border-color:#87dece;box-shadow:0 -3px 14px #6ce3b74a,0 6px 12px #070d18}
+.hand-area .hand-card.unavailable {border-color:#7b869a}
+.hand-area .hand-card.selected {border-color:#ffdc95}
+#response-bar:not([hidden]) {bottom:166px}
+
+@media(prefers-reduced-motion:reduce) {
+ .hand-area,.hand-cards,.game-card {transition:none}
+}
+
+.enemy-hand {width:100%}
+.enemy-hand .zone-caption {white-space:nowrap;letter-spacing:.05em}
+.demo-piece.movable {pointer-events:auto;cursor:grab;user-select:none;box-shadow:0 0 16px #91e7cd44;border-color:#99edd0}
+.demo-piece.movable:active {cursor:grabbing}
+.demo-zone.destination {box-shadow:inset 0 0 0 2px #e6bb77,inset 0 0 40px #d3974829;cursor:pointer}
+.demo-zone.destination small {color:#ffd991}
+.demo-prompt:not([hidden]) {display:block;font-size:.81rem;padding:6px 12px;color:#bce4d9;background:#122137}
+#lesson .rule-text summary {color:#e6c997}
