@@ -56,7 +56,7 @@ class PremadeBuild:
     warnings: list[str]
 
 
-_FALLBACK_PREMADE_STORE_PATH = Path("holywar/data/premade_decks.json")
+_FALLBACK_PREMADE_STORE_PATH = Path.home() / ".holywar" / "premade_decks.json"
 _DEFAULT_PREMADE_SOURCE_PATH = bundled_data_dir() / "premade_decks.json"
 _LEGACY_PREMADE_PATHS = [
     Path("holywar/data/premade_decks.json"),
@@ -384,6 +384,26 @@ def save_runtime_deck(
     return get_runtime_premade(resolved_id) or {}
 
 
+def restore_initial_decks() -> int:
+    """Merge missing starter IDs only. An existing (even empty) library is authoritative."""
+    bundled = json.loads(_DEFAULT_PREMADE_SOURCE_PATH.read_text(encoding="utf-8-sig"))
+    additions = {}
+    for item in bundled["decks"]:
+        deck = _normalize_deck_payload(item)
+        key = deck.pop("id")
+        if key and key not in _RUNTIME_PREMADE_DECKS:
+            additions[key] = deck
+    if additions:
+        _RUNTIME_PREMADE_DECKS.update(additions)
+        try:
+            export_premades_json(PREMADE_STORE_PATH)
+        except Exception:
+            for key in additions:
+                _RUNTIME_PREMADE_DECKS.pop(key)
+            raise
+    return len(additions)
+
+
 def delete_runtime_deck(deck_id: str) -> bool:
     """Delete a persisted deck, mirroring the legacy editor's delete action."""
     removed = _RUNTIME_PREMADE_DECKS.pop(str(deck_id), None) is not None
@@ -496,7 +516,15 @@ def export_premades_json(path: str | Path, include_builtin: bool = True) -> Path
     }
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    from tempfile import NamedTemporaryFile
+
+    with NamedTemporaryFile(dir=out.parent, delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(out)
+    finally:
+        temp.unlink(missing_ok=True)
     return out
 
 

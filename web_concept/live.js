@@ -78,6 +78,12 @@ function cardByUid(uid) {
 }
 
 function setMessage(message, isError = false) {
+  if ($("#deck-editor-dialog").open) {
+    const feedback = $("#deck-feedback");
+    feedback.textContent = message;
+    feedback.classList.toggle("error", isError);
+    return;
+  }
   const live = $("#event-message");
   live.textContent = message || "";
   if (!message) return;
@@ -114,6 +120,9 @@ function showCard(card, element = null) {
   element?.classList.add("selected");
   const preview = $("#card-preview");
   preview.className = `card-preview ${cardTheme(card.type)}`;
+  preview.querySelector(".preview-symbol").textContent = {
+    saint: "✦", artifact: "◈", building: "♜", blessing: "☀", curse: "☾",
+  }[cardTheme(card.type)];
   $("#preview-type").textContent = card.type.toUpperCase();
   $("#preview-name").textContent = card.name;
   $("#preview-effect").textContent = card.effect || "Nessun testo effetto.";
@@ -128,14 +137,20 @@ function makeUnit(card, side, token, label) {
   if (!card) {
     const empty = document.createElement("div");
     empty.className = "empty-slot unit";
-    empty.dataset.dropTarget = side === "player" ? token : "";
+    empty.dataset.dropTarget = token;
+    empty.dataset.side = side;
     empty.innerHTML = `<span>${label}</span><em>Gioca qui</em>`;
     return empty;
   }
   const button = document.createElement("button");
   button.type = "button";
   button.className = `game-card saint ${side === "player" ? "own-card" : "enemy-card"}`;
-  if (card.can_activate) button.classList.add("effect-ready");
+  if (card.can_activate && ui.state.can_act && side === "player" && !ui.state.chain.active) {
+    button.classList.add("effect-ready");
+    button.title = "Effetto attivabile · Tasto destro";
+  }
+  if (ui.state.can_act && side === "player" && card.attack_targets?.length && !ui.state.chain.active)
+    button.classList.add("attack-ready");
   if (card.exhausted) button.classList.add("exhausted");
   button.dataset.uid = card.uid;
   button.dataset.token = token;
@@ -157,17 +172,24 @@ function makeSupport(card, side, token, className, building = false) {
   if (!card) {
     const empty = document.createElement("div");
     empty.className = `empty-slot ${building ? "building-slot " : ""}${className}`;
-    empty.dataset.dropTarget = side === "player" ? token : "";
+    empty.dataset.dropTarget = token;
+    empty.dataset.side = side;
     empty.setAttribute("aria-label", `Slot ${building ? "edificio" : "artefatto"} libero`);
     return empty;
   }
   const button = document.createElement("button");
   button.type = "button";
   button.className = `mini-card ${building ? "building" : "artifact"} ${className}`;
-  if (card.can_activate) button.classList.add("effect-ready");
+  if (card.can_activate && ui.state.can_act && side === "player" && !ui.state.chain.active) {
+    button.classList.add("effect-ready");
+    button.title = "Effetto attivabile · Tasto destro";
+  }
+  if (ui.state.can_act && side === "player" && card.attack_targets?.length && !ui.state.chain.active)
+    button.classList.add("attack-ready");
   button.dataset.uid = card.uid;
   button.dataset.token = token;
   button.dataset.side = side;
+  if (!building && side === "player") button.dataset.dropTarget = token;
   button.innerHTML = `<span>${card.name}</span>`;
   button.addEventListener("click", () => selectOrTarget(card, button));
   button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
@@ -185,8 +207,12 @@ function renderSupports(selector, player, side) {
 function makeHandCard(card) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "game-card hand-card";
-  if (card.play_ready) button.classList.add("effect-ready");
+  button.className = `game-card hand-card ${cardTheme(card.type)}`;
+  const responding = ui.state.chain?.active;
+  const ready = ui.state.can_act && (responding ? ui.state.chain.quick_cards.includes(card.uid) : card.play_ready);
+  button.classList.add(ready ? "playable" : "unavailable");
+  button.title = ready ? "Giocabile" : !ui.state.can_act ? "Attendi la priorità" :
+    responding ? "Risposta non disponibile" : card.blocked_reason || "Requisiti mancanti";
   button.dataset.uid = card.uid;
   button.dataset.side = "player";
   button.draggable = true;
@@ -253,10 +279,49 @@ function renderLog(logs) {
   }));
 }
 
+function captureTable() {
+  const cards = new Map();
+  for (const node of $$(".board [data-uid]")) {
+    cards.set(node.dataset.uid, {node, rect:node.getBoundingClientRect()});
+  }
+  return cards;
+}
+
+function animateTable(before) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const after = captureTable();
+  for (const [uid, {node, rect}] of after) {
+    const old = before.get(uid);
+    if (!old || old.node.dataset.token !== node.dataset.token) {
+      const dx = old ? old.rect.left - rect.left : 0;
+      const dy = old ? old.rect.top - rect.top : 22;
+      node.animate([{translate:dx+"px "+dy+"px",opacity:.25,scale:.82},
+        {translate:"0 0",opacity:1,scale:1}], {duration:340,easing:"ease-out"});
+    } else if (node.textContent !== old.node.textContent) {
+      node.animate([{filter:"brightness(2)"},{filter:"brightness(1)"}], 380);
+    }
+  }
+  for (const [uid,{node,rect}] of before) {
+    if (after.has(uid) || node.classList.contains("hand-card")) continue;
+    const ghost = node.cloneNode(true);
+    ghost.inert = true;
+    ghost.removeAttribute("data-uid");
+    Object.assign(ghost.style,{position:"fixed",left:rect.left+"px",top:rect.top+"px",
+      width:rect.width+"px",height:rect.height+"px",pointerEvents:"none",zIndex:25});
+    document.body.append(ghost);
+    const fade = ghost.animate([{opacity:.95},{opacity:0,translate:"0 -24px",scale:.7}],300);
+    fade.finished.finally(() => ghost.remove());
+  }
+}
+
 function render(data) {
   if (!data?.game) return;
   showGameScreen();
+  const previous = ui.state;
+  const oldCards = captureTable();
   ui.state = data.game;
+  matchArchive.record(ui.state);
+  window.updatePractice(ui.state);
   const player = ui.state.players[0];
   const enemy = ui.state.players[1];
   $("#preparation-fog").hidden = !enemy.field_hidden;
@@ -275,12 +340,14 @@ function render(data) {
   hand.style.setProperty("--hand-count", String(Math.max(1, player.hand.length)));
   hand.replaceChildren(...player.hand.map(makeHandCard));
   renderLog(ui.state.logs);
+  if (previous && previous.viewer_index === ui.state.viewer_index) animateTable(oldCards);
 
   const active = ui.state.players[ui.state.active_player];
   $("#turn-label").textContent = ui.state.winner == null
     ? (ui.state.active_player === 0 ? "Il tuo turno" : `Turno di ${active.name}`)
     : `${ui.state.players[ui.state.winner].name} ha vinto`;
-  $("#phase-label").textContent = `${ui.state.preparation ? "Preparazione" : ui.state.phase} · Turno ${ui.state.turn}`;
+  const phases = {main:"Fase principale", draw:"Pescata", active:"Azione", combat:"Combattimento", end:"Fine turno"};
+  $("#phase-label").textContent = `${ui.state.preparation ? "Preparazione" : phases[ui.state.phase] || ui.state.phase} · Turno ${ui.state.turn}`;
   $("#inspiration-owner").textContent = active.name;
   $("#inspiration-value").textContent = active.inspiration;
   const maxInspiration = Math.max(10, active.inspiration);
@@ -292,10 +359,22 @@ function render(data) {
   chainPass.hidden = !ui.state.chain?.active || ui.state.chain.priority !== 0;
   $("#end-turn-button").hidden = Boolean(ui.state.chain?.active);
   const chainEnabled = ui.state.chain?.enabled !== false;
-  $("#chain-enable-button").setAttribute("aria-pressed", String(chainEnabled));
-  $("#chain-disable-button").setAttribute("aria-pressed", String(!chainEnabled));
-  $("#chain-enable-button").disabled = chainEnabled;
-  $("#chain-disable-button").disabled = !chainEnabled;
+  const selectedMode = !chainEnabled ? "disable" : ui.state.chain.auto ? "auto" : "enable";
+  for (const mode of ["auto", "enable", "disable"]) {
+    const button = $("#chain-" + mode + "-button");
+    button.setAttribute("aria-pressed", String(mode === selectedMode));
+    button.disabled = mode === selectedMode;
+  }
+  const bar = $("#response-bar");
+  bar.hidden = chainPass.hidden || !ui.state.can_act;
+  const responses = player.hand.filter(card => ui.state.chain.quick_cards.includes(card.uid));
+  $("#response-cards").replaceChildren(...responses.map(card => {
+    const button = document.createElement("button");
+    button.className = "button button-quiet";
+    button.textContent = card.name;
+    button.onclick = () => beginPlay(card);
+    return button;
+  }));
   if (ui.state.chain?.active) {
     $("#turn-label").textContent = ui.state.chain.priority === 0 ? "Priorità: rispondi o passa" : "Catena avversaria";
   }
@@ -482,6 +561,10 @@ async function sendAction(payload) {
   try {
     const data = await api("/api/action", payload);
     render(data);
+    if (payload.type === "attack" && data.ok && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const attacker = $(".board [data-side=player][data-token='" + CSS.escape(payload.source) + "']");
+      attacker?.animate([{translate:"0 0"}, {translate:"0 -34px",filter:"brightness(1.7)"}, {translate:"0 0"}],220);
+    }
     setMessage(data.message, !data.ok);
     return data.ok;
   } catch (error) {
@@ -491,11 +574,14 @@ async function sendAction(payload) {
 }
 
 function validPlayTargets(card) {
-  const type = card.type.toLocaleLowerCase("it");
-  if (type.includes("santo") || type.includes("token")) return ["a1", "a2", "a3", "d1", "d2", "d3"];
-  if (type.includes("artefatto")) return ["r1", "r2", "r3", "r4"];
-  if (type.includes("edificio")) return ["b"];
-  return [];
+  return ui.state.chain.active ? [] : card.placements || [];
+}
+
+function lightPlacements(card, targets) {
+  for (const slot of $$("[data-drop-target]")) {
+    if (slot.dataset.side === card.placement_side && targets.includes(slot.dataset.dropTarget))
+      slot.classList.add("drop-valid");
+  }
 }
 
 document.addEventListener("dragstart", event => {
@@ -504,10 +590,11 @@ document.addEventListener("dragstart", event => {
   const card = cardByUid(source.dataset.uid);
   if (!card) return event.preventDefault();
   if (source.matches(".hand-card")) {
+    if (source.classList.contains("unavailable")) return event.preventDefault();
     const targets = validPlayTargets(card);
     if (!targets.length) return event.preventDefault();
     ui.drag = { type: "play", uid: card.uid, targets };
-    $$('[data-drop-target]').filter(node => targets.includes(node.dataset.dropTarget)).forEach(node => node.classList.add("drop-valid"));
+    lightPlacements(card, targets);
   } else if (source.dataset.side === "player" && source.closest(".player-attack-line, .player-defense-line")) {
     const targets = card.attack_targets || [];
     if (!targets.length) return event.preventDefault();
@@ -543,7 +630,7 @@ document.addEventListener("dragover", event => {
   if (!ui.drag) return;
   const target = resolveDropElement(event);
   const token = target?.dataset.directAttack || target?.dataset.dropTarget || target?.dataset.token;
-  if (!target || !ui.drag.targets.includes(token)) return;
+  if (!target || !ui.drag.targets.includes(token) || (ui.drag.type === "play" && !target.classList.contains("drop-valid"))) return;
   event.preventDefault();
   $$(".drop-hover").forEach(node => node.classList.remove("drop-hover"));
   target.classList.add("drop-hover");
@@ -555,7 +642,7 @@ document.addEventListener("drop", event => {
   if (!ui.drag) return;
   const target = resolveDropElement(event);
   const token = target?.dataset.directAttack || target?.dataset.dropTarget || target?.dataset.token;
-  if (!target || !ui.drag.targets.includes(token)) return;
+  if (!target || !ui.drag.targets.includes(token) || (ui.drag.type === "play" && !target.classList.contains("drop-valid"))) return;
   event.preventDefault();
   if (ui.drag.type === "play") {
     const card = cardByUid(ui.drag.uid);
@@ -578,15 +665,14 @@ function startPlacement(card) {
   clearInteractionState();
   const targets = validPlayTargets(card);
   ui.placement = { card, targets };
-  $$('[data-drop-target]').filter(node => targets.includes(node.dataset.dropTarget))
-    .forEach(node => node.classList.add("drop-valid"));
+  lightPlacements(card, targets);
   setMessage("Scegli uno slot illuminato oppure trascina la carta dalla mano.");
 }
 
 document.addEventListener("click", event => {
   if (!ui.placement) return;
   const slot = event.target.closest("[data-drop-target]");
-  if (!slot || !ui.placement.targets.includes(slot.dataset.dropTarget)) return;
+  if (!slot?.classList.contains("drop-valid") || !ui.placement.targets.includes(slot.dataset.dropTarget)) return;
   const { card } = ui.placement;
   const placement = slot.dataset.dropTarget;
   clearInteractionState();
@@ -619,7 +705,7 @@ function startTargeting(action) {
   $$(".battlefield [data-uid]")
     .filter(node => node.dataset.uid !== action.uid)
     .filter(node => action.targetMode !== "own_saint" || (node.dataset.side === "player" && /^[ad]/.test(node.dataset.token)))
-    .filter(node => action.targetMode !== "opponent_saint" || (node.dataset.side === "enemy" && /^[ad]/.test(node.dataset.token)))
+    .filter(node => action.targetMode !== "opponent_saint" || (node.dataset.side === "opponent" && /^[ad]/.test(node.dataset.token)))
     .forEach(node => node.classList.add("effect-target"));
   $("#targeting-title").textContent = "Scegli un bersaglio oppure conferma senza bersaglio";
   $("#targeting-count").textContent = "0/1";
@@ -651,7 +737,8 @@ function openContextMenu(event, card, element) {
   const isHand = element.matches(".hand-card");
   $("#context-card-name").textContent = card.name;
   $("#activate-effect-button").textContent = isHand ? "Gioca carta" : "Attiva effetto";
-  $("#activate-effect-button").disabled = !isHand && !card.can_activate;
+  $("#activate-effect-button").disabled = !ui.state.can_act || (isHand
+    ? element.classList.contains("unavailable") : !card.can_activate);
   menu.hidden = false;
   menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - 205))}px`;
   menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - 115))}px`;
@@ -715,6 +802,8 @@ function openEffectSelection(card, steps, action) {
 }
 
 async function beginPlay(card, placement = "") {
+  if (ui.state.chain.active && !ui.state.chain.quick_cards.includes(card.uid)) return;
+  if (!ui.state.chain.active && card.blocked_reason) return setMessage(card.blocked_reason, true);
   if (!placement && validPlayTargets(card).length) {
     startPlacement(card);
     return;
@@ -793,7 +882,7 @@ $("#activate-effect-button").addEventListener("click", () => {
     beginPlay(context.card);
   }
   else {
-    const source = context.element.dataset.side === "enemy"
+    const source = context.element.dataset.side === "opponent"
       ? `enemy:${context.element.dataset.token}`
       : context.element.dataset.token;
     beginActivation(context.card, source);
@@ -868,9 +957,12 @@ $$(".inspectable-zone").forEach(zone => zone.addEventListener("click", () => ope
 
 $("#end-turn-button").addEventListener("click", () => sendAction({ type: "end_turn" }));
 $("#chain-pass-button").addEventListener("click", () => sendAction({ type: "chain_pass" }));
+$("#response-pass").onclick = () => $("#chain-pass-button").click();
+$("#chain-auto-button").onclick = () => sendAction({type:"set_chain", enabled:true, auto:true});
 $("#chain-enable-button").addEventListener("click", () => sendAction({ type: "set_chain", enabled: true }));
 $("#chain-disable-button").addEventListener("click", () => sendAction({ type: "set_chain", enabled: false }));
 async function returnToMainMenu() {
+  clearTimeout(ui.aiTimer);
   clearTimeout(ui.onlineTimer);
   clearTimeout(ui.browserTimer);
   if (ui.state?.mode === "online") {
@@ -905,6 +997,8 @@ function fillDeckSelect(select, decks, selectedId) {
 }
 
 function refreshDeckSelects(config) {
+  $("#start-game-button").disabled = !config.decks.length;
+  $("#start-game-button").textContent = config.decks.length ? "Inizia partita" : "Recupera un mazzo nel Deck Editor";
   const player = $("#player-deck");
   const opponent = $("#opponent-deck");
   const currentPlayer = player.value || config.defaults.player_deck;
@@ -924,6 +1018,62 @@ function freshDeckDraft() {
   return { id: null, name: "", religion: ui.deckEditor?.religions?.[0] || "", cards: new Map() };
 }
 
+let cleanDeck = "";
+function confirmDiscard() {
+  return !ui.deckDraft || cleanDeck === JSON.stringify(deckPayload()) ||
+    window.confirm("Scartare le modifiche non salvate?");
+}
+
+$("#leave-editor").onclick = () => {
+  if (confirmDiscard()) $("#deck-editor-dialog").close();
+};
+$("#deck-editor-dialog").addEventListener("cancel", event => {
+  if (!confirmDiscard()) event.preventDefault();
+});
+$("#find-deck").oninput = renderDeckLibrary;
+$("#restore-decks").onclick = async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await api("/api/deck-editor/restore", {});
+    ui.deckEditor = result.editor;
+    ui.config = result.config;
+    refreshDeckSelects(ui.config);
+    $("#find-deck").value = "";
+    renderDeckLibrary();
+    setMessage(result.message + " I mazzi già presenti sono invariati.");
+  } catch (error) { setMessage(error.message, true); }
+  finally { button.disabled = false; }
+};
+
+function renderDeckStats(cards) {
+  const counts = Array(11).fill(0);
+  let cost = 0, total = 0, saints = 0;
+  for (const card of cards) {
+    const qty = ui.deckDraft.cards.get(card.name);
+    const value = Math.max(0, Number(card.faith) || 0);
+    counts[Math.min(10, value)] += qty;
+    total += qty;
+    cost += value * qty;
+    if (card.card_type === "Santo") saints += qty;
+  }
+  const stats = $("#deck-stats");
+  stats.replaceChildren();
+  const summary = document.createElement("strong");
+  summary.textContent = `Santi ${saints} · Media ${(cost / (total || 1)).toLocaleString("it", { maximumFractionDigits: 2 })}`;
+  const bars = document.createElement("div");
+  bars.className = "curve";
+  counts.forEach((n, i) => {
+    const bar = document.createElement("span");
+    const label = i === 10 ? "10+" : String(i);
+    bar.style.setProperty("--bar", (100 * n / Math.max(1, ...counts)) + "%");
+    bar.innerHTML = `<b>${n}</b>${label}`;
+    bar.title = `${n} carte da ${label} Ispirazione base`;
+    bars.append(bar);
+  });
+  stats.append(summary, "Ispirazione base", bars);
+}
+
 function loadDeckDraft(deck = null) {
   ui.deckDraft = freshDeckDraft();
   if (deck) {
@@ -935,6 +1085,9 @@ function loadDeckDraft(deck = null) {
   $("#deck-editor-name").value = ui.deckDraft.name;
   $("#deck-editor-religion").value = ui.deckDraft.religion;
   $("#deck-delete-button").disabled = !ui.deckDraft.id;
+  $("#deck-copy").disabled = !ui.deckDraft.id;
+  cleanDeck = JSON.stringify(deckPayload());
+  $("#deck-feedback").textContent = "";
   renderDeckLibrary();
   renderDeckLists();
 }
@@ -944,7 +1097,9 @@ function renderDeckLibrary() {
   list.replaceChildren();
   const availableIds = new Set((ui.deckEditor?.decks || []).map(deck => deck.id));
   ui.deckExportSelection = new Set([...ui.deckExportSelection].filter(id => availableIds.has(id)));
+  const query = $("#find-deck").value.trim().toLocaleLowerCase("it");
   (ui.deckEditor?.decks || []).forEach(deck => {
+    if (!`${deck.name} ${deck.religion}`.toLocaleLowerCase("it").includes(query)) return;
     const row = document.createElement("div");
     row.className = "deck-saved-entry-row";
     const selection = document.createElement("input");
@@ -967,7 +1122,7 @@ function renderDeckLibrary() {
     const religion = document.createElement("small");
     religion.textContent = deck.religion;
     button.append(name, religion);
-    button.addEventListener("click", () => loadDeckDraft(deck));
+    button.addEventListener("click", () => { if (confirmDiscard()) loadDeckDraft(deck); });
     row.append(selection, button);
     list.append(row);
   });
@@ -977,8 +1132,8 @@ function renderDeckLibrary() {
 function updateDeckExportControls() {
   const count = ui.deckExportSelection.size;
   const allDecks = ui.deckEditor?.decks || [];
-  $("#deck-export-button").disabled = count === 0;
-  $("#deck-export-button").textContent = `Esporta (${count})`;
+  $("#deck-export-button").disabled = !count && !ui.deckDraft?.id;
+  $("#deck-export-button").textContent = count ? `Esporta (${count})` : "Esporta";
   $("#deck-select-all").checked = allDecks.length > 0 && count === allDecks.length;
   $("#deck-select-all").indeterminate = count > 0 && count < allDecks.length;
 }
@@ -1056,6 +1211,14 @@ function makeDeckCardRow(card, currentOnly = false) {
   return row;
 }
 
+$("#reset-filters").addEventListener("click", () => {
+  $("#deck-search").value = "";
+  $("#deck-type-filter").value = "";
+  $("#deck-expansion-filter").value = "";
+  renderDeckLists();
+  $("#deck-search").focus();
+});
+
 function filteredDeckCatalogue() {
   const search = $("#deck-search").value.trim().toLocaleLowerCase("it");
   const type = $("#deck-type-filter").value;
@@ -1104,13 +1267,15 @@ function renderDeckLists() {
   }
   const selected = [...ui.deckDraft.cards.entries()].filter(([, qty]) => qty > 0).map(([name]) => cardsByName.get(name)).filter(Boolean);
   selected.sort((a, b) => a.name.localeCompare(b.name, "it"));
+  renderDeckStats(selected);
   const currentList = $("#deck-current-list");
   currentList.replaceChildren(...selected.map(card => makeDeckCardRow(card, true)));
   if (!selected.length) {
     const empty = document.createElement("div"); empty.className = "deck-empty"; empty.textContent = "Aggiungi carte dal catalogo."; currentList.append(empty);
   }
   const total = [...ui.deckDraft.cards.values()].reduce((sum, qty) => sum + qty, 0);
-  $("#deck-total").textContent = `${total} / 45 carte`;
+  $("#deck-progress").value = total;
+  $("#deck-total").textContent = `${total} carte (min. 45)`;
   clearTimeout(ui.deckValidationTimer);
   ui.deckValidationTimer = setTimeout(validateDeckDraft, 100);
 }
@@ -1132,6 +1297,7 @@ async function openDeckEditor(returnDialog) {
     ui.deckEditor = await api("/api/deck-editor");
     ui.deckExportSelection = new Set();
     populateDeckEditorFilters();
+    $("#find-deck").value = "";
     $("#deck-search").value = "";
     loadDeckDraft();
     $("#deck-editor-dialog").showModal();
@@ -1143,7 +1309,7 @@ async function openDeckEditor(returnDialog) {
 
 $("#setup-deck-editor-button").addEventListener("click", () => openDeckEditor($("#setup-dialog")));
 $("#pause-deck-editor-button").addEventListener("click", () => openDeckEditor($("#pause-dialog")));
-$("#deck-new-button").addEventListener("click", () => loadDeckDraft());
+$("#deck-new-button").addEventListener("click", () => { if (confirmDiscard()) loadDeckDraft(); });
 $("#deck-select-all").addEventListener("change", event => {
   ui.deckExportSelection = event.target.checked
     ? new Set((ui.deckEditor?.decks || []).map(deck => deck.id))
@@ -1168,14 +1334,16 @@ $("#deck-import-input").addEventListener("change", async event => {
       }
     }
     if (!documents.length) throw new Error(parseErrors.join(" | "));
+    if (!confirmDiscard() || !confirm(`Importare ${documents.length} file? I mazzi presenti non saranno sovrascritti.`)) return;
     const result = await api("/api/deck-editor/import", { documents });
+    $("#find-deck").value = "";
     ui.deckEditor = result.editor;
     ui.config = result.config;
     ui.deckExportSelection = new Set((result.report.imported || []).map(deck => deck.id));
     refreshDeckSelects(result.config);
     populateDeckEditorFilters();
     const lastImported = (result.report.imported || []).at(-1);
-    loadDeckDraft(lastImported ? result.editor.decks.find(deck => deck.id === lastImported.id) : null);
+    if (lastImported) loadDeckDraft(result.editor.decks.find(deck => deck.id === lastImported.id));
     const importErrors = [...(result.report.errors || []), ...parseErrors];
     const details = importErrors.length ? ` ${importErrors.join(" | ")}` : "";
     setMessage(result.message + details, importErrors.length > 0);
@@ -1189,7 +1357,10 @@ $("#deck-export-button").addEventListener("click", async () => {
   const button = $("#deck-export-button");
   button.disabled = true;
   try {
-    const result = await api("/api/deck-editor/export", { deck_ids: [...ui.deckExportSelection] });
+    const ids = ui.deckExportSelection.size ? [...ui.deckExportSelection] : [ui.deckDraft.id];
+    if (ids.includes(ui.deckDraft.id) && cleanDeck !== JSON.stringify(deckPayload()) &&
+        !confirm("Esportare la versione salvata senza includere le modifiche in corso?")) return;
+    const result = await api("/api/deck-editor/export", { deck_ids: ids });
     const content = JSON.stringify(result.document, null, 2);
     if (window.pywebview?.api?.save_deck_export) {
       const saved = await window.pywebview.api.save_deck_export(content, result.filename);
@@ -1219,11 +1390,20 @@ $("#deck-type-filter").addEventListener("change", renderDeckLists);
 $("#deck-expansion-filter").addEventListener("change", renderDeckLists);
 $("#deck-editor-name").addEventListener("input", () => { if (ui.deckDraft) ui.deckDraft.name = $("#deck-editor-name").value; });
 $("#deck-editor-religion").addEventListener("change", () => { if (ui.deckDraft) ui.deckDraft.religion = $("#deck-editor-religion").value; });
-$("#deck-save-button").addEventListener("click", async () => {
+$("#deck-save-button").onclick = () => saveDraft(false);
+$("#deck-copy").onclick = () => saveDraft(true);
+async function saveDraft(copy) {
   const button = $("#deck-save-button");
   button.disabled = true;
   try {
-    const result = await api("/api/deck-editor/save", deckPayload());
+    $("#deck-copy").disabled = true;
+    const payload = deckPayload();
+    if (copy) {
+      payload.id = null;
+      payload.name = (payload.name.slice(0, 40) + " (copia)").trim();
+    }
+    const result = await api("/api/deck-editor/save", payload);
+    $("#find-deck").value = "";
     ui.deckEditor = result.editor;
     ui.config = result.config;
     if (!result.config.decks.some(deck => deck.id === ui.options?.default_deck)) {
@@ -1239,8 +1419,9 @@ $("#deck-save-button").addEventListener("click", async () => {
     $("#deck-rules").classList.add("has-errors");
   } finally {
     button.disabled = false;
+    $("#deck-copy").disabled = !ui.deckDraft.id;
   }
-});
+}
 $("#deck-delete-button").addEventListener("click", async () => {
   if (!ui.deckDraft?.id || !window.confirm(`Eliminare definitivamente “${ui.deckDraft.name}”?`)) return;
   try {
@@ -1511,6 +1692,7 @@ $("#test-start-button").addEventListener("click", async () => {
     });
     ui.selectedUid = null;
     showGameScreen();
+    matchArchive.stop();
     render(data);
     ui.testStarted = true;
     $("#test-game-dialog").close();
@@ -1537,11 +1719,13 @@ function onlineProfile() {
   return {
     player_name: ui.options?.username || $("#player-name").value,
     player_deck: preferredDeckId() || $("#player-deck").value,
-    chain_enabled: ui.options?.chain_enabled !== false
+    chain_auto: Boolean(ui.options?.chain_auto), chain_enabled: ui.options?.chain_enabled !== false
   };
 }
 
 function openMainMenu() {
+  $("#coaching").hidden = true;
+  matchArchive.stop();
   clearTimeout(ui.onlineTimer);
   hideGameScreen();
   if (!$("dialog[open]")) $("#main-menu-dialog").showModal();
@@ -1603,6 +1787,7 @@ async function pollOnline() {
       const data = await api("/api/state");
       const key = JSON.stringify(data.game);
       if (key !== ui.onlineStateKey) {
+        if (!ui.onlineStateKey || (ui.state?.winner != null && data.game?.winner == null)) matchArchive.start();
         ui.onlineStateKey = key;
         showGameScreen();
         render(data);
@@ -1722,10 +1907,12 @@ $("#setup-form").addEventListener("submit", async event => {
       opponent_name: $("#opponent-name").value,
       player_deck: $("#player-deck").value,
       opponent_deck: $("#opponent-deck").value,
-      chain_enabled: ui.options?.chain_enabled !== false
+      chain_auto: Boolean(ui.options?.chain_auto), chain_enabled: ui.options?.chain_enabled !== false
     });
     ui.selectedUid = null;
     showGameScreen();
+    ui.state = null;
+    matchArchive.start();
     render(data);
     $("#setup-dialog").close();
     setMessage(data.message);
@@ -1736,7 +1923,7 @@ $("#setup-form").addEventListener("submit", async event => {
   }
 });
 
-const helpDialog = $("#help-dialog");
+
 const pauseDialog = $("#pause-dialog");
 const surrenderDialog = $("#surrender-dialog");
 function openPause() {
@@ -1750,7 +1937,7 @@ function openPause() {
 }
 $("#menu-button").addEventListener("click", openPause);
 $("#resume-button").addEventListener("click", () => pauseDialog.close());
-$("#pause-help-button").addEventListener("click", () => { pauseDialog.close(); helpDialog.showModal(); });
+
 $("#pause-log-button").addEventListener("click", () => { pauseDialog.close(); $("#match-log").focus(); });
 function openBugReport() {
   window.open("https://forms.gle/c195nMKhR8WKRpP87", "_blank", "noopener,noreferrer");
@@ -1788,7 +1975,7 @@ function openOptions(returnTo = "main") {
   if ($("#online-browser-dialog").open) $("#online-browser-dialog").close();
   $("#option-username").value = ui.options.username;
   $("#option-default-deck").value = preferredDeckId();
-  $("#option-default-chain").value = ui.options.chain_enabled === false ? "off" : "on";
+  $("#option-default-chain").value = ui.options.chain_enabled === false ? "off" : ui.options.chain_auto ? "auto" : "on";
   $("#options-dialog").showModal();
 }
 function closeOptions() {
@@ -1809,7 +1996,8 @@ $("#options-form").addEventListener("submit", async event => {
     ui.options = await api("/api/options", {
       username: $("#option-username").value,
       default_deck: $("#option-default-deck").value,
-      chain_enabled: $("#option-default-chain").value === "on"
+      chain_auto: $("#option-default-chain").value === "auto",
+      chain_enabled: $("#option-default-chain").value !== "off"
     });
     setMessage(ui.options.message);
     closeOptions();
@@ -1849,6 +2037,12 @@ $("#options-dialog").addEventListener("cancel", event => {
 $("#close-inspector").addEventListener("click", () => $(".inspector").classList.remove("open"));
 $$('[data-close-dialog]').forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
 document.addEventListener("keydown", event => {
+  if (event.code === "Space" && !event.repeat && !$("dialog[open]") && !$(".app-shell").hidden &&
+      !event.target.closest("button,input,textarea,select") && !$("#chain-pass-button").hidden && !ui.targeting) {
+    event.preventDefault();
+    $("#chain-pass-button").click();
+    return;
+  }
   if (event.key !== "Escape") return;
   if (ui.placement) { event.preventDefault(); clearInteractionState(); return; }
   if (ui.targeting) { event.preventDefault(); cancelTargeting(); return; }
@@ -1871,7 +2065,7 @@ async function boot() {
     $("#player-deck").value = ui.options.default_deck;
     $("#online-player-deck").value = ui.options.default_deck;
     $("#option-default-deck").value = ui.options.default_deck;
-    $("#option-default-chain").value = options.chain_enabled === false ? "off" : "on";
+    $("#option-default-chain").value = options.chain_enabled === false ? "off" : options.chain_auto ? "auto" : "on";
     updateSetupMode();
     if (data.game) {
       render(data);
@@ -1888,4 +2082,11 @@ async function boot() {
   }
 }
 
-boot();
+// Keep the full hand and both support columns visible on laptop displays.
+function fitTable() {
+  const scale = Math.max(.76, Math.min(1, innerWidth / 1480, innerHeight / 915));
+  $(".app-shell").style.zoom = innerWidth >= 1024 ? scale : 1;
+}
+window.addEventListener("resize", fitTable);
+fitTable();
+window.addEventListener("DOMContentLoaded", boot, {once:true});

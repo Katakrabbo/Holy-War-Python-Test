@@ -273,3 +273,49 @@ def test_card_script_restores_legacy_merged_zone_state() -> None:
     restored = GameEngine(GameState.from_dict(engine.state.to_dict()))
     assert restored.state.flags["deck_graveyard_merge_active"] == {"0": True, "1": False}
     assert "oltretomba_promise_active" not in restored.state.flags
+
+
+@pytest.mark.parametrize("name", [name for name, card in CARDS.items() if not card.is_token])
+def test_play_check_on_empty_field_preserves_hand(name: str) -> None:
+    engine = game(name)
+    player = engine.state.players[0]
+    player.hand = ["c0"]
+    allowed, _ = runtime_cards.can_play(engine, 0, "c0", target=None)
+    assert isinstance(allowed, bool)
+    assert player.hand == ["c0"]
+
+
+@pytest.mark.parametrize("name, own, enemy", [
+    ("Preghiera", 10, 15),
+    ("Sacri Vasi", 5, 15),
+    ("Corruzione", 15, 20),
+    ("Yang Brucia Yin", 17, 17),
+])
+def test_sin_changes_for_both_players(name: str, own: int, enemy: int) -> None:
+    engine = game(name)
+    p, opponent = engine.state.players
+    p.hand = ["c0"]
+    p.sin = opponent.sin = 15
+    assert engine.play_card(0, 0).ok
+    assert (p.sin, opponent.sin) == (own, enemy)
+
+
+@pytest.mark.parametrize("name, own, enemy", [
+    ("Pioggia", 4, 0),
+    ("Pioggia Acida", -2, -2),
+    ("Tempesta", 0, -3),
+    ("Tempesta di Sabbia", -3, -3),
+])
+def test_mass_faith_effects_cover_both_rows(name: str, own: int, enemy: int) -> None:
+    engine = game(name, "Sif", "Muninn", "Sif", "Muninn")
+    engine.state.players[0].hand = ["c0"]
+    for index, player in enumerate(engine.state.players):
+        player.attack[0] = f"c{2 * index + 1}"
+        player.defense[0] = f"c{2 * index + 2}"
+        for uid in (player.attack[0], player.defense[0]):
+            engine.state.instances[uid].owner = index
+            engine.state.instances[uid].current_faith = 10
+    assert engine.play_card(0, 0).ok
+    assert [engine.state.instances[f"c{i}"].current_faith for i in range(1, 5)] == [
+        10 + own, 10 + own, 10 + enemy, 10 + enemy,
+    ]

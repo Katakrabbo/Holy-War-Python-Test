@@ -1,0 +1,139 @@
+﻿:root {
+  --gold: #e4ba78;
+  --gold-2: #ffe2aa;
+  --muted: #acb6cd;
+  --line: #39445b;
+  --surface: #141d31;
+  --surface-2: #202b42;
+}
+#citadel {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+body:has(.app-shell:not([hidden])) #citadel { display: none; }
+dialog {
+  background: linear-gradient(140deg,#1d2940,#101729 68%);
+  border: 1px solid #907752;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 4px #10172a, inset 0 0 0 5px #e6c28622, 0 24px 70px #020613bb;
+  padding: 28px;
+}
+dialog::backdrop { background: #070e20a8; }
+dialog h2 { font-family: Georgia,serif; color: var(--gold-2); }
+dialog :is(input:not([type=checkbox]),select,textarea) {
+  background-color: #0c1426;
+  color: #eef2ff;
+  border-color: #45516a;
+  border-radius: 4px;
+}
+dialog :is(input,select,textarea):focus-visible { outline: 2px solid var(--gold); }
+dialog .button { border-radius: 4px; }
+dialog .button-quiet { background: #202c44; border-color: #43516c; }
+.button.button-primary { background: linear-gradient(#ffe1a5,#deb174); color: #251b19; border-color: #ffe6b5; }
+dialog .button:hover:enabled { border-color: var(--gold); filter: brightness(1.16); }
+.main-menu-dialog::backdrop { background: linear-gradient(90deg,#060d1cee 0%,#080f20cb 30%,transparent 66%); backdrop-filter: none; }
+.main-menu-dialog {
+  width: min(410px,44vw);
+  margin-left: 9vw;
+  padding: 12px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+.main-menu-dialog h2 {
+  font: normal clamp(32px,4.7vw,59px) Georgia,serif;
+  letter-spacing: .045em;
+  color: #fff0cd;
+  text-shadow: 0 3px 20px #f7bd7155;
+  margin: 8px 0 3vh;
+}
+.main-menu-dialog .eyebrow { letter-spacing:.3em; color:var(--gold); }
+.main-menu-actions { grid-template-columns: repeat(2,1fr); gap: 10px; }
+.main-menu-actions .button {
+  min-height: clamp(42px,7vh,58px);
+  background-color: #162039ee;
+  border-color: #69708a;
+  font-size: .94rem;
+  padding: 8px;
+}
+.main-menu-actions :is(#menu-single-player,#menu-options) { grid-column: 1/-1; }
+#menu-single-player { font: bold 1.24rem Georgia,serif; border-color: #fff0c8; }
+#menu-single-player::before { content: "✦"; margin-right:12px; }
+#menu-options { margin-top: 8px; }
+#menu-bug-report,#menu-close { border: none; background: transparent; font-size: .84rem; }
+#menu-close { color: #ffada8; }
+#options-form .setup-field { margin: 18px 0; }
+#options-form :is(input,select) { min-height:44px; }
+.deck-library,.deck-pane,.deck-card-info,.deck-rules {
+  background: #0d1629;
+  border: 1px solid #37435b;
+  border-radius: 4px;
+}
+.deck-pane-heading,.deck-library-title { color: var(--gold-2); }
+#deck-progress { display:block; width:100%; height:5px; accent-color:var(--gold); }
+#reset-filters { padding:6px 10px; font-size:.8rem; }
+.deck-card-row:nth-child(even) { background-color: #162035; }
+.deck-card-row:is(:hover,:focus-within) { background:#283550; box-shadow:inset 3px 0 var(--gold); }
+@media(max-width:820px) {
+  .main-menu-dialog { width:min(410px,96vw); margin:auto; }
+  .main-menu-dialog::backdrop { background:#070e20b8; }
+}
+@media(max-height:560px) {
+  .main-menu-actions { gap:4px; }
+  .main-menu-dialog h2 { margin:0; }
+}
+
+/* Table and illuminated card frames */
+.app-shell {
+  --enemy:#251c30;
+  --enemy-soft:#412838;
+  --player:#102139;
+  --player-soft:#193a49;
+  background:#0b1120;
+}
+.topbar,.player-panel,.inspector { background:linear-gradient(125deg,#1d273d,#0e1627); }
+.battlefield {
+  background:
+    repeating-radial-gradient(circle at center, transparent 0 84px,#c3ab7c16 85px,transparent 86px 91px),
+    linear-gradient(135deg,#a4885410 25%,transparent 25% 75%,#a4885410 75%) 0 0/24px 24px,
+    linear-gradient(#2c2333,#172038 50%,#132e3c);
+  border-color:#806b50;
+}
+.empty-slot:not(.valid-target) { background:#080f1c66; border-color:#627088; border-radius:4px; }
+.game-card,.card-preview,.card-back {
+  border-radius:5px;
+  outline-offset:-5px;
+}
+.game-card:not(:focus-visible),.card-back,.card-preview { outline:1px solid #ffdc8d40; }
+.card-back {
+  background:
+    radial-gradient(circle,#ffe3a2 2%,transparent 3% 20%,#cda36c 21%,transparent 22% 29%,#b8956144 30%,transparent 31%),
+    repeating-conic-gradient(#304266 0deg 5deg,#1a2643 5deg 10deg);
+  box-shadow:inset 0 0 24px 8px #081120,0 6px 12px #0007;
+}
+.game-card { --ink:#784362; }
+.game-card.saint { --ink:#286073; }
+.game-card.enemy-card { --ink:#824153; }
+.game-card.building { --ink:#34634c; }
+.game-card.artifact { --ink:#805f32; }
+.game-card.blessing { --ink:#465c98; }
+.game-card {
+  background:
+    radial-gradient(circle,#ffdd9922 0 3%,transparent 4% 29%,#ffdd991a 30%,transparent 31%),
+    linear-gradient(155deg,var(--ink),#101729 89%);
+}
+.game-card strong { font-family:Georgia,serif; text-shadow:0 1px 3px #000; overflow-wrap:anywhere; }
+.game-card small,.game-card .card-hint { color:#e4e6f4; }
+.game-card .stats { color:#ffe3ae; }
+.preview-symbol {
+  border-radius:50%;
+  transform:none;
+  font-size:2rem;
+  background:repeating-conic-gradient(#ffe09e12 0deg 3deg,transparent 3deg 12deg);
+  box-shadow:0 0 0 4px #ffe2aa20;
+}
+.preview-type { color:#f8deb4; }

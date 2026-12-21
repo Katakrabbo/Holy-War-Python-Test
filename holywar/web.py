@@ -18,8 +18,9 @@ from urllib.request import urlopen
 
 from holywar.ai.simple_ai import choose_action
 from holywar.app_paths import appdata_dir, bundled_data_dir, bundled_project_root, local_appdata_dir
-from holywar.core.engine import GameEngine
-from holywar.core.state import CardInstance, PlayerState
+from holywar.core import card_play
+from holywar.core.engine import GameEngine, initial_match_flags
+from holywar.core.state import CardInstance, GameState, PlayerState
 from holywar.data.deck_builder import (
     available_premade_decks,
     available_religions,
@@ -28,6 +29,7 @@ from holywar.data.deck_builder import (
     import_runtime_deck_documents,
     max_copies_for_crosses,
     register_premades_from_json,
+    restore_initial_decks,
     runtime_premade_decks,
     save_runtime_deck,
     validate_deck_cards,
@@ -56,6 +58,7 @@ class WebGameSession:
         self.ai_steps = 0
         self.chain_active = False
         self._chain_enabled = [True, True]
+        self._chain_auto = [False, False]
         self.chain_participants: list[int] = []
         self.chain_priority_idx = 0
         self.chain_pass_count = 0
@@ -72,7 +75,7 @@ class WebGameSession:
         self.decision_counter = 0
         self.coin_toss_pending = False
         self.coin_toss_confirmed: set[int] = set()
-        if autoload:
+        if autoload and available_premade_decks():
             self.new_game({})
 
     @property
@@ -309,6 +312,8 @@ class WebGameSession:
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [bool(payload.get("chain_enabled", True)), True]
+            auto = bool(payload.get("chain_auto", False))
+            self._chain_auto = [auto, auto if mode == "local" else False]
             self.chain_participants = []
             self.chain_priority_idx = 0
             self.chain_pass_count = 0
@@ -448,23 +453,12 @@ class WebGameSession:
 
             p1 = build_player(0, raw_players[0])
             p2 = build_player(1, raw_players[1])
-            p1_base_deck = self._resolve_deck_id(None, DEFAULT_PLAYER_DECK)
-            p2_base_deck = self._resolve_deck_id(None, DEFAULT_AI_DECK, offset=1)
-            base = GameEngine.create_new(
-                cards=self.cards, p1_name=p1.name, p2_name=p2.name,
-                p1_expansion=self._deck_religion(p1_base_deck),
-                p2_expansion=self._deck_religion(p2_base_deck),
-                p1_premade_deck_id=p1_base_deck,
-                p2_premade_deck_id=p2_base_deck, seed=self.seed,
-            )
-            flags = base.state.flags
-            flags.pop("runtime_state", None)
-            flags["innate_pending_setup"] = {"0": [], "1": []}
+            flags = initial_match_flags()
             flags["innate_active_uids"] = {"0": list(innate_uids[0]), "1": list(innate_uids[1])}
             if not bool(payload.get("initial_draw", True)):
                 flags["skip_next_draw_phase"] = {"0": active_player == 0, "1": active_player == 1}
             self.engine = GameEngine(
-                type(base.state)(
+                GameState(
                     players=[p1, p2], instances=instances, active_player=active_player,
                     turn_number=1, phase="test_setup", preparation_turns_done=2,
                     coin_toss_winner=active_player, flags=flags,
@@ -477,6 +471,7 @@ class WebGameSession:
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [True, True]
+            self._chain_auto = [False, False]
             self.chain_participants = []
             self.chain_priority_idx = active_player
             self.chain_pass_count = 0
@@ -576,6 +571,12 @@ class WebGameSession:
             )
             return {"ok": True, "message": "Deck salvato.", "deck": deck, "editor": self.deck_editor(), "config": self.config()}
 
+    def restore_decks(self) -> dict[str, Any]:
+        with self.lock:
+            count = restore_initial_decks()
+            return {"ok": True, "message": f"Mazzi recuperati: {count}.", "count": count,
+                    "editor": self.deck_editor(), "config": self.config()}
+
     def delete_deck(self, payload: dict[str, Any]) -> dict[str, Any]:
         deck_id = str(payload.get("id") or "").strip()
         if not deck_id:
@@ -646,6 +647,10 @@ class WebGameSession:
         legacy_target_modes = {"own_saint", "opponent_saint", "own_graveyard_saint", "manual", "multi", "custom"}
         play_requires_target = bool(manual_steps) or play_targeting in legacy_target_modes
         play_ready = False
+        cost = definition.faith
+        slots = []
+        blocked_reason = ""
+        placement_side = "player"
         if script is not None and hand_owner is not None:
             can_play, reason = runtime_cards.can_play(self.engine, hand_owner, uid, None)
             reason_text = str(reason or "").lower()
@@ -654,6 +659,31 @@ class WebGameSession:
             # deliberately leaves the card unlit.
             missing_selection = "selezionare" in reason_text and "bersaglio" in reason_text
             play_ready = bool(can_play or missing_selection)
+            state = self.engine.state
+            owner = state.players[hand_owner]
+            kind = definition.card_type.casefold()
+            cost = card_play.hand_play_cost(self.engine, hand_owner, owner.hand.index(uid), inst)
+            if not play_ready:
+                blocked_reason = str(reason or "Requisiti mancanti.")
+            if cost > owner.inspiration + owner.temporary_inspiration:
+                blocked_reason = "Ispirazione insufficiente."
+            if kind in card_play.SAINT_TYPES:
+                for pos in ("a1", "a2", "a3", "d1", "d2", "d3"):
+                    valid, _, side, _, _ = card_play.validate_play_constraints(self.engine, hand_owner, inst, pos)
+                    placement_side = "player" if side == hand_owner else "opponent"
+                    if valid:
+                        slots.append(pos)
+            elif kind == "artefatto":
+                slot = card_play.next_artifact_slot(self.engine, hand_owner)
+                if slot is not None:
+                    slots.append(f"r{slot + 1}")
+            elif kind == "edificio" and not owner.building:
+                slots.append("b")
+            elif kind == "innata" and state.phase != "preparation":
+                blocked_reason = "Solo durante la preparazione."
+            if kind in {"santo", "token", "artefatto", "edificio"} and not slots:
+                blocked_reason = "Nessuno spazio disponibile."
+            play_ready = not blocked_reason
         if definition.card_type.strip().lower() in {"santo", "token"}:
             try:
                 strength = self.engine.get_effective_strength(uid)
@@ -665,7 +695,10 @@ class WebGameSession:
             "uid": uid,
             "name": definition.name,
             "type": definition.card_type,
-            "cost": definition.faith,
+            "cost": cost,
+            "placements": slots,
+            "placement_side": placement_side,
+            "blocked_reason": blocked_reason,
             "faith": inst.current_faith,
             "base_faith": definition.faith,
             "strength": strength,
@@ -1258,6 +1291,10 @@ class WebGameSession:
         for index, uid in enumerate(self.engine.state.players[player_idx].hand):
             definition = self.engine.state.instances[uid].definition
             if runtime_cards.allows_quick_play(definition.name, definition.card_type):
+                if self._chain_auto[player_idx]:
+                    allowed, reason = runtime_cards.can_play(self.engine, player_idx, uid, None)
+                    if not allowed and str(reason).startswith("Nessun bersaglio valido"):
+                        continue
                 indexes.append(index)
         return indexes
 
@@ -1300,6 +1337,16 @@ class WebGameSession:
         self.chain_priority_idx = participants[0]
         self.chain_pass_count = 0
 
+    def _after_quick_response(self, actor: int) -> None:
+        self.chain_pass_count = 0
+        self.chain_participants = [
+            idx for idx in (1 - actor, actor)
+            if self._chain_enabled[idx] and self._quick_hand_indexes(idx)
+        ]
+        self.chain_active = bool(self.chain_participants)
+        if self.chain_active:
+            self.chain_priority_idx = self.chain_participants[0]
+
     def _chain_pass(self) -> str:
         if not self.chain_active:
             return "Nessuna catena attiva."
@@ -1319,9 +1366,7 @@ class WebGameSession:
             target = self._default_quick_target(self.chain_priority_idx, hand_index)
             result = self.engine.quick_play(self.chain_priority_idx, hand_index, target)
             if result.ok:
-                self.chain_pass_count = 0
-                current = self.chain_participants.index(self.chain_priority_idx)
-                self.chain_priority_idx = self.chain_participants[(current + 1) % len(self.chain_participants)]
+                self._after_quick_response(self.chain_priority_idx)
                 return result
         return self._chain_pass()
 
@@ -1384,6 +1429,7 @@ class WebGameSession:
                 "chain": {
                     "active": self.chain_active,
                     "enabled": self._chain_enabled[viewer_idx],
+                    "auto": self._chain_auto[viewer_idx],
                     "enabled_players": list(self._chain_enabled),
                     "priority": 0 if self.chain_priority_idx == viewer_idx else 1,
                     "passes": self.chain_pass_count,
@@ -1427,6 +1473,7 @@ class WebGameSession:
                     return self.snapshot(ok=False, message="Identita giocatore non valida.")
                 enabled = bool(payload.get("enabled"))
                 self._chain_enabled[setting_actor] = enabled
+                self._chain_auto[setting_actor] = bool(payload.get("auto", False))
                 status = "attivata" if enabled else "disattivata"
                 if self.chain_active and setting_actor in self.chain_participants and not enabled:
                     return self.snapshot(message=f"Catena {status}. La catena gia aperta deve essere conclusa.")
@@ -1494,9 +1541,7 @@ class WebGameSession:
                             return type("Result", (), {"ok": False, "message": "Durante la catena puoi giocare solo carte rapide."})()
                         result = self.engine.quick_play(actor_idx, hand_index, str(target) if target else None)
                         if result.ok:
-                            self.chain_pass_count = 0
-                            current = self.chain_participants.index(actor_idx)
-                            self.chain_priority_idx = self.chain_participants[(current + 1) % len(self.chain_participants)]
+                            self._after_quick_response(actor_idx)
                         return result
                     result = self.engine.play_card(actor_idx, hand_index, str(target) if target else None)
                     if result.ok:
@@ -1684,12 +1729,13 @@ class HolyWarRequestHandler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/options":
                 username = str(payload.get("username") or "Pellegrino").strip()[:28] or "Pellegrino"
-                default_deck = self.session._resolve_deck_id(payload.get("default_deck"), DEFAULT_PLAYER_DECK)
+                default_deck = self.session._resolve_deck_id(payload.get("default_deck"), DEFAULT_PLAYER_DECK) if available_premade_decks() else ""
                 chain_enabled = bool(payload.get("chain_enabled", True))
                 self.user_settings.update({
                     "username": username,
                     "default_deck": default_deck,
                     "chain_enabled": chain_enabled,
+                    "chain_auto": bool(payload.get("chain_auto", False)),
                 })
                 self.user_settings_path.parent.mkdir(parents=True, exist_ok=True)
                 self.user_settings_path.write_text(
@@ -1737,6 +1783,9 @@ class HolyWarRequestHandler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/deck-editor/save":
                 self._send_json(self.session.save_deck(payload))
+                return
+            if path == "/api/deck-editor/restore":
+                self._send_json(self.session.restore_decks())
                 return
             if path == "/api/deck-editor/delete":
                 self._send_json(self.session.delete_deck(payload))
@@ -1865,6 +1914,7 @@ def _run() -> None:
         "username": "Pellegrino",
         "default_deck": DEFAULT_PLAYER_DECK,
         "chain_enabled": True,
+        "chain_auto": True,
     }
     if settings_path.is_file():
         try:
@@ -1873,6 +1923,7 @@ def _run() -> None:
                 for key in ("username", "default_deck"):
                     if key in loaded_settings:
                         user_settings[key] = str(loaded_settings[key])
+                user_settings["chain_auto"] = bool(loaded_settings.get("chain_auto", False))
                 if "chain_enabled" in loaded_settings:
                     user_settings["chain_enabled"] = bool(loaded_settings["chain_enabled"])
         except (OSError, ValueError, TypeError):

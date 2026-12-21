@@ -74,6 +74,18 @@ pacchetto JSON condivisibile.
 
 La vecchia GUI desktop e la CLI restano nel repository soltanto come riferimento compatibile durante il completamento del porting.
 
+## Guida, tutorial e dati locali
+
+La guida è disponibile dalla home e dal menu di pausa. Il tutorial comprende 12 capitoli e una prova sul campo contro il Custode. La prova e il Campo di prova funzionano anche senza mazzi salvati.
+
+Il Deck Editor conserva la libreria in `%APPDATA%\HolyWar\premade_decks.json`. Il file distribuito in `holywar/data` serve per la prima inizializzazione e per il pulsante **Recupera deck iniziali**. Una libreria vuota è valida. Il recupero aggiunge gli identificativi mancanti e conserva i mazzi modificati. Per conservare un originale usa **Salva copia** prima di modificarlo.
+
+Prima di aggiornare una vecchia installazione esporta i mazzi personali. I vecchi programmi di disinstallazione possono cancellare la cartella dei dati. Lo script di installazione aggiornato conserva i dati utente.
+
+I progressi del tutorial e lo storico delle partite concluse vengono salvati nel profilo web locale. Browser, finestra desktop e porte diverse possono avere archivi separati. Lo storico permette di rivedere le posizioni osservate durante il duello e di cancellare tutte le registrazioni. Non registra il contenuto delle mani.
+
+La modalità **Auto** esclude le risposte per cui il motore segnala esplicitamente l’assenza di bersagli validi. **Sì** mantiene le finestre complete e **No** disattiva le risposte facoltative. Usa i pulsanti nella barra per rispondere o premi Spazio per passare quando il campo ha il focus.
+
 ## Funzionalita MVP
 
 - Modalita `1v1 locale`, `vs AI` e multiplayer online 1v1 tramite Epic Online Services

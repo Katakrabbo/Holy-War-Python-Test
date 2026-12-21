@@ -344,7 +344,7 @@ def _consume_scripted_play_costs(
 def calculate_play_cost(engine: "GameEngine", player_idx: int, hand_index: int, card: "CardInstance") -> int:
     player = engine.state.players[player_idx]
     ctype = _norm(card.definition.card_type)
-    free_play_flags = engine.state.flags.setdefault("free_play_uids", {"0": [], "1": []})
+    free_play_flags = engine.state.flags.get("free_play_uids", {"0": [], "1": []})
     free_uids = set(free_play_flags.get(str(player_idx), []) or [])
     if hand_index >= 0 and hand_index < len(player.hand):
         if player.hand[hand_index] in free_uids:
@@ -397,7 +397,7 @@ def calculate_play_cost(engine: "GameEngine", player_idx: int, hand_index: int, 
             cost = max(0, (cost + 1) // 2)
             break
 
-    double_turns = engine.state.flags.setdefault("double_cost_turns", {"0": 0, "1": 0})
+    double_turns = engine.state.flags.get("double_cost_turns", {"0": 0, "1": 0})
     if int(double_turns.get(str(player_idx), 0)) > 0:
         cost *= 2
     opponent = engine.state.players[1 - player_idx]
@@ -497,19 +497,22 @@ def handle_saint_play(
 
 
 # Handles artifact placement, replacement rules, and enter effects.
+def next_artifact_slot(engine: "GameEngine", player_idx: int) -> int | None:
+    blocked = query_ops.get_blocked_artifact_slots_for_player(engine, player_idx)
+    usable = [i for i in range(ARTIFACT_SLOTS) if i not in blocked]
+    slots = engine.state.players[player_idx].artifacts
+    return next((i for i in usable if slots[i] is None), usable[-1] if usable else None)
+
+
 def handle_artifact_play(engine: "GameEngine", player_idx: int, uid: str) -> ActionResult:
     player = engine.state.players[player_idx]
     card = engine.state.instances[uid]
-    blocked_slots = query_ops.get_blocked_artifact_slots_for_player(engine, player_idx)
-    usable_slots = [idx for idx in range(ARTIFACT_SLOTS) if idx not in blocked_slots]
-    if not usable_slots:
-        return ActionResult(False, "Tutte le zone Artefatto sono bloccate da effetti avversari.")
-    slot = next((i for i in usable_slots if player.artifacts[i] is None), None)
+    slot = next_artifact_slot(engine, player_idx)
     if slot is None:
-        slot = usable_slots[-1]
-        replaced = player.artifacts[slot]
-        if replaced:
-            engine.send_to_graveyard(player_idx, replaced)
+        return ActionResult(False, "Tutte le zone Artefatto sono bloccate da effetti avversari.")
+    replaced = player.artifacts[slot]
+    if replaced:
+        engine.send_to_graveyard(player_idx, replaced)
     player.artifacts[slot] = uid
 
     engine.state.log(f"{player.name} posiziona Artefatto {card.definition.name}.")
@@ -582,6 +585,20 @@ def resolve_quick_play_from_hand(engine: "GameEngine", player_idx: int, uid: str
 
 
 # Plays a card from hand by validating, paying, and dispatching to the correct resolver branch.
+def hand_play_cost(engine: "GameEngine", player_idx: int, index: int, card: CardInstance) -> int:
+    if _norm(card.definition.card_type) in QUICK_TYPES:
+        return 0
+    player = engine.state.players[player_idx]
+    script = runtime_cards.get_script(card.effect_name)
+    if script and script.play_requirements.get("consume_all_remaining_inspiration"):
+        return player.inspiration + player.temporary_inspiration
+    overrides = engine.state.flags.get("drawn_play_cost_override_until_turn_end", {}) or {}
+    override = (overrides.get(str(player_idx), {}) or {}).get(player.hand[index])
+    if override is not None:
+        return max(0, int(override))
+    return calculate_play_cost(engine, player_idx, index, card)
+
+
 def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: str | None = None) -> ActionResult:
     player = engine.state.players[player_idx]
     if player_idx != engine.state.active_player:
@@ -633,32 +650,11 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
         return ActionResult(False, error_message)
 
     # Calculate the cost of playing the card, including any modifiers from other cards or game state, and attempt to spend the required Inspiration. This handles the payment of costs for playing the card and ensures that the player has sufficient resources to play it, while also applying any relevant cost modifications based on the current game context.
-    paid_inspiration = 0
+    paid_inspiration = hand_play_cost(engine, player_idx, hand_index, card)
     if ctype not in QUICK_TYPES:
-        use_all_remaining = bool(
-            script is not None and bool(script.play_requirements.get("consume_all_remaining_inspiration", False))
-        )
-        if use_all_remaining:
-            paid_inspiration = int(player.inspiration) + int(getattr(player, "temporary_inspiration", 0))
-            spend_error = spend_inspiration_for_cost(engine, player_idx, paid_inspiration)
-            if spend_error is not None:
-                return spend_error
-        else:
-            override_by_player = dict(
-                engine.state.flags.setdefault("drawn_play_cost_override_until_turn_end", {"0": {}, "1": {}}).get(
-                    str(player_idx), {}
-                )
-                or {}
-            )
-            override_cost_raw = override_by_player.get(str(selected_uid))
-            if override_cost_raw is not None:
-                cost = max(0, int(override_cost_raw))
-            else:
-                cost = calculate_play_cost(engine, player_idx, hand_index, card)
-            paid_inspiration = int(cost)
-            spend_error = spend_inspiration_for_cost(engine, player_idx, cost)
-            if spend_error is not None:
-                return spend_error
+        spend_error = spend_inspiration_for_cost(engine, player_idx, paid_inspiration)
+        if spend_error is not None:
+            return spend_error
 
     # Remove the card from hand and handle any special logic for Saints/Tokens that depends on the paid Inspiration, such as setting current faith or storing the paid inspiration as a tag on the card. This ensures that the card is properly removed from the player's hand and that any relevant effects based on the cost payment are applied to the card before it is placed on the field or resolved.
     uid = player.hand.pop(hand_index)

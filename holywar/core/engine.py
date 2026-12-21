@@ -29,6 +29,26 @@ def _norm(text: str) -> str:
     return value.strip().lower()
 
 
+def initial_match_flags() -> dict:
+    """Create independent rule state for normal and custom matches."""
+    return {
+        "attack_count": {"0": 0, "1": 0},
+        "spore_pending": {"0": False, "1": False},
+        "double_cost_turns": {"0": 0, "1": 0},
+        "saga_bonus": {"0": 0, "1": 0},
+        "activated_turn": {},
+        "attack_shield_turn": {},
+        "spent_inspiration_turn": {"0": 0, "1": 0},
+        "bonus_inspiration_next_turn": {"0": 0, "1": 0},
+        "counter_spell_ready": {"0": 0, "1": 0},
+        "cards_drawn_this_turn": {"0": [], "1": []},
+        "innate_pending_setup": {"0": [], "1": []},
+        "innate_active_uids": {"0": [], "1": []},
+        "innate_removed_uids": {"0": [], "1": []},
+        "preparation_non_innate_played": {"0": False, "1": False},
+    }
+
+
 class GameEngine:
     # Initializes the engine with a game state and runtime bookkeeping.
     def __init__(self, state: GameState, seed: int | None = None):
@@ -241,23 +261,9 @@ class GameEngine:
             turn_number=0,
             phase="preparation",
             preparation_turns_done=0,
-            flags={
-                "attack_count": {"0": 0, "1": 0},
-                "spore_pending": {"0": False, "1": False},
-                "double_cost_turns": {"0": 0, "1": 0},
-                "saga_bonus": {"0": 0, "1": 0},
-                "activated_turn": {},
-                "attack_shield_turn": {},
-                "spent_inspiration_turn": {"0": 0, "1": 0},
-                "bonus_inspiration_next_turn": {"0": 0, "1": 0},
-                "counter_spell_ready": {"0": 0, "1": 0},
-                "cards_drawn_this_turn": {"0": [], "1": []},
-                "innate_pending_setup": {"0": list(p1_innate), "1": list(p2_innate)},
-                "innate_active_uids": {"0": [], "1": []},
-                "innate_removed_uids": {"0": [], "1": []},
-                "preparation_non_innate_played": {"0": False, "1": False},
-            },
+            flags=initial_match_flags(),
         )
+        state.flags["innate_pending_setup"] = {"0": list(p1_innate), "1": list(p2_innate)}
         engine = GameEngine(state, seed=seed)
         runtime_cards.ensure_all_cards_migrated(engine)
         engine.initial_setup_draw()

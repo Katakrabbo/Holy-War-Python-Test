@@ -78,6 +78,7 @@ class MultiplayerService:
             "name": str(payload.get("player_name") or "Pellegrino").replace("|", " ").strip()[:28] or "Pellegrino",
             "deck": str(payload.get("player_deck") or "").strip(),
             "chain_enabled": bool(payload.get("chain_enabled", True)),
+            "chain_auto": bool(payload.get("chain_auto", False)),
         }
 
     def find_lobbies(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -121,6 +122,7 @@ class MultiplayerService:
                     "deck": "",
                     "ready": False,
                     "chain_enabled": bool(profile.get("chain_enabled", True)),
+                    "chain_auto": bool(profile.get("chain_auto", False)),
                 }
             } if self.user_id else {}
             return self.status()
@@ -283,7 +285,9 @@ class MultiplayerService:
             "opponent_name": second["name"],
             "opponent_deck": second["deck"],
             "chain_enabled": bool(first.get("chain_enabled", True)),
+            "chain_auto": bool(first.get("chain_auto", False)),
         })
+        self.session._chain_auto[1] = bool(second.get("chain_auto", False))
         self.session._chain_enabled[1] = bool(second.get("chain_enabled", True))  # noqa: SLF001
         self.phase, self.message = "playing", ("Rematch avviato." if rematch else "Partita online avviata.")
         self.rematch_votes.clear()
@@ -494,6 +498,7 @@ class MultiplayerService:
                 "deck": "",
                 "ready": False,
                 "chain_enabled": bool(profile.get("chain_enabled", True)),
+                "chain_auto": bool(profile.get("chain_auto", False)),
             }
             self.message = "Un giocatore e entrato nella stanza."
             self._broadcast_room()

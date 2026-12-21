@@ -7,9 +7,13 @@
   <meta name="description" content="Interfaccia locale del gioco di carte Holy War">
   <title>Holy War</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="twilight.css">
+  <link rel="stylesheet" href="screens.css">
 </head>
 
 <body>
+  <canvas id="citadel" aria-hidden="true"></canvas>
+  <script src="citadel.js"></script>
   <main class="app-shell" hidden>
     <header class="topbar">
       <div class="brand-block">
@@ -26,6 +30,7 @@
       <div class="top-actions">
         <div class="chain-setting" role="group" aria-label="Impostazione catena">
           <span>CATENA</span>
+          <button class="chain-setting-button" id="chain-auto-button" title="Salta le rapide senza bersagli validi" type="button" aria-pressed="false">Auto</button>
           <button class="chain-setting-button" id="chain-enable-button" type="button" aria-pressed="true">Sì</button>
           <button class="chain-setting-button" id="chain-disable-button" type="button" aria-pressed="false">No</button>
         </div>
@@ -160,6 +165,7 @@
           </div>
         </div>
 
+        <div id="response-bar" hidden><strong>Puoi rispondere</strong><div id="response-cards"></div><button class="button button-quiet" id="response-pass">Passa · Spazio</button></div>
         <div class="targeting-toolbar" id="targeting-toolbar" aria-live="polite" hidden>
           <div>
             <small>SELEZIONE BERSAGLI</small>
@@ -228,14 +234,17 @@
   </div>
 
   <dialog id="main-menu-dialog" class="main-menu-dialog">
-    <p class="eyebrow">GIOCO DI CARTE</p>
+    <p class="eyebrow">&#10022; &nbsp; GIOCO DI CARTE &nbsp; &#10022;</p>
     <h2>HOLY WAR</h2>
     <div class="main-menu-actions">
       <button class="button button-primary" id="menu-single-player" type="button">Giocatore singolo</button>
-      <button class="button button-quiet" id="menu-local-multiplayer" type="button">Multiplayer (Locale)</button>
-      <button class="button button-quiet" id="menu-online-multiplayer" type="button">Multiplayer (Online)</button>
+      <button class="button button-quiet" id="menu-local-multiplayer" type="button">Duello locale</button>
+      <button class="button button-quiet" id="menu-online-multiplayer" type="button">Duello online</button>
       <button class="button button-quiet" id="menu-deck-editor" type="button">Deck Editor</button>
-      <button class="button button-quiet" id="menu-test-field" type="button">Test Field</button>
+      <button class="button button-quiet" id="menu-test-field" type="button">Campo di prova</button>
+      <button class="button button-quiet" id="menu-tutorial">Tutorial</button>
+      <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
+      <button class="button button-quiet" id="menu-history">Storico e replay</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
       <button class="button button-danger" id="menu-close" type="button">Chiudi</button>
@@ -248,7 +257,7 @@
       <button class="icon-button" id="online-browser-back" type="button" aria-label="Indietro">&times;</button>
     </div>
     <div class="browser-toolbar">
-      <button class="button button-primary" id="open-host-room" type="button">Hosta partita</button>
+      <button class="button button-primary" id="open-host-room" type="button">Crea partita</button>
       <button class="button button-quiet" id="refresh-rooms" type="button">Aggiorna</button>
       <button class="button button-quiet" id="online-browser-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="online-browser-bug-report" type="button">Segnala un bug</button>
@@ -259,7 +268,7 @@
 
   <dialog id="host-room-dialog">
     <form id="host-room-form">
-      <p class="eyebrow">NUOVA STANZA</p><h2>Hosta partita</h2>
+      <p class="eyebrow">NUOVA STANZA</p><h2>Crea partita</h2>
       <label class="setup-field"><span>Nome stanza</span><input id="room-name" maxlength="40" required></label>
       <label class="setup-field"><span>Password opzionale</span><input id="room-password" maxlength="64" type="password"></label>
       <div class="confirm-actions">
@@ -283,7 +292,7 @@
     <div class="role-grid">
       <button class="role-slot" data-room-role="player1" type="button"><strong>Giocatore 1</strong><span id="role-player1">Libero</span></button>
       <button class="role-slot" data-room-role="player2" type="button"><strong>Giocatore 2</strong><span id="role-player2">Libero</span></button>
-      <button class="role-slot spectator-slot" data-room-role="spectator" type="button"><strong>Spectate</strong><span id="role-spectator">0 / 5</span></button>
+      <button class="role-slot spectator-slot" data-room-role="spectator" type="button"><strong>Spettatori</strong><span id="role-spectator">0 / 5</span></button>
     </div>
     <section id="online-deck-choice" hidden>
       <label class="setup-field"><span>Il tuo mazzo (scelta privata)</span><select id="online-player-deck"></select></label>
@@ -298,10 +307,10 @@
 
   <dialog id="options-dialog">
     <form id="options-form">
-      <p class="eyebrow">IMPOSTAZIONI</p><h2>Opzioni</h2>
+      <p class="eyebrow">IMPOSTAZIONI</p><h2>Profilo e partita</h2>
       <label class="setup-field"><span>Nome utente</span><input id="option-username" maxlength="28" required></label>
-      <label class="setup-field"><span>Deck predefinito</span><select id="option-default-deck"></select></label>
-      <label class="setup-field"><span>Catena predefinita</span><select id="option-default-chain"><option value="on">ON</option><option value="off">OFF</option></select></label>
+      <label class="setup-field"><span>Mazzo predefinito</span><select id="option-default-deck"></select></label>
+      <label class="setup-field"><span>Catena predefinita</span><select id="option-default-chain"><option value="auto">Auto · Filtra le risposte senza bersagli</option><option value="on">Chiedi se rispondere</option><option value="off">Passa automaticamente</option></select></label>
       <div class="confirm-actions"><button class="button button-quiet" id="cancel-options" type="button">Annulla</button><button class="button button-primary" type="submit">Salva</button></div>
     </form>
   </dialog>
@@ -467,7 +476,8 @@
         <p class="eyebrow">GESTIONE RELIQUIARIO</p>
         <h2>Deck Editor</h2>
       </div>
-      <button class="icon-button" data-close-dialog aria-label="Chiudi" type="button">&times;</button>
+      <output id="deck-feedback" aria-live="polite"></output>
+      <button class="button button-quiet" id="leave-editor">Indietro</button>
     </div>
     <div class="deck-editor-shell">
       <aside class="deck-library">
@@ -479,6 +489,8 @@
           <label class="deck-select-all"><input id="deck-select-all" type="checkbox"><span>Seleziona tutti</span></label>
           <input id="deck-import-input" type="file" accept="application/json,.json" multiple hidden>
         </div>
+        <button class="button button-quiet" id="restore-decks">Recupera deck iniziali</button>
+        <input id="find-deck" type="search" aria-label="Filtra mazzi" placeholder="Cerca nei miei mazzi">
         <div id="deck-saved-list" class="deck-saved-list" role="listbox" aria-label="Deck salvati"></div>
       </aside>
       <section class="deck-workspace">
@@ -488,13 +500,15 @@
           <label class="setup-field"><span>Religione</span><select id="deck-editor-religion"></select></label>
           <button class="button button-danger" id="deck-delete-button" type="button" disabled>Elimina</button>
         </div>
+        <div id="deck-stats"></div>
         <div class="deck-columns">
           <section class="deck-pane">
             <div class="deck-pane-heading">
               <div><small>CATALOGO</small><strong id="deck-catalogue-count">0 carte</strong></div>
+              <button type="button" class="button button-quiet" id="reset-filters">Azzera filtri</button>
             </div>
             <div class="deck-filters">
-              <input id="deck-search" type="search" placeholder="Cerca una carta..." aria-label="Cerca carta">
+              <input id="deck-search" type="search" placeholder="Nome o effetto&hellip;" aria-label="Cerca carta">
               <select id="deck-type-filter" aria-label="Filtra per tipo">
                 <option value="">Tutti i tipi</option>
               </select>
@@ -506,7 +520,7 @@
           </section>
           <section class="deck-pane current-deck-pane">
             <div class="deck-pane-heading">
-              <div><small>RELIQUIARIO</small><strong id="deck-total">0 / 45 carte</strong></div><span id="deck-validity"
+              <div><small>RELIQUIARIO</small><strong id="deck-total">0 / 45 carte</strong><progress aria-label="Carte nel mazzo" id="deck-progress" max="45" value="0"></progress></div><span id="deck-validity"
                 class="deck-validity">Incompleto</span>
             </div>
             <div class="deck-card-list" id="deck-current-list"></div>
@@ -520,7 +534,7 @@
           <aside class="deck-rules" id="deck-rules" aria-live="polite">Il reliquiario deve contenere almeno 45 carte.
           </aside>
           <div class="deck-save-actions">
-            <button class="button button-quiet" data-close-dialog type="button">Chiudi</button>
+            <button class="button button-quiet" id="deck-copy">Salva copia</button>
             <button class="button button-primary" id="deck-save-button" type="button">Salva deck</button>
           </div>
         </div>
@@ -528,21 +542,15 @@
     </div>
   </dialog>
 
-  <dialog id="help-dialog">
-    <div class="dialog-heading">
-      <h2>Leggere il campo</h2><button class="icon-button" data-close-dialog aria-label="Chiudi"
-        type="button">×</button>
-    </div>
-    <ol>
-      <li><b>Avversario in alto, tu in basso.</b> Il colore del territorio rende immediata la distinzione.</li>
-      <li><b>I Santi combattono al centro.</b> Ogni lato ha tre slot Attacco davanti e tre slot Difesa dietro.</li>
-      <li><b>Le colonne sono collegate.</b> Quando un Santo in Attacco lascia il campo, quello in Difesa dietro di lui
-        avanza subito.</li>
-      <li><b>Trascina dalla mano.</b> Gli slot compatibili si illuminano e accettano la carta.</li>
-      <li><b>Il bordo verde segnala un effetto manuale.</b> Usa il tasto destro e scegli “Attiva effetto”.</li>
-      <li><b>Per attaccare trascina un Santo dalla prima linea.</b> I bersagli validi vengono evidenziati in rosso.</li>
-    </ol>
-    <button class="button button-primary" data-close-dialog type="button">Ho capito</button>
+  <dialog id="help-dialog" class="codex">
+    <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2 id="book-title">Guida di gioco</h2></div>
+      <button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div class="book-layout"><nav id="chapters"></nav><article id="lesson"></article></div>
+  </dialog>
+  <dialog id="archive" class="codex">
+    <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2>Storico e replay</h2></div>
+      <button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div class="book-layout"><nav id="matches"></nav><article id="replay"></article></div>
   </dialog>
 
   <dialog id="pause-dialog" class="pause-dialog">
@@ -553,7 +561,7 @@
       <button class="button button-primary" id="resume-button" type="button">Riprendi partita</button>
       <button class="button button-quiet" id="new-game-button" type="button">Torna al menu principale</button>
       <button class="button button-quiet" id="pause-deck-editor-button" type="button">Deck Editor</button>
-      <button class="button button-quiet" id="pause-help-button" type="button">Guida del campo</button>
+      <button class="button button-quiet" id="pause-help-button" type="button">Guida di gioco</button>
       <button class="button button-quiet" id="pause-log-button" type="button">Log partita</button>
       <button class="button button-quiet" id="bug-report-button" type="button">Segnala un bug</button>
       <button class="button button-danger" id="pause-surrender-button" type="button">Abbandona partita</button>
@@ -652,6 +660,8 @@
   </dialog>
 
   <script src="live.js"></script>
+  <script src="academy.js"></script>
+  <script src="archive.js"></script>
 </body>
 
 </html>

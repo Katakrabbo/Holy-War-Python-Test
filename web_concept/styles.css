@@ -908,22 +908,6 @@ button:focus-visible {
   flex: 0 0 var(--card-w);
 }
 
-.hand-card:nth-child(1) {
-  background: linear-gradient(145deg, #562d48, #25131f 72%);
-}
-
-.hand-card:nth-child(2) {
-  background: linear-gradient(145deg, #56432e, #211a12 72%);
-}
-
-.hand-card:nth-child(4) {
-  background: linear-gradient(145deg, #3e506d, #161d2a 72%);
-}
-
-.hand-card:nth-child(5) {
-  background: linear-gradient(145deg, #314f3b, #142219 72%);
-}
-
 .card-hint {
   color: var(--muted);
   font-size: .64rem;
@@ -2948,7 +2932,7 @@ dialog li {
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1023px) {
   .game-layout {
     grid-template-columns: minmax(680px, 1fr) 260px;
   }

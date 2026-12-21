@@ -1,10 +1,12 @@
 from pathlib import Path
 import copy
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
+from holywar.core.state import CardInstance
 from holywar.web import WebGameSession
 from holywar.effects.runtime import EffectSpec, TargetSpec, runtime_cards
 from holywar.scripting_api import RuleEventContext
@@ -1303,3 +1305,103 @@ def test_cataclisma_ciclico_destroys_itself_when_no_saints_exist() -> None:
 
     assert owner.artifacts[0] is None
     assert cataclisma_uid in owner.graveyard
+
+
+def test_empty_library_survives_updated_bundle_until_explicit_restore(tmp_path, monkeypatch):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    initial = session.deck_editor()["decks"]
+    for deck in initial:
+        session.delete_deck({"id": deck["id"]})
+    updated = tmp_path / "next-release.json"
+    initial[0]["name"] = "Nuova edizione"
+    updated.write_text(json.dumps({"decks": initial}), encoding="utf-8")
+    monkeypatch.setattr(deck_builder, "_DEFAULT_PREMADE_SOURCE_PATH", updated)
+    deck_builder.reset_runtime_premades()
+    assert session.config()["decks"] == []
+    with pytest.raises(ValueError, match="Deck Editor"):
+        session.new_game({})
+    assert session.restore_decks()["count"] == len(initial)
+    deck_builder.reset_runtime_premades()
+    assert session.restore_decks()["count"] == 0
+    assert deck_builder.get_runtime_premade(initial[0]["id"])["name"] == "Nuova edizione"
+    assert session.new_game({})["ok"]
+
+
+def test_restore_preserves_edited_and_custom_decks_and_stale_preference():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    edited, deleted = session.deck_editor()["decks"][:2]
+    edited["name"] = "Edizione personale"
+    session.save_deck(edited)
+    custom = session.save_deck({**edited, "id": None, "name": "Copia personale"})["deck"]
+    session.delete_deck(deleted)
+    assert session.new_game({"player_deck": deleted["id"]})["ok"]
+    assert session.restore_decks()["count"] == 1
+    deck_builder.reset_runtime_premades()
+    assert deck_builder.get_runtime_premade(edited["id"])["name"] == edited["name"]
+    assert deck_builder.get_runtime_premade(custom["id"])["name"] == "Copia personale"
+
+
+def test_auto_skips_empty_target_pool_then_rechecks_priority():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    state = session.engine.state
+    state.phase = "active"
+    p, other = state.players
+    other.hand.clear()
+    p.attack = [None] * 3
+    p.defense = [None] * 3
+    cards = {card.name: card for card in session.cards}
+    for uid, name in (("quick", "Cura Rapida"), ("one", "Sif"), ("two", "Muninn")):
+        state.instances[uid] = CardInstance(uid, cards[name], 0, cards[name].faith)
+    p.hand = ["quick"]
+    session.action({"type": "set_chain", "enabled": True, "auto": True})
+    session._start_chain(0)
+    assert not session.chain_active
+    p.attack[:2] = ["one", "two"]
+    session._start_chain(0)
+    assert session.chain_active
+    p.hand.clear()
+    session._after_quick_response(0)
+    assert not session.chain_active
+
+
+def test_hand_cost_and_placement_follow_actual_board():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    state = session.engine.state
+    p = state.players[0]
+    card = next(card for card in session.cards if card.name == "Sif")
+    for uid in ("field", "held"):
+        state.instances[uid] = CardInstance(uid, card, 0, card.faith)
+    p.hand = ["held"]
+    p.attack[0] = "field"
+    p.inspiration = p.temporary_inspiration = 0
+    preview = session._card("held", hand_owner=0)
+    assert not preview["play_ready"]
+    assert "a1" not in preview["placements"]
+    state.flags["drawn_play_cost_override_until_turn_end"] = {"0": {"held": 0}}
+    preview = session._card("held", hand_owner=0)
+    assert preview["cost"] == 0 and preview["play_ready"]
+    assert session.engine.play_card(0, 0, preview["placements"][0]).ok
+
+
+def test_tutorial_can_be_completed_without_saved_decks():
+    for deck_id, _, _ in deck_builder.available_premade_decks():
+        deck_builder.delete_runtime_deck(deck_id)
+    deck_builder.reset_runtime_premades()
+    session = WebGameSession(Path("holywar/data/cards.json"))
+    assert session.snapshot()["game"] is None
+    data = session.start_test_game({
+        "mode": "ai", "active_player": 0, "initial_draw": False,
+        "players": [
+            {"hand": ["Guerriero Santificato", "Preghiera"], "deck": ["Sif"], "sin": 5},
+            {"deck": ["Sif"], "sin": 97},
+        ],
+    })
+    warrior, prayer = data["game"]["players"][0]["hand"]
+    played = session.action({"type": "play", "uid": warrior["uid"], "target": "a1"})
+    assert played["game"]["chain"]["quick_cards"] == [prayer["uid"]]
+    response = session.action({"type": "play", "uid": prayer["uid"]})
+    assert response["game"]["players"][0]["sin"] == 0
+    assert not response["game"]["chain"]["active"]
+    result = session.action({"type": "attack", "source": "a1"})
+    assert result["game"]["winner"] == 0
+    assert result["game"]["players"][1]["sin"] == 100

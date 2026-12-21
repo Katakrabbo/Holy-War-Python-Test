@@ -42,8 +42,6 @@ Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"
 Filename: "{app}\{#AppExeName}"; Description: "Avvia Holy War"; Flags: nowait postinstall skipifsilent; WorkingDir: "{app}"
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{userappdata}\HolyWar"
-Type: filesandordirs; Name: "{localappdata}\HolyWar"
 Type: filesandordirs; Name: "{localappdata}\Temp\HolyWar"
 
 [Code]
