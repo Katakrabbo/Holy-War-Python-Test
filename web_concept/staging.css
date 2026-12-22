@@ -1,0 +1,100 @@
+/* Match preparation and private deck selection */
+dialog:is(#setup-dialog,#deck-picker,#online-room-dialog,#online-browser-dialog) {
+  padding:clamp(20px,5vh,66px) max(5vw,calc((100vw - 1140px)/2));
+  background:radial-gradient(ellipse at 68% 32%,#3844615e,transparent 58%),linear-gradient(110deg,#090f20,#0c1327eb 75%,#101627cf);
+}
+#setup-dialog[open] {display:grid;align-items:safe center}
+#setup-dialog #setup-form {max-width:none;width:100%}
+#setup-form .dialog-heading h2,#deck-picker .dialog-heading h2 {margin:4px 0}
+#setup-form .setup-intro,#room-status,#browser-status {font-size:15px;color:#b6c3db}
+#setup-form .setup-players {gap:clamp(14px,3vw,54px);margin:28px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+#setup-form .setup-players fieldset {background:#0d162acc;border:1px solid #495672;padding:clamp(12px,2vw,30px)}
+#setup-form .setup-players legend {font-size:18px}
+#setup-form .setup-field:not([hidden]) {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;margin:0 0 18px}
+#setup-form .setup-field[hidden],#online-deck-choice .setup-field[hidden] {display:none}
+#setup-form input {min-width:0;width:100%;font-size:17px}
+#setup-form .setup-actions {display:flex;gap:12px;flex-wrap:wrap}
+#setup-form .setup-start {margin-left:auto;min-width:220px}
+.deck-cover,.deck-row,#deck-summary {display:flex;align-items:center;gap:22px;text-align:left;width:100%;color:#fff3dd;min-width:0}
+.deck-cover,.deck-row {position:relative;cursor:pointer;border:1px solid #57627c;padding:16px}
+html body dialog button:is(.deck-cover,.deck-row) {
+  background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--foil) 20%,transparent),transparent 83%),#10182b!important;
+  border-color:color-mix(in srgb,var(--foil) 42%,#1d2639)!important;
+}
+.deck-cover {min-height:clamp(180px,26vh,250px);padding:24px 24px 48px}
+.deck-cover .deck-change {position:absolute;bottom:15px;right:18px;color:var(--foil);font-size:15px}
+.deck-emblem {
+  display:block;position:relative;isolation:isolate;width:clamp(72px,7vw,107px);flex:none;aspect-ratio:5/7;
+  border:1px solid var(--foil);border-radius:5px;outline:1px solid #ffe6af55;outline-offset:-6px;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--foil) 28%,#101628),#0b1121 76%);
+  box-shadow:-3px 3px #11192a,-4px 4px var(--foil),-7px 7px #11192a,-8px 8px #586178,0 12px 25px #070d1d;
+}
+.deck-emblem svg {position:absolute;inset:0;padding:5px}
+.deck-caption {min-width:0;display:grid;gap:7px;overflow-wrap:anywhere}
+.deck-caption strong {font-size:clamp(18px,1.65vw,27px);line-height:1.15}
+.deck-caption small {font-size:12px;letter-spacing:.1em;color:var(--foil);text-transform:uppercase}
+.deck-caption>span {color:#bac9df;font-size:14px}
+#deck-picker[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:18px}
+.deck-filters {display:flex;align-items:center;gap:12px}
+.deck-filters :is(input[type=search],select) {border:1px solid #475978;background:#0d182e;border-radius:6px;color:#f7f3e7;padding:12px;font-size:16px;min-width:0}
+.deck-filters input[type=search] {flex:1}
+.deck-filters label {display:flex;align-items:center;gap:8px}
+.deck-filters input[type=checkbox] {width:17px;height:17px;accent-color:#e4b980}
+.picker-layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(305px,1fr);min-height:0;gap:20px}
+#deck-results,#deck-contents {overflow:auto;scrollbar-color:#50617b transparent;scrollbar-width:thin;padding:4px 10px 4px 4px}
+#deck-results {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));align-content:start;gap:12px}
+.deck-row {gap:16px;padding-left:22px}
+.deck-row .deck-emblem {width:47px}
+.deck-row .deck-caption strong {font-size:17px}
+html body #deck-picker .deck-row[aria-pressed=true] {outline:2px solid var(--foil);outline-offset:-2px;box-shadow:inset 0 0 30px #ffffff12}
+.picker-layout aside {min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;border:1px solid #44506a;border-radius:8px;background:#111b30;padding:18px}
+#deck-summary {padding:4px 10px 12px;border-bottom:1px solid #374665}
+#deck-summary .deck-emblem {width:65px}
+#deck-contents h4 {font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:#f4d18e;margin:12px 0 5px}
+#deck-contents div {padding:6px 0;color:#dde6f9;display:flex;justify-content:space-between;border-bottom:1px solid #ffffff0f}
+#deck-contents b {color:#b2c4dc}
+#choose-deck {min-height:44px}
+.clear-selection {color:#c3d6ed;cursor:pointer;padding:3px 8px;margin-left:10px;border:1px solid #435574}
+#online-browser-dialog .room-list {max-height:calc(100dvh - 315px);gap:12px}
+#online-browser-dialog h2,#online-room-dialog h2 {margin:6px 0 12px;font-size:clamp(30px,3vw,46px);overflow-wrap:anywhere}
+#online-browser-dialog .room-entry {grid-template-columns:1.15fr 1fr auto auto;gap:24px;padding:18px 22px;background:#121e35e0;border:1px solid #43516c;overflow-wrap:anywhere}
+.room-entry small {display:block;margin-top:5px}
+.room-entry strong {font-size:20px}
+.room-entry .room-phase {border:1px solid #9a8059;border-radius:20px;padding:7px 12px;letter-spacing:.08em}
+.browser-toolbar #online-browser-options {margin-left:auto}
+#room-progress {display:flex;gap:10px;margin:12px 0 18px;padding:0;list-style:none}
+#room-progress li {flex:1;color:#92a4bc;padding:8px 0;border-bottom:2px solid #32405a}
+#room-progress .current {color:#ffdc94;border-color:currentColor}
+#room-guidance {font-size:18px;margin:8px 0}
+#online-room-dialog .role-grid {margin:16px 0}
+#online-room-dialog .role-slot {align-content:center;justify-items:center;min-height:118px;background:#121e35;opacity:1}
+#online-room-dialog .role-slot strong {font-size:13px;color:#abbfd6;letter-spacing:.09em;text-transform:uppercase}
+#online-room-dialog .role-slot span {font-size:23px;color:#f3ead4;overflow-wrap:anywhere}
+#online-room-dialog .role-slot small {color:#91daba}
+#online-room-dialog .role-slot.selected {background:#193238;border:1px solid #81e3bd}
+#online-room-dialog .role-slot.ready {border-color:#81e3bd}
+#online-room-dialog .spectator-slot {min-height:0;display:flex;align-items:center;justify-content:center;gap:16px;padding:10px}
+#online-room-dialog .spectator-slot span {font-size:16px}
+#online-deck-choice:not([hidden]) {display:flex;align-items:center;gap:16px}
+#online-deck-choice .deck-cover {min-height:0;padding:12px 24px}
+#online-deck-choice .deck-emblem {width:48px}
+#online-deck-choice .deck-caption strong {font-size:18px}
+#online-deck-choice .button {margin:0;flex:none}
+.room-actions #leave-room {margin-right:auto}
+@media(max-width:850px) {
+  #setup-form .setup-players {grid-template-columns:1fr}
+  .deck-filters,.browser-toolbar {flex-wrap:wrap}
+  #online-browser-dialog .room-entry {grid-template-columns:1fr 1fr}
+  #online-deck-choice:not([hidden]) {display:grid}
+  .picker-layout {grid-template-columns:1fr 1fr}
+  .deck-cover {min-height:140px}
+}
+
+:is(#host-room-dialog,#join-password-dialog) {width:min(490px,94vw);padding:28px;background:linear-gradient(145deg,#1d2b45,#0d1629);border:1px solid #736146}
+:is(#host-room-dialog,#join-password-dialog) h2 {margin:8px 0;font-size:30px;overflow-wrap:anywhere}
+:is(#host-room-dialog,#join-password-dialog) .setup-field {margin:18px 0 8px}
+:is(#host-room-dialog,#join-password-dialog) input {padding:12px;width:100%;font-size:17px}
+#host-room-dialog small {color:#bfcce0}
+#host-error,#join-error {color:#ffb5a5}
+#host-error:empty,#join-error:empty {display:none}
+.reveal-seal {height:118px;--foil:#efd192}

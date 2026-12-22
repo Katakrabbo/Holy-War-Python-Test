@@ -1453,3 +1453,28 @@ def test_meditazione_alone_has_no_discard_candidate():
     card = game["players"][0]["hand"][0]
     assert not card["play_ready"]
     assert session.play_options({"uid": card["uid"]})["steps"][0]["candidates"] == []
+
+
+def test_bulk_deletion_persists_only_selected_decks():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    initial = [deck["id"] for deck in session.config()["decks"]]
+    result = session.delete_deck({"deck_ids": initial[:2]})
+    assert {d["id"] for d in result["editor"]["decks"]} == set(initial[2:])
+    deck_builder.reset_runtime_premades()
+    assert session.config() == result["config"]
+    assert session.restore_decks()["count"] == 2
+
+
+def test_bulk_deletion_rejects_stale_selection_and_rolls_back_write_failure():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    initial = session.config()
+    ids = [deck["id"] for deck in initial["decks"][:2]]
+    with pytest.raises(ValueError):
+        session.delete_deck({"deck_ids": [*ids, "not-a-deck"]})
+    assert session.config() == initial
+    with patch.object(deck_builder, "export_premades_json", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            session.delete_deck({"deck_ids": ids})
+    assert session.config() == initial
+    deck_builder.reset_runtime_premades()
+    assert session.config() == initial

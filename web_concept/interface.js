@@ -1,4 +1,4 @@
-const preferenceDefaults = {font:"roman",theme:"bronze",motion:"system",speed:"1",spellTime:"1500",tooltips:"on"};
+const preferenceDefaults = {background:"citadel",font:"roman",theme:"bronze",motion:"system",speed:"1",spellTime:"1500",tooltips:"on"};
 const preferences = {...preferenceDefaults};
 const appearanceKey = "holywar.appearance.v1";
 function applyAppearance(values) {

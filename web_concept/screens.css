@@ -86,3 +86,9 @@ dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
 #coaching p {margin:8px 0}
 #coaching .button {padding:6px 12px}
 #coaching:not([hidden]) ~ .inspector-log {display:none}
+
+#delete-selected {grid-column:1/-1;font-size:.81rem}
+#delete-decks-dialog {width:min(480px,95vw);padding:24px}
+#delete-decks-dialog ul {max-height:45vh;overflow:auto;list-style:none;padding:0}
+#delete-decks-dialog li {padding:8px;border-bottom:1px solid #354460;overflow-wrap:anywhere}
+#delete-error,#delete-draft-warning {color:#ffb5a5}

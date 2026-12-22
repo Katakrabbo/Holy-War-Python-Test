@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="table.css">
   <link rel="stylesheet" href="comfort.css">
   <link rel="stylesheet" href="interface.css">
+  <link rel="stylesheet" href="staging.css">
 </head>
 
 <body>
@@ -267,6 +268,23 @@
     </div>
   </dialog>
 
+  <dialog id="deck-picker" class="codex" aria-labelledby="picker-heading">
+    <div class="dialog-heading">
+      <div><p class="eyebrow" id="picker-owner"></p><h2 id="picker-heading">Scegli il mazzo</h2></div>
+      <button class="button button-quiet" data-close-dialog>Indietro</button>
+    </div>
+    <div class="deck-filters">
+      <input id="deck-query" type="search" aria-label="Cerca mazzo o carta" placeholder="Cerca un mazzo o una carta…">
+      <select id="deck-faith" aria-label="Religione"></select>
+      <button id="deck-random" class="button button-quiet">Casuale</button>
+    </div>
+    <div class="picker-layout">
+      <div id="deck-results" aria-label="Mazzi disponibili"></div>
+      <aside><div id="deck-summary"></div><div id="deck-contents"></div>
+        <button id="choose-deck" class="button button-primary">Usa questo mazzo</button>
+      </aside>
+    </div>
+  </dialog>
   <dialog id="online-browser-dialog" class="online-browser-dialog">
     <div class="dialog-heading">
       <div><p class="eyebrow">MULTIPLAYER ONLINE</p><h2>Partite disponibili</h2></div>
@@ -278,15 +296,23 @@
       <button class="button button-quiet" id="online-browser-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="online-browser-bug-report" type="button">Segnala un bug</button>
     </div>
-    <p class="online-status" id="browser-status">Ricerca delle stanze in corso...</p>
+    <div class="deck-filters">
+      <input id="room-query" type="search" placeholder="Cerca stanza o giocatore…" aria-label="Cerca stanza o giocatore">
+      <select id="room-visibility" aria-label="Accesso"><option value="">Tutte le stanze</option><option value="open">Senza password</option><option value="locked">Con password</option></select>
+      <label><input id="room-free" type="checkbox"> Solo posti liberi</label>
+    </div>
+    <p class="online-status" id="browser-status" role="status">Ricerca delle stanze in corso...</p>
     <div class="room-list" id="room-list"></div>
   </dialog>
 
   <dialog id="host-room-dialog">
     <form id="host-room-form">
-      <p class="eyebrow">NUOVA STANZA</p><h2>Crea partita</h2>
+      <p class="eyebrow">DUELLO ONLINE</p><h2>Crea stanza</h2>
+      <p>2 giocatori · Fino a 5 spettatori</p>
       <label class="setup-field"><span>Nome stanza</span><input id="room-name" maxlength="40" required></label>
       <label class="setup-field"><span>Password opzionale</span><input id="room-password" maxlength="64" type="password"></label>
+      <small>Lascia la password vuota per consentire l’accesso libero.</small>
+      <p id="host-error" role="alert"></p>
       <div class="confirm-actions">
         <button class="button button-quiet" id="cancel-host-room" type="button">Annulla</button>
         <button class="button button-primary" type="submit">Crea stanza</button>
@@ -296,7 +322,8 @@
 
   <dialog id="join-password-dialog">
     <form id="join-password-form">
-      <h2>Stanza protetta</h2>
+      <p class="eyebrow">STANZA PROTETTA</p><h2 id="protected-title"></h2>
+      <p id="join-error" role="alert"></p>
       <label class="setup-field"><span>Password</span><input id="join-room-password" type="password" maxlength="64" required></label>
       <div class="confirm-actions"><button class="button button-quiet" type="button" id="cancel-join-room">Annulla</button><button class="button button-primary" type="submit">Entra</button></div>
     </form>
@@ -304,7 +331,8 @@
 
   <dialog id="online-room-dialog" class="online-room-dialog">
     <div class="dialog-heading"><div><p class="eyebrow">SALA D'ATTESA</p><h2 id="online-room-title">Stanza</h2></div></div>
-    <p class="online-status" id="room-status">In attesa dei partecipanti...</p>
+    <ol id="room-progress"><li>01 · Posti</li><li>02 · Mazzi</li><li>03 · Duello</li></ol>
+    <p id="room-guidance"></p><p class="online-status" id="room-status">In attesa dei partecipanti...</p>
     <div class="role-grid">
       <button class="role-slot" data-room-role="player1" type="button"><strong>Giocatore 1</strong><span id="role-player1">Libero</span></button>
       <button class="role-slot" data-room-role="player2" type="button"><strong>Giocatore 2</strong><span id="role-player2">Libero</span></button>
@@ -316,7 +344,7 @@
     </section>
     <div class="room-actions">
       <button class="button button-quiet" id="leave-room" type="button">Esci dalla stanza</button>
-      <button class="button button-primary" id="proceed-room" type="button" hidden>Procedi</button>
+      <button class="button button-primary" id="proceed-room" type="button" hidden>Scegliete i mazzi</button>
       <button class="button button-primary" id="start-online-match" type="button" hidden>Avvia partita</button>
     </div>
   </dialog>
@@ -336,6 +364,22 @@
       <label class="setup-field"><span>Stile dei pulsanti</span><select id="pref-theme"><option value="bronze">Bronzo</option><option value="frost">Ghiaccio</option><option value="grove">Bosco</option><option value="original">Originale</option></select></label>
       <label class="setup-field"><span>Movimento</span><select id="pref-motion"><option value="system">Segui il sistema</option><option value="reduced">Ridotto</option></select></label>
       <label class="setup-field"><span>Dettagli delle statistiche</span><select id="pref-tooltips"><option value="on">Al passaggio del mouse</option><option value="off">Disattivati</option></select></label>
+      <div class="scenery">
+        <label class="setup-field"><span>Sfondo della home</span>
+          <select id="pref-background">
+            <option value="random">Casuale a ogni avvio</option>
+            <option value="citadel">Cittadella originale</option>
+            <option value="abbey">Cristianesimo · Vespri</option>
+            <option value="fjord">Mitologia Norrena · Aurora</option>
+            <option value="tree">Animismo · Albero degli spiriti</option>
+            <option value="sand">Egiziane · Sole di Ra</option>
+            <option value="abyss">Ph-DakGaph · L’occhio dell’abisso</option>
+            <option value="maya">Ombre Maya · Eclissi</option>
+            <option value="mist">Taoismo · Vette di giada</option>
+          </select>
+        </label>
+        <canvas id="sky-preview" aria-hidden="true"></canvas>
+      </div>
       <button type="button" class="button button-quiet" id="restore-look">Ripristina aspetto e ritmo</button>
       </section></div>
       <div class="confirm-actions"><button class="button button-quiet" id="cancel-options" type="button">Annulla</button><button class="button button-primary" type="submit">Salva</button></div>
@@ -362,9 +406,9 @@
 
   <dialog id="setup-dialog" class="setup-dialog">
     <form id="setup-form">
-      <p class="eyebrow">PREPARA IL DUELLO</p>
+      <p class="eyebrow" id="duel-mode">PREPARA IL DUELLO</p>
       <div class="dialog-heading">
-        <h2>Nuova partita</h2>
+        <h2>Prepara il duello</h2>
         <button class="icon-button" id="setup-back-menu" type="button" aria-label="Indietro">&times;</button>
       </div>
       <p class="setup-intro">Scegli i due contendenti e i loro mazzi. In modalit&agrave; locale il campo ruota
@@ -497,6 +541,17 @@
         type="button">Continua</button></div>
   </dialog>
 
+  <dialog id="delete-decks-dialog" aria-labelledby="delete-decks-title">
+    <h2 id="delete-decks-title"></h2>
+    <ul></ul>
+    <p id="delete-draft-warning" hidden>Perderai anche le modifiche non salvate al mazzo aperto.</p>
+    <p id="delete-error" role="alert"></p>
+    <div class="confirm-actions">
+      <button type="button" class="button button-quiet" data-close-dialog autofocus>Annulla</button>
+      <button type="button" class="button button-danger" id="confirm-delete-decks">Elimina</button>
+    </div>
+  </dialog>
+
   <dialog id="deck-editor-dialog" class="deck-editor-dialog">
     <div class="dialog-heading deck-editor-heading">
       <div>
@@ -514,6 +569,7 @@
           <button class="button button-quiet" id="deck-import-button" type="button">Importa JSON</button>
           <button class="button button-quiet" id="deck-export-button" type="button" disabled>Esporta (0)</button>
           <label class="deck-select-all"><input id="deck-select-all" type="checkbox"><span>Seleziona tutti</span></label>
+          <button id="delete-selected" class="button button-danger" type="button" disabled>Elimina selezionati (0)</button>
           <input id="deck-import-input" type="file" accept="application/json,.json" multiple hidden>
         </div>
         <button class="button button-quiet" id="restore-decks">Recupera deck iniziali</button>
@@ -731,7 +787,9 @@
 
   <script src="card_faces.js"></script>
   <script src="live.js"></script>
+  <script src="staging.js"></script>
   <script src="interface.js"></script>
+  <script src="landscapes.js"></script>
   <script src="comfort.js"></script>
   <script src="demonstrations.js"></script>
   <script src="academy.js"></script>

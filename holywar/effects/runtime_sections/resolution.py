@@ -342,6 +342,22 @@ class RuntimeResolutionMixin:
                 flags.pop("_runtime_action_index", None)
 
     # The following methods implement the logic for resolving card effects and managing triggers during gameplay. They interact with the game engine's state and rules API to determine when effects can be activated, to execute the effects of playing or activating cards, and to handle triggered effects based on game events. The methods also manage pending effects that require player input, allowing for complex interactions and timing during the resolution of card effects.
+    @staticmethod
+    def _copied_actions(actions: list[ActionSpec]) -> list[ActionSpec]:
+        """Build the same action indices on first activation and after each answer."""
+        prepared = []
+        for action in actions:
+            target = action.target
+            if _norm(target.type) in {"selected_target", "selected_targets"}:
+                prepared.append(ActionSpec(
+                    target=target,
+                    effect=EffectSpec(action="choose_targets", min_targets=target.min_targets,
+                                      max_targets=target.max_targets, choice_prompt=action.effect.choice_prompt),
+                    condition=action.condition,
+                ))
+            prepared.append(action)
+        return prepared
+
     def _run_play_actions(
         self,
         engine: GameEngine,
@@ -383,6 +399,10 @@ class RuntimeResolutionMixin:
 
             # If the effect application resulted in a state where the resolution is waiting for a reveal (e.g., waiting for the player to reveal a card or make a choice), set the appropriate flags to allow the resolution to be resumed later. This includes storing the index of the next action to execute, the source of the effect, and the owner of the effect. The method then breaks out of the loop, pausing further resolution until the necessary input is provided.
             if flags.get("_runtime_waiting_for_reveal"):
+                if effect_action in {"optional_recover_matching_then_shuffle", "optional_recover_all_matching_then_shuffle"}:
+                    # An optional recovery inside a spell must resume its remaining actions.
+                    flags["_runtime_pending_mode"] = "play"
+                    flags["_runtime_resume_same_action"] = True
                 if bool(flags.pop("_runtime_resume_same_action", False)):
                     flags["_runtime_action_index_resume"] = str(i)
                 else:
@@ -532,6 +552,9 @@ class RuntimeResolutionMixin:
             self._log_script_action(engine, source_uid, action.effect, targets)
             self._apply_effect(engine, owner_idx, source_uid, targets, action.effect)
             if flags.get("_runtime_waiting_for_reveal"):
+                if flags.get("_runtime_copied_play_card"):
+                    # The nested play loop already saved its own action index.
+                    break
                 if bool(flags.pop("_runtime_resume_same_action", False)):
                     flags["_runtime_action_index_resume"] = str(i)
                 else:
@@ -576,24 +599,7 @@ class RuntimeResolutionMixin:
                 if copied_uid and copied_uid in engine.state.instances:
                     copied_inst = engine.state.instances[copied_uid]
                     copied_script = self._scripts.get(_norm(copied_inst.definition.name), CardScript(name=copied_inst.definition.name))
-                    copied_actions = list(copied_script.on_play_actions or [])
-                    prepared_actions: list[ActionSpec] = []
-                    for action_spec in copied_actions:
-                        ttype = _norm(action_spec.target.type)
-                        should_force_picker = ttype in {"selected_target", "selected_targets"}
-                        if should_force_picker:
-                            prepared_actions.append(
-                                ActionSpec(
-                                    target=action_spec.target,
-                                    effect=EffectSpec(
-                                        action="choose_targets",
-                                        min_targets=action_spec.target.min_targets,
-                                        max_targets=action_spec.target.max_targets,
-                                    ),
-                                    condition=action_spec.condition,
-                                )
-                            )
-                        prepared_actions.append(action_spec)
+                    prepared_actions = self._copied_actions(copied_script.on_play_actions)
                     flags["_runtime_force_manual_selected_target"] = True
                     self._run_play_actions(engine, owner_idx, source_uid, prepared_actions, start_index=start_index)
                 else:
@@ -687,7 +693,7 @@ class RuntimeResolutionMixin:
 
             # If after attempting to resume the effect we are not waiting for another reveal, clear all the runtime flags related to effect resolution to clean up the state. This includes flags for the source card, selected target, action index, pending mode, and any trigger-related flags. This ensures that the runtime state is reset and ready for the next effect resolution.
             if not flags.get("_runtime_waiting_for_reveal"):
-                if mode == "activate" and script.activate_once_per_turn:
+                if (mode == "activate" or flags.get("_runtime_copied_play_card")) and script.activate_once_per_turn:
                     engine.mark_activated_this_turn(source_uid)
                 flags.pop("_runtime_source_card", None)
                 flags.pop("_runtime_selected_option", None)
@@ -711,7 +717,7 @@ class RuntimeResolutionMixin:
                 flags.pop("_runtime_trigger_event_player", None)
                 flags.pop("_runtime_trigger_min_targets", None)
                 flags.pop("_runtime_trigger_max_targets", None)
-                if mode == "trigger_action":
+                if mode == "trigger_action" or flags.get("_runtime_copied_play_card"):
                     flags.pop("_runtime_selected_target", None)
                 flags.pop("_runtime_copied_play_card", None)
                 flags.pop("_runtime_force_manual_selected_target", None)

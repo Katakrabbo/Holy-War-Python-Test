@@ -37,6 +37,13 @@ html[data-motion=reduced] *,html[data-motion=reduced] *::before,html[data-motion
 #main-menu-dialog .main-menu-actions #menu-close {border-color:#a75959}
 dialog#options-dialog {padding:4vh 8vw;background:linear-gradient(110deg,#090e1efc,#0f192feb)}
 #options-dialog #options-form {width:min(1020px,100%);max-width:none;margin:auto}
+.scenery {display:grid;grid-template-columns:minmax(0,1fr) 28%;gap:10px;align-items:center;margin-bottom:8px}
+.scenery label {min-width:0}
+#sky-preview {width:100%;aspect-ratio:16/9;image-rendering:pixelated;border:1px solid var(--metal,#ffdf9a);border-radius:4px}
+@media (max-height:820px) {
+  #options-dialog #options-form .preferences .setup-field {margin:6px 0}
+  #options-dialog #options-form h2 {margin:0 0 10px;font-size:30px}
+}
 .preferences {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .preferences section,.medal-grid section {padding:16px 22px;background:#121d32ec;border:1px solid #40516a;border-radius:8px}
 .preferences h3,.medal-grid h3 {margin:0;color:var(--metal,#ffdf9a)}

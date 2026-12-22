@@ -29,7 +29,7 @@ SCRIPT = {
                 "min_targets": 0,
                 "max_targets": 1,
             },
-            "effect": {"action": "send_to_graveyard"},
+            "effect": {"action": "destroy_card", "choice_prompt": "Puoi distruggere un Artefatto avversario."},
         },
         {
             "target": {
@@ -40,7 +40,7 @@ SCRIPT = {
                 "min_targets": 0,
                 "max_targets": 1,
             },
-            "effect": {"action": "move_to_hand"},
+            "effect": {"action": "move_to_hand", "choice_prompt": "Puoi aggiungere una Piaga dal Reliquiario alla mano."},
         },
         {
             "target": {"type": "source_card"},

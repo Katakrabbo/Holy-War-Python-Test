@@ -1,0 +1,256 @@
+// Pixel landscapes. Cache the painted scenery and composite only the moving details.
+(() => {
+  const view = document.querySelector("#citadel");
+  const preview = document.querySelector("#sky-preview");
+  const home = document.querySelector("#main-menu-dialog");
+  const options = document.querySelector("#options-dialog");
+  const root = document.documentElement;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const choices = [...document.querySelector("#pref-background").options].map(o=>o.value).filter(v=>v!=="random");
+  const surprise = choices[Math.floor(Math.random()*choices.length)];
+  const original = document.createElement("canvas");
+  const base = document.createElement("canvas");
+  const out = view.getContext("2d");
+  let c, w, x, scene, seed, timer, motes;
+  const {sin,cos,round,PI} = Math;
+  const rand = () => (seed=seed*16807%2147483647)/2147483647;
+  function box(a,b,l,h,color) {
+    c.fillStyle=color;
+    c.fillRect(round(a),round(b),round(l),round(h));
+  }
+  function orb(a,b,r,color) {
+    for(let i=-r;i<=r;i++){
+      const n=round(Math.sqrt(r*r-i*i));
+      box(a-n,b+i,2*n+1,1,color);
+    }
+  }
+  function glow(a,b,r,color) {
+    const light=c.createRadialGradient(a,b,0,a,b,r);
+    light.addColorStop(0,color);
+    light.addColorStop(1,color.slice(0,7)+"00");
+    box(a-r,b-r,2*r,2*r,light);
+  }
+  const palettes = {
+    abbey:["#281d44","#dc6862","#ffdc89","#251c35"],
+    fjord:["#051533","#14788e","#cceafa","#0a1a34"],
+    tree:["#081837","#196762","#ffcf7e","#071e29"],
+    sand:["#462341","#ed7745","#ffe492","#442033"],
+    abyss:["#040517","#381551","#d76498","#0b071d"],
+    maya:["#140e2d","#9f2542","#ffa457","#160e25"],
+    mist:["#234361","#81afa3","#fff0c1","#102639"]
+  };
+  function paint() {
+    c=base.getContext("2d");
+    seed=71;
+    if(scene==="citadel") return c.drawImage(original,0,0);
+    const [high,mid,low,ink]=palettes[scene];
+    const sky=c.createLinearGradient(0,0,0,183);
+    [high,mid,low].forEach((v,i)=>sky.addColorStop(i/2,v));
+    box(0,0,w,240,sky);
+    for(let i=0;i<w;i++) box(rand()*w,rand()*100,1,1,"#ffffff66");
+    const sun=scene==="sand"?62:scene==="abyss"?89:74;
+    glow(x,sun,98,low);
+    orb(x,sun,scene==="sand"?41:32,low);
+    if(scene==="maya" || scene==="abyss") orb(x+1,sun-1,31,high);
+    for(let i=0;i<165;i++) {
+      const a=rand()*w,b=rand()*125+24;
+      for(let j=0;j<5;j++) box(a+rand()*22,b+j,rand()*36,1,"#fff4d519");
+    }
+    function ridge(y,h,color,snow=false) {
+      let noise=0;
+      for(let i=0;i<w;i++){
+        noise=noise*.91+rand()*3-1.5;
+        const v=sin(i*.048+y)*.46+cos(i*.11)*.19+sin(i*.022)*.34;
+        const top=y+v*h+noise;
+        box(i,top,1,240,color);
+        if(snow && v<-.21) box(i,top,1,(-v-.2)*25+rand()*5,"#d1ebfaad");
+      }
+    }
+    ridge(139,scene==="mist"?75:39,high+"82",scene==="fjord");
+    ridge(160,34,ink+"ae",scene==="fjord");
+    function tower(a,b,r) {
+      box(a-r,b,2*r+1,190-b,ink);
+      box(a+r,b,1,180-b,mid);
+      for(let i=0;i<r*3;i++) box(a-i/3,b-r*3+i,1+2*i/3,1,ink);
+      for(let j=-1;j<=1;j++) box(a+j*4,b+5+Math.abs(j)*3,1,13,low);
+      box(a,b-r*3-8,1,10,ink);
+      box(a-3,b-r*3-5,7,1,ink);
+      for(let i=0;i<3;i++) box(a-r-2,b+23+i*14,2*r+5,2,ink);
+    }
+    if(scene==="abbey"){
+      for(const side of [-1,1]) for(let i=0;i<3;i++) tower(x+side*(21+i*16),76+i*26,8);
+      tower(x,99,15);
+      orb(x,119,13,ink);
+      orb(x,119,10,mid);
+      for(let i=0;i<10;i++) orb(x+6*cos(i*.628),119+6*sin(i*.628),2,low);
+      orb(x,119,3,low);
+      for(let j=-1;j<=1;j++) box(x+j*9-2,142,5,21,low);
+    }
+    if(scene==="fjord"){
+      box(x-41,137,83,48,ink);
+      for(let i=0;i<53;i++){
+        const r=round(i*.96);
+        box(x-r,89+i,2*r+1,1,ink);
+        for(const side of [-1,1]) box(x+side*r,89+i,2,2,mid);
+      }
+      for(const side of [-1,1]){
+        for(let i=0;i<18;i++) orb(x+side*i,90-i,1,ink);
+        for(let i=0;i<3;i++) box(x+side*(15+i*9),145,3,14,low);
+      }
+      box(x-6,139,13,31,low);
+      box(x,139,1,31,ink);
+      orb(x,121,7,mid);
+      orb(x,121,5,ink);
+      for(let i=-4;i<=4;i++) box(x+i,121-Math.abs(i),1,6,low);
+    }
+    if(scene==="mist"){
+      box(x-24,165,49,22,ink);
+      box(x,62,1,105,ink);
+      for(let j=0;j<5;j++){
+        const b=83+j*16,r=14+j*4;
+        box(x-r+6,b,2*r-11,23,ink);
+        for(let i=-r;i<=r;i++){
+          const k=Math.abs(i/r);
+          box(x+i,b+13*Math.sqrt(k)-5*k**7,1,4+8*(1-k),ink);
+          if(i%5===0 && Math.abs(i)<r-6) box(x+i,b+12,2,4,"#ffe69c");
+        }
+      }
+    }
+    if(scene==="sand" || scene==="maya"){
+      const steps=scene==="maya";
+      function pyramid(a,b,h) {
+        for(let i=0;i<h;i++){
+          const r=steps?15+Math.floor(i/8)*6:i*1.14;
+          box(a-r,b+i,r*2+1,1,ink);
+          box(a-r,b+i,r*.69,1,i%8===0?"#bc6040":"#803937");
+          if(steps) box(a-i*.13,b+i,5+i*.24,1,i%3?"#472134":"#b65645");
+          for(let j=0;j<6;j++) box(a-r+rand()*r*2,b+i,2,1,"#ffa34d22");
+        }
+      }
+      if(steps){
+        box(x-12,96,25,22,ink);
+        box(x-15,95,31,4,ink);
+        box(x-3,102,7,12,low);
+      } else pyramid(x-87,128,56);
+      pyramid(x,steps?114:83,steps?73:104);
+      for(const side of [-1,1]){
+        const a=x+side*77;
+        box(a-4,120,9,75,ink);
+        for(let j=0;j<10;j++) box(a-j*.45,110+j,1+j*.9,1,ink);
+        for(let j=0;j<8;j++) box(a-1,128+j*5,j%3+1,2,mid);
+      }
+    }
+    if(scene==="tree"){
+      function grow(a,b,angle,length,d){
+        for(let i=0;i<length;i++){
+          angle+=rand()*.22-.11;
+          a+=sin(angle); b-=cos(angle);
+          orb(a,b,d+1,ink);
+          box(a+d,b,1,1,"#d4985566");
+        }
+        if(d){
+          for(const side of [-1,1]) grow(a,b,angle+side*(.32+rand()*.54),length*.73,d-1);
+        } else {
+          orb(a,b,12,"#10403e");
+          for(let i=0;i<65;i++) box(a+rand()*22-11,b+rand()*16-12,3,2,i%3?"#257b62":"#8bbf7466");
+          box(a,b,1,rand()*25,"#7affbc66");
+          orb(a,b,1,low);
+        }
+      }
+      grow(x,181,0,41,6);
+    }
+    if(scene==="abyss"){
+      for(let j=0;j<3200;j++){
+        const a=rand()*PI*2,r=38+rand()**2*60;
+        box(x+cos(a)*r,89+sin(a)*r,1,1,j%5?"#cc74ff44":"#89f5ff99");
+      }
+      for(const side of [-1,1]) for(let j=0;j<4;j++){
+        const a=x+side*(48+17*j),b=90+26*sin(j*4);
+        for(let i=0;i<41;i++) box(a-6+i*.15,b+i,13-i*.3,1,ink);
+        box(a-4,b+1,1,12,"#ca83ff");
+      }
+    }
+    ridge(192,24,ink);
+    for(let i=-47;i<=47;i++) box(x+i,170+Math.abs(i)*.27,1,64,ink);
+    if(scene!=="sand") for(let j=0;j<190;j++){
+      const a=rand()*w,b=220-rand()*Math.min(135,Math.abs(a-x)*.69);
+      if(Math.abs(a-x)<50) continue;
+      if(scene==="maya" || scene==="tree") orb(a,b,13,"#070e1c");
+      for(let i=0;i<72;i++) box(a,b+i,1+i*.25*rand(),1,"#070e1c");
+    }
+    ridge(217,19,"#070b17");
+    for(let j=0;j<w*15;j++) box(rand()*w,rand()*240,1,1,"#00001813");
+  }
+
+  function frame(t){
+    c=out;
+    c.drawImage(base,0,0);
+    if(scene==="citadel") return;
+    const light=palettes[scene][2];
+    if(scene==="abyss"){
+      for(const side of [-1,1]) for(let j=0;j<3;j++){
+        for(let i=0;i<155;i++){
+          const a=i*.032+t*.3+j;
+          const px=x+side*(41+j*22+20*sin(a)+Math.max(0,i-123)*cos(a*2));
+          const py=212-i+j*19+Math.max(0,i-123)*sin(a*2);
+          const r=round((155-i)*.084);
+          orb(px,py,r,"#09051a");
+          if(i%4===0) box(px-side*r,py,2,1,"#d482ec");
+        }
+      }
+      const blink=Math.min(1,Math.abs(sin(t*.45+1))*12);
+      glow(x,89,44,"#bd44ec88");
+      for(let i=-28;i<=28;i++){
+        const h=round((1-(i/28)**2)*13*blink);
+        box(x+i,89-h,1,2*h+1,Math.abs(i)<3?"#140e34":Math.abs(i)<11?"#40cec9":"#ffdeb9");
+      }
+    }
+    if(scene==="fjord") for(let i=0;i<w;i++){
+      const b=49+15*sin(i*.025+t*.4)+6*sin(i*.08+t);
+      const curtain=c.createLinearGradient(0,b-49,0,b);
+      curtain.addColorStop(0,"#59ffcd00");
+      curtain.addColorStop(1,"#59ffcd88");
+      box(i,b-49,1,49,curtain);
+    }
+    if(scene==="abbey") glow(x,119,23+5*sin(t),"#ffd36b99");
+    if(scene==="mist") for(let i=0;i<9;i++) box((t*4+i*97)%(w+100)-100,115+i*10,100,2,"#ffffff26");
+    const snow=scene==="fjord", dust=scene==="sand";
+    for(const [a,b,k] of motes){
+      const px=(a+t*k*(dust?16:2))%w;
+      const py=(b+240+(snow?6:dust?-1:-4)*k*t%240)%240;
+      c.globalAlpha=.55+.43*sin(t*k+a);
+      if(scene==="tree") glow(px,py,4,"#beff90");
+      box(px,py,dust?4:1,1,snow?"#ffffff":light);
+    }
+    c.globalAlpha=1;
+  }
+  function refresh(){
+    clearTimeout(timer);
+    const selected=root.dataset.background==="random"?surprise:root.dataset.background;
+    if(scene!==selected){
+      scene=selected;
+      paint();
+      motes=Array.from({length:100},()=>[rand()*w,rand()*240,.4+rand()]);
+    }
+    const animate=scene!=="citadel" && !reduced.matches && root.dataset.motion!=="reduced";
+    frame(animate?performance.now()/1000:0);
+    if(options.open) preview.getContext("2d").drawImage(view,0,0);
+    if(animate && !document.hidden && (home.open || options.open)) timer=setTimeout(refresh,80);
+  }
+  function resize(){
+    w=original.width=base.width=preview.width=view.width;
+    original.height=base.height=preview.height=240;
+    original.getContext("2d").drawImage(view,0,0);
+    x=round(w*.72);
+    scene=null;
+    refresh();
+  }
+  const observer=new MutationObserver(refresh);
+  observer.observe(root,{attributeFilter:["data-background","data-motion"]});
+  for(const dialog of [home,options]) observer.observe(dialog,{attributeFilter:["open"]});
+  reduced.addEventListener("change",refresh);
+  document.addEventListener("visibilitychange",refresh);
+  // citadel.js paints the original before this resize handler runs.
+  window.addEventListener("resize",resize);
+  resize();
+})();

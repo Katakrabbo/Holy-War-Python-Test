@@ -26,7 +26,7 @@ from holywar.data.deck_builder import (
     RELIGION_ALIASES,
     available_premade_decks,
     available_religions,
-    delete_runtime_deck,
+    delete_runtime_decks,
     export_runtime_decks,
     import_runtime_deck_documents,
     max_copies_for_crosses,
@@ -590,13 +590,15 @@ class WebGameSession:
                     "editor": self.deck_editor(), "config": self.config()}
 
     def delete_deck(self, payload: dict[str, Any]) -> dict[str, Any]:
-        deck_id = str(payload.get("id") or "").strip()
-        if not deck_id:
-            raise ValueError("Deck non specificato.")
+        ids = payload.get("deck_ids", [payload.get("id")])
+        if not isinstance(ids, list) or not ids or not all(isinstance(key, str) and key.strip() for key in ids):
+            raise ValueError("Selezione deck non valida.")
+        ids = list(dict.fromkeys(key.strip() for key in ids))
         with self.lock:
-            if not delete_runtime_deck(deck_id):
-                raise ValueError("Deck non trovato.")
-            return {"ok": True, "message": "Deck eliminato.", "editor": self.deck_editor(), "config": self.config()}
+            if not delete_runtime_decks(ids):
+                raise ValueError("Un mazzo non è più disponibile. Nessun mazzo eliminato.")
+            message = "Deck eliminato." if len(ids) == 1 else f"{len(ids)} mazzi eliminati."
+            return {"ok": True, "message": message, "editor": self.deck_editor(), "config": self.config()}
 
     def export_decks(self, payload: dict[str, Any]) -> dict[str, Any]:
         deck_ids = payload.get("deck_ids", [])
@@ -958,6 +960,8 @@ class WebGameSession:
             ]
         elif candidates:
             options = [self._candidate_option(uid, owner_idx) for uid in candidates]
+        elif values and ":choose_and_activate_effect:" in source:
+            options = [self._candidate_option(uid, owner_idx) for uid in values]
         elif values:
             options = [{"value": value, "label": str(labels.get(value, value))} for value in values]
         else:
@@ -967,7 +971,7 @@ class WebGameSession:
             options = [{"value": "__continue__", "label": "Continua"}]
             minimum = maximum = 1
         return {
-            "id": f"runtime:{source}:{reveal_uid}", "source": "runtime", "player_index": owner_idx,
+            "id": f"runtime:{source}:{reveal_uid}:{flags.get('_runtime_action_index_resume', '')}", "source": "runtime", "player_index": owner_idx,
             "kind": ("summon_slot" if summon_card else ("reveal" if not candidates and not values else ("multi" if maximum != 1 else "single"))),
             "title": title, "prompt": prompt,
             "options": options, "minimum": minimum, "maximum": maximum, "allow_cancel": minimum == 0,
@@ -1110,6 +1114,7 @@ class WebGameSession:
             steps.append(
                 {
                     "action_index": action_idx,
+                    "prompt": action.effect.choice_prompt or "",
                     "zone": str(target.zone or "field"),
                     "minimum": minimum,
                     "maximum": max(0, int(maximum)),

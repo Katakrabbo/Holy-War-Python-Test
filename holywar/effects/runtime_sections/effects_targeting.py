@@ -88,6 +88,13 @@ class RuntimeEffectsTargetingMixin:
                 flags["_runtime_discard_trigger_source"] = previous_trigger_source
 
     # This method resolves the targets specified by a `TargetSpec` based on the current game state and the owner of the effect. It handles various types of target specifications, such as cards controlled by the owner, event cards, source cards, equipped targets, and selected targets. The method collects potential targets into a pool and then filters them according to the criteria defined in the `TargetSpec`. Finally, it returns a list of resolved target UIDs, limited by the `max_targets` property if specified.
+    @staticmethod
+    def _explicitly_skipped(engine: GameEngine) -> bool:
+        flags = engine.state.flags
+        raw = str(flags.get("_runtime_selected_target_sequence") or flags.get("_runtime_selected_target") or "")
+        index = flags.get("_runtime_action_index")
+        return raw.startswith("seq:") and f"{index}=" in raw[4:].split(";;")
+
     def _resolve_targets(self, engine: GameEngine, owner_idx: int, target: TargetSpec) -> list[str]:
         pool: list[str] = []
         ttype = _norm(target.type)
@@ -242,7 +249,9 @@ class RuntimeEffectsTargetingMixin:
                                 pool.append(candidate_uid)
                                 break
             else:
-                if bool(engine.state.flags.get("_runtime_force_manual_selected_target")):
+                if engine.state.flags.get("_runtime_force_manual_selected_target") or (
+                    target.min_targets == 0 and self._explicitly_skipped(engine)
+                ):
                     return []
                 # Fallback for copied/auto-resolved effects: build candidates from zones/filters
                 # and auto-pick enough targets to satisfy the action.
@@ -349,7 +358,9 @@ class RuntimeEffectsTargetingMixin:
                                 pool.append(candidate_uid)
                                 break
             else:
-                if bool(engine.state.flags.get("_runtime_force_manual_selected_target")):
+                if engine.state.flags.get("_runtime_force_manual_selected_target") or (
+                    target.min_targets == 0 and self._explicitly_skipped(engine)
+                ):
                     return []
                 zones = [z for z in target.zones if str(z).strip()]
                 if not zones:

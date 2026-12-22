@@ -20,7 +20,7 @@ SCRIPT = {
                 "min_targets": 1,
                 "max_targets": 1,
             },
-            "effect": {"action": "send_to_graveyard"},
+            "effect": {"action": "destroy_card"},
         },
         {
             "target": {"type": "source_card"},

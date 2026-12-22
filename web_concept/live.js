@@ -17,7 +17,7 @@ const ui = {
   deckEditor: null,
   deckDraft: null,
   deckEditorReturn: null,
-  deckExportSelection: new Set(),
+  deckSelection: new Set(),
   deckValidationTimer: null,
   testEditor: null,
   testDraft: null,
@@ -459,13 +459,14 @@ function showEffectChoicePreview(card, selector) {
   preview.className = `effect-choice-preview ${cardTheme(card.type)}`;
   preview.querySelector(".effect-preview-type").textContent = `${card.type.toUpperCase()}${card.expansion ? ` · ${card.expansion}` : ""}`;
   preview.querySelector("h3").textContent = card.name;
-  const stats = [
-    `<span title="Ispirazione richiesta"><i class="inspiration-symbol" aria-hidden="true"></i> Ispirazione <b>${card.cost ?? "–"}</b></span>`,
-    `<span title="Attacco">✦ ATK <b>${card.strength ?? "–"}</b></span>`,
-    `<span title="Fede">◈ Fede <b>${card.faith ?? "–"}</b></span>`,
-    `<span title="Croci">Croci <b>${card.crosses ?? "–"}</b></span>`
-  ];
-  preview.querySelector(".effect-preview-stats").innerHTML = stats.join("");
+  const stats = preview.querySelector(".effect-preview-stats");
+  stats.replaceChildren();
+  for (const [label,value] of [["Costo",card.cost],["ATK",card.strength],["Fede",card.faith],["Croci",card.crosses]]) {
+    if (value == null || value === "") continue;
+    const field = document.createElement("span");
+    field.textContent = label+" "+value;
+    stats.append(field);
+  }
   preview.querySelector(".effect-preview-text p").textContent = card.effect || "Nessun testo effetto.";
 }
 
@@ -478,7 +479,7 @@ function resetEffectChoicePreview(selector) {
   preview.querySelector(".effect-preview-text p").textContent = "Qui vedrai tutte le informazioni della carta prima di selezionarla.";
 }
 
-function makeEffectChoiceContent(option, previewSelector) {
+function makeEffectChoiceContent(option) {
   if (!option.card) return document.createTextNode(option.label);
   const content = document.createElement("span");
   content.className = "effect-choice-card";
@@ -486,17 +487,14 @@ function makeEffectChoiceContent(option, previewSelector) {
   name.textContent = option.card.name;
   const location = document.createElement("small");
   location.textContent = option.label.includes(" · ") ? option.label.split(" · ").slice(1).join(" · ") : option.label;
-  const stats = document.createElement("span");
-  stats.className = "effect-choice-stats";
-  stats.innerHTML = [
-    `<span title="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${option.card.cost ?? "–"}</span>`,
-    `<span title="Attacco">✦ ${option.card.strength ?? "–"}</span>`,
-    `<span title="Fede">◈ ${option.card.faith ?? "–"}</span>`
-  ].join("");
-  content.title = [option.label, option.card.effect].filter(Boolean).join("\n");
   if (option.zone) location.textContent = option.zone;
-  content.append(location, name, stats);
-  content.addEventListener("mouseenter", () => showEffectChoicePreview(option.card, previewSelector));
+  content.append(location, name);
+  if (option.card.strength != null) {
+    const stats = document.createElement("span");
+    stats.className = "effect-choice-stats";
+    stats.textContent = "✦ "+option.card.strength+"   ◈ "+option.card.faith;
+    content.append(stats);
+  }
   return content;
 }
 
@@ -515,6 +513,7 @@ function renderRuntimeDecision(decision) {
   $("#runtime-decision-prompt").textContent = decision.prompt || "Completa la scelta per continuare.";
   resetEffectChoicePreview("#runtime-choice-preview");
   const options = $("#runtime-decision-options");
+  options.scrollTop = 0;
   options.classList.toggle("reveal-choice-list", decision.kind === "reveal");
   $("#confirm-runtime-decision").textContent = decision.kind === "reveal" ? "Continua" : (decision.kind === "summon_slot" ? "Evoca qui" : "Conferma");
   if (decision.kind === "reveal" && decision.revealed_card) {
@@ -522,7 +521,10 @@ function renderRuntimeDecision(decision) {
     const revealed = document.createElement("article");
     revealed.className = "revealed-effect-card";
     revealed.tabIndex = 0;
-    revealed.innerHTML = `<small>${card.type.toUpperCase()} · ${card.expansion || ""}</small><strong>${card.name}</strong><span class="effect-choice-stats"><span title="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${card.cost ?? "–"}</span><span title="Attacco">✦ ${card.strength ?? "–"}</span><span title="Fede">◈ ${card.faith ?? "–"}</span></span>`;
+    const seal = document.createElement("div");
+    seal.className = "reveal-seal";
+    seal.innerHTML = crestFor(cardTheme(card.type));
+    revealed.append(seal,card.name);
     const preview = () => showEffectChoicePreview(card, "#runtime-choice-preview");
     revealed.addEventListener("mouseenter", preview);
     revealed.addEventListener("focus", preview);
@@ -546,7 +548,7 @@ function renderRuntimeDecision(decision) {
         input.addEventListener("focus", () => showEffectChoicePreview(option.card, "#runtime-choice-preview"));
       }
       if (index === 0 && decision.kind === "confirm") input.checked = true;
-      label.append(input, makeEffectChoiceContent(option, "#runtime-choice-preview"));
+      label.append(input, makeEffectChoiceContent(option));
       return label;
     }));
   }
@@ -554,6 +556,7 @@ function renderRuntimeDecision(decision) {
   const firstCard = decision.options.find(option => option.card)?.card;
   if (firstCard) showEffectChoicePreview(firstCard, "#runtime-choice-preview");
   $("#cancel-runtime-decision").hidden = !decision.allow_cancel;
+  $("#cancel-runtime-decision").textContent = "Salta";
   if (!dialog.open) dialog.showModal();
 }
 
@@ -837,9 +840,9 @@ function openEffectSelection(card, steps, action) {
       types.length === 1 && types[0]].filter(Boolean).join(" · ");
     const rule = document.createElement("p");
     rule.className = "effect-selection-rule";
-    rule.textContent = step.minimum === step.maximum
+    rule.textContent = step.prompt || (step.minimum === step.maximum
       ? `Seleziona ${step.minimum} ${step.minimum === 1 ? "carta" : "carte"}.`
-      : `Seleziona da ${step.minimum} a ${step.maximum} carte.`;
+      : `Seleziona da ${step.minimum} a ${step.maximum} carte.`);
     const list = document.createElement("div");
     list.className = "effect-choice-list";
     if (!step.candidates.length) {
@@ -866,14 +869,28 @@ function openEffectSelection(card, steps, action) {
           label.addEventListener("mouseenter", () => showEffectChoicePreview(candidate.card, "#effect-choice-preview"));
           input.addEventListener("focus", () => showEffectChoicePreview(candidate.card, "#effect-choice-preview"));
         }
-        label.append(input, makeEffectChoiceContent(candidate, "#effect-choice-preview"));
+        label.append(input, makeEffectChoiceContent(candidate));
         list.append(label);
       });
     }
     organizeChoices(list, step.candidates);
+    if (!step.minimum && step.candidates.length) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "clear-selection";
+      clear.textContent = "Deseleziona";
+      clear.hidden = true;
+      list.addEventListener("change",()=>clear.hidden = !list.querySelector("input:checked"));
+      clear.onclick = () => {
+        list.querySelectorAll("input:checked").forEach(input=>input.checked=false);
+        clear.hidden = true;
+      };
+      rule.append(clear);
+    }
     fieldset.append(legend, rule, list);
     return fieldset;
   }));
+  container.scrollTop = 0;
   const firstCard = steps.flatMap(step => step.candidates).find(candidate => candidate.card)?.card;
   if (firstCard) showEffectChoicePreview(firstCard, "#effect-choice-preview");
   $("#confirm-effect-selection").disabled = steps.some(step => step.candidates.length < step.minimum || step.maximum < step.minimum);
@@ -1076,6 +1093,7 @@ function fillDeckSelect(select, decks, selectedId) {
 }
 
 function refreshDeckSelects(config) {
+  staging.resetDecks(config.decks);
   $("#start-game-button").disabled = !config.decks.length;
   $("#start-game-button").textContent = config.decks.length ? "Inizia partita" : "Recupera un mazzo nel Deck Editor";
   const player = $("#player-deck");
@@ -1175,21 +1193,19 @@ function renderDeckLibrary() {
   const list = $("#deck-saved-list");
   list.replaceChildren();
   const availableIds = new Set((ui.deckEditor?.decks || []).map(deck => deck.id));
-  ui.deckExportSelection = new Set([...ui.deckExportSelection].filter(id => availableIds.has(id)));
-  const query = $("#find-deck").value.trim().toLocaleLowerCase("it");
-  (ui.deckEditor?.decks || []).forEach(deck => {
-    if (!`${deck.name} ${deck.religion}`.toLocaleLowerCase("it").includes(query)) return;
+  ui.deckSelection = new Set([...ui.deckSelection].filter(id => availableIds.has(id)));
+  visibleDecks().forEach(deck => {
     const row = document.createElement("div");
     row.className = "deck-saved-entry-row";
     const selection = document.createElement("input");
     selection.type = "checkbox";
     selection.className = "deck-export-checkbox";
-    selection.checked = ui.deckExportSelection.has(deck.id);
-    selection.setAttribute("aria-label", `Seleziona ${deck.name} per l'esportazione`);
+    selection.checked = ui.deckSelection.has(deck.id);
+    selection.setAttribute("aria-label", `Seleziona ${deck.name}`);
     selection.addEventListener("change", () => {
-      if (selection.checked) ui.deckExportSelection.add(deck.id);
-      else ui.deckExportSelection.delete(deck.id);
-      updateDeckExportControls();
+      if (selection.checked) ui.deckSelection.add(deck.id);
+      else ui.deckSelection.delete(deck.id);
+      updateDeckSelectionControls();
     });
     const button = document.createElement("button");
     button.type = "button";
@@ -1205,16 +1221,27 @@ function renderDeckLibrary() {
     row.append(selection, button);
     list.append(row);
   });
-  updateDeckExportControls();
+  updateDeckSelectionControls();
 }
 
-function updateDeckExportControls() {
-  const count = ui.deckExportSelection.size;
-  const allDecks = ui.deckEditor?.decks || [];
+function visibleDecks() {
+  const query = $("#find-deck").value.trim().toLocaleLowerCase("it");
+  return (ui.deckEditor?.decks || []).filter(deck =>
+    `${deck.name} ${deck.religion}`.toLocaleLowerCase("it").includes(query));
+}
+
+function updateDeckSelectionControls() {
+  const count = ui.deckSelection.size;
+  const visible = visibleDecks();
+  const checked = visible.filter(deck => ui.deckSelection.has(deck.id)).length;
+  $("#delete-selected").disabled = !count;
+  $("#delete-selected").textContent = `Elimina selezionati (${count})`;
   $("#deck-export-button").disabled = !count && !ui.deckDraft?.id;
   $("#deck-export-button").textContent = count ? `Esporta (${count})` : "Esporta";
-  $("#deck-select-all").checked = allDecks.length > 0 && count === allDecks.length;
-  $("#deck-select-all").indeterminate = count > 0 && count < allDecks.length;
+  $("#deck-select-all").disabled = !visible.length;
+  $("#deck-select-all").checked = checked > 0 && checked === visible.length;
+  $("#deck-select-all").indeterminate = checked > 0 && checked < visible.length;
+  $(".deck-select-all span").textContent = $("#find-deck").value.trim() ? "Seleziona visibili" : "Seleziona tutti";
 }
 
 function showDeckCardInfo(card) {
@@ -1374,7 +1401,7 @@ async function openDeckEditor(returnDialog) {
   returnDialog?.close();
   try {
     ui.deckEditor = await api("/api/deck-editor");
-    ui.deckExportSelection = new Set();
+    ui.deckSelection = new Set();
     populateDeckEditorFilters();
     $("#find-deck").value = "";
     $("#deck-search").value = "";
@@ -1390,9 +1417,10 @@ $("#setup-deck-editor-button").addEventListener("click", () => openDeckEditor($(
 $("#pause-deck-editor-button").addEventListener("click", () => openDeckEditor($("#pause-dialog")));
 $("#deck-new-button").addEventListener("click", () => { if (confirmDiscard()) loadDeckDraft(); });
 $("#deck-select-all").addEventListener("change", event => {
-  ui.deckExportSelection = event.target.checked
-    ? new Set((ui.deckEditor?.decks || []).map(deck => deck.id))
-    : new Set();
+  for (const deck of visibleDecks()) {
+    if (event.target.checked) ui.deckSelection.add(deck.id);
+    else ui.deckSelection.delete(deck.id);
+  }
   renderDeckLibrary();
 });
 $("#deck-import-button").addEventListener("click", () => $("#deck-import-input").click());
@@ -1418,7 +1446,7 @@ $("#deck-import-input").addEventListener("change", async event => {
     $("#find-deck").value = "";
     ui.deckEditor = result.editor;
     ui.config = result.config;
-    ui.deckExportSelection = new Set((result.report.imported || []).map(deck => deck.id));
+    ui.deckSelection = new Set((result.report.imported || []).map(deck => deck.id));
     refreshDeckSelects(result.config);
     populateDeckEditorFilters();
     const lastImported = (result.report.imported || []).at(-1);
@@ -1436,7 +1464,7 @@ $("#deck-export-button").addEventListener("click", async () => {
   const button = $("#deck-export-button");
   button.disabled = true;
   try {
-    const ids = ui.deckExportSelection.size ? [...ui.deckExportSelection] : [ui.deckDraft.id];
+    const ids = ui.deckSelection.size ? [...ui.deckSelection] : [ui.deckDraft.id];
     if (ids.includes(ui.deckDraft.id) && cleanDeck !== JSON.stringify(deckPayload()) &&
         !confirm("Esportare la versione salvata senza includere le modifiche in corso?")) return;
     const result = await api("/api/deck-editor/export", { deck_ids: ids });
@@ -1461,7 +1489,7 @@ $("#deck-export-button").addEventListener("click", async () => {
   } catch (error) {
     setMessage(error.message, true);
   } finally {
-    updateDeckExportControls();
+    updateDeckSelectionControls();
   }
 });
 $("#deck-search").addEventListener("input", renderDeckLists);
@@ -1501,24 +1529,50 @@ async function saveDraft(copy) {
     $("#deck-copy").disabled = !ui.deckDraft.id;
   }
 }
-$("#deck-delete-button").addEventListener("click", async () => {
-  if (!ui.deckDraft?.id || !window.confirm(`Eliminare definitivamente “${ui.deckDraft.name}”?`)) return;
-  try {
-    const result = await api("/api/deck-editor/delete", { id: ui.deckDraft.id });
-    ui.deckEditor = result.editor;
-    ui.config = result.config;
-    if (!result.config.decks.some(deck => deck.id === ui.options?.default_deck)) {
-      ui.options.default_deck = result.config.defaults.player_deck;
+const deleteDialog = $("#delete-decks-dialog");
+function askDeleteDecks(ids) {
+  const decks = ui.deckEditor.decks.filter(deck=>ids.has(deck.id));
+  if (!decks.length) return;
+  const deletingDraft = ids.has(ui.deckDraft.id);
+  $("#delete-decks-title").textContent = decks.length === 1 ? "Eliminare questo mazzo?" : `Eliminare ${decks.length} mazzi?`;
+  deleteDialog.querySelector("ul").replaceChildren(...decks.map(deck=>{
+    const row = document.createElement("li");
+    row.textContent = deck.name + " · " + deck.religion;
+    return row;
+  }));
+  $("#delete-draft-warning").hidden = !deletingDraft || cleanDeck === JSON.stringify(deckPayload());
+  $("#delete-error").textContent = "";
+  const confirm = $("#confirm-delete-decks");
+  confirm.onclick = async () => {
+    confirm.disabled = deleteDialog.querySelector("[data-close-dialog]").disabled = true;
+    try {
+      const result = await api("/api/deck-editor/delete", {deck_ids: decks.map(d=>d.id)});
+      ui.deckEditor = result.editor;
+      ui.config = result.config;
+      if (!result.config.decks.some(deck=>deck.id === ui.options.default_deck))
+        ui.options.default_deck = result.config.defaults.player_deck;
+      refreshDeckSelects(result.config);
+      if (deletingDraft) loadDeckDraft();
+      else renderDeckLibrary();
+      deleteDialog.close();
+      $("#deck-feedback").textContent = result.message;
+    } catch (error) {
+      $("#delete-error").textContent = error.message;
+    } finally {
+      confirm.disabled = deleteDialog.querySelector("[data-close-dialog]").disabled = false;
     }
-    refreshDeckSelects(result.config);
-    populateDeckEditorFilters();
-    loadDeckDraft();
-    setMessage(result.message);
-  } catch (error) { setMessage(error.message, true); }
-});
+  };
+  deleteDialog.showModal();
+}
+deleteDialog.oncancel = event => {
+  if ($("#confirm-delete-decks").disabled) event.preventDefault();
+};
+$("#delete-selected").onclick = () => askDeleteDecks(ui.deckSelection);
+$("#deck-delete-button").onclick = () => askDeleteDecks(new Set([ui.deckDraft.id]));
 $("#deck-editor-dialog").addEventListener("close", () => {
   const returnDialog = ui.deckEditorReturn;
   ui.deckEditorReturn = null;
+  if (returnDialog === $("#setup-dialog")) updateSetupMode();
   if (returnDialog && !$("dialog[open]")) returnDialog.showModal();
 });
 
@@ -1792,6 +1846,7 @@ function updateSetupMode() {
   $("#opponent-setup").hidden = false;
   $("#online-setup").hidden = true;
   $("#start-game-button").hidden = false;
+  staging.prepare(versusAi);
 }
 
 function onlineProfile() {
@@ -1814,7 +1869,7 @@ function renderRoom(status) {
   const previousPhase = ui.onlinePhase;
   ui.onlinePhase = status.phase;
   $("#online-room-title").textContent = status.room_name || "Stanza Holy War";
-  $("#room-status").textContent = status.message || "In attesa...";
+  $("#room-status").textContent = status.message || "";
   const participants = status.participants || [];
   const named = role => participants.find(player => player.role === role);
   const p1 = named("player1");
@@ -1833,6 +1888,7 @@ function renderRoom(status) {
   const playersReady = [p1, p2].every(player => player?.ready);
   $("#start-online-match").hidden = !(status.is_host && status.phase === "deck_select");
   $("#start-online-match").disabled = !playersReady;
+  staging.lobby(status,previousPhase);
   if (!status.playing && status.connected && !$("#online-room-dialog").open) {
     $("#online-browser-dialog").close();
     $("#online-room-dialog").showModal();
@@ -1854,6 +1910,7 @@ async function pollOnline() {
       if ($("#surrender-dialog").open) $("#surrender-dialog").close();
       await api("/api/multiplayer/leave", {});
       hideGameScreen();
+      $("#deck-picker").close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       if (!$("#online-browser-dialog").open) $("#online-browser-dialog").showModal();
       $("#browser-status").textContent = message;
@@ -1862,6 +1919,7 @@ async function pollOnline() {
     }
     renderRoom(status);
     if (status.playing) {
+      $("#deck-picker").close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       const data = await api("/api/state");
       const key = JSON.stringify(data.game);
@@ -1890,27 +1948,10 @@ async function refreshRooms() {
   clearTimeout(ui.browserTimer);
   if (!$("#online-browser-dialog").open || ui.browserBusy) return;
   ui.browserBusy = true;
-  $("#browser-status").textContent = "Ricerca delle stanze...";
+  if (!$("#room-list").childElementCount) $("#browser-status").textContent = "Ricerca delle stanze...";
   try {
     const data = await api("/api/multiplayer/find", onlineProfile());
-    const rooms = data.rooms || [];
-    $("#browser-status").textContent = `${rooms.length} ${rooms.length === 1 ? "stanza trovata" : "stanze trovate"}.`;
-    const list = $("#room-list");
-    if (!rooms.length) {
-      list.innerHTML = '<div class="empty-room-list">Nessuna partita aperta. Puoi essere il primo host.</div>';
-      return;
-    }
-    list.replaceChildren(...rooms.map(room => {
-      const row = document.createElement("article");
-      row.className = "room-entry";
-      const players = (room.playerNames || []).join(", ") || "In attesa";
-      row.innerHTML = `<div><strong>${room.passwordProtected ? "🔒 " : ""}${room.roomName}</strong><br><small>${room.members}/${room.maxMembers} partecipanti</small></div><span>${players}</span><span class="room-phase">${room.phase === "started" ? "Avviata" : "In attesa"}</span>`;
-      const join = document.createElement("button");
-      join.className = "button button-primary"; join.type = "button"; join.textContent = "Entra";
-      join.addEventListener("click", () => beginJoinRoom(room));
-      row.append(join);
-      return row;
-    }));
+    staging.rooms(data.rooms || []);
   } catch (error) {
     $("#browser-status").textContent = error.message;
   } finally {
@@ -1926,13 +1967,24 @@ async function joinSelectedRoom(password = "") {
     const status = await api("/api/multiplayer/join", { ...onlineProfile(), lobby_id: room.lobbyId, room_name: room.roomName, password_protected: room.passwordProtected, password });
     if ($("#join-password-dialog").open) $("#join-password-dialog").close();
     renderRoom(status); pollOnline();
-  } catch (error) { setMessage(error.message, true); }
+  } catch (error) {
+    if ($("#join-password-dialog").open) $("#join-error").textContent = error.message;
+    else {
+      $("#browser-status").textContent = error.message;
+      ui.browserTimer = setTimeout(refreshRooms, 5000);
+    }
+  }
 }
 
 function beginJoinRoom(room) {
   clearTimeout(ui.browserTimer);
   ui.joinTarget = room;
-  if (room.passwordProtected) { $("#join-room-password").value = ""; $("#join-password-dialog").showModal(); }
+  if (room.passwordProtected) {
+    $("#protected-title").textContent = room.roomName;
+    $("#join-error").textContent = "";
+    $("#join-room-password").value = "";
+    $("#join-password-dialog").showModal();
+  }
   else joinSelectedRoom();
 }
 
@@ -1948,7 +2000,7 @@ async function leaveOnlineRoom() {
 }
 
 $("#refresh-rooms").addEventListener("click", refreshRooms);
-$("#open-host-room").addEventListener("click", () => { $("#room-name").value = `${ui.options.username} - Holy War`; $("#room-password").value = ""; $("#host-room-dialog").showModal(); });
+$("#open-host-room").addEventListener("click", () => { $("#host-error").textContent = ""; $("#room-name").value = `${ui.options.username} - Holy War`; $("#room-password").value = ""; $("#host-room-dialog").showModal(); });
 $("#cancel-host-room").addEventListener("click", () => $("#host-room-dialog").close());
 $("#host-room-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1956,15 +2008,21 @@ $("#host-room-form").addEventListener("submit", async event => {
   try {
     const status = await api("/api/multiplayer/host", { ...onlineProfile(), room_name: $("#room-name").value, password: $("#room-password").value });
     $("#host-room-dialog").close(); renderRoom(status); pollOnline();
-  } catch (error) { setMessage(error.message, true); }
+  } catch (error) {
+    $("#host-error").textContent = error.message;
+    ui.browserTimer = setTimeout(refreshRooms, 5000);
+  }
 });
 $("#join-password-form").addEventListener("submit", event => { event.preventDefault(); joinSelectedRoom($("#join-room-password").value); });
 $("#cancel-join-room").addEventListener("click", () => $("#join-password-dialog").close());
+$("#join-password-dialog").addEventListener("close", () => {
+  if ($("#online-browser-dialog").open) refreshRooms();
+});
 async function performRoomAction(payload) {
   try {
     await api("/api/multiplayer/room-action", payload);
     renderRoom(await api("/api/multiplayer/status"));
-  } catch (error) { setMessage(error.message, true); }
+  } catch (error) { $("#room-guidance").textContent = error.message; }
 }
 $$('[data-room-role]').forEach(button => button.addEventListener("click", () => performRoomAction({ action: "select_role", role: button.dataset.roomRole })));
 $("#proceed-room").addEventListener("click", () => performRoomAction({ action: "proceed" }));

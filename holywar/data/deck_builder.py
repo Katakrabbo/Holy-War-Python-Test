@@ -404,12 +404,24 @@ def restore_initial_decks() -> int:
     return len(additions)
 
 
-def delete_runtime_deck(deck_id: str) -> bool:
-    """Delete a persisted deck, mirroring the legacy editor's delete action."""
-    removed = _RUNTIME_PREMADE_DECKS.pop(str(deck_id), None) is not None
-    if removed:
+def delete_runtime_decks(deck_ids: list[str]) -> bool:
+    """Validate the whole selection before replacing the library once."""
+    if not deck_ids or not all(key in _RUNTIME_PREMADE_DECKS for key in deck_ids):
+        return False
+    original = _RUNTIME_PREMADE_DECKS.copy()
+    for key in set(deck_ids):
+        del _RUNTIME_PREMADE_DECKS[key]
+    try:
         export_premades_json(PREMADE_STORE_PATH)
-    return removed
+    except Exception:
+        _RUNTIME_PREMADE_DECKS.clear()
+        _RUNTIME_PREMADE_DECKS.update(original)
+        raise
+    return True
+
+
+def delete_runtime_deck(deck_id: str) -> bool:
+    return delete_runtime_decks([str(deck_id)])
 
 
 def get_premade_label(deck_id: str) -> str:

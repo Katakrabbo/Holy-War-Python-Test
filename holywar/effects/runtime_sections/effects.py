@@ -369,23 +369,7 @@ class RuntimeEffectsMixin(
                     selected_script = self._scripts.get(_norm(selected_inst.effect_name), CardScript(name=selected_inst.definition.name))
                     copied_actions = list(selected_script.on_play_actions or [])
                     if copied_actions:
-                        prepared_actions: list[ActionSpec] = []
-                        for action_spec in copied_actions:
-                            ttype = _norm(action_spec.target.type)
-                            should_force_picker = ttype in {"selected_target", "selected_targets"}
-                            if should_force_picker:
-                                prepared_actions.append(
-                                    ActionSpec(
-                                        target=action_spec.target,
-                                        effect=EffectSpec(
-                                            action="choose_targets",
-                                            min_targets=action_spec.target.min_targets,
-                                            max_targets=action_spec.target.max_targets,
-                                        ),
-                                        condition=action_spec.condition,
-                                    )
-                                )
-                            prepared_actions.append(action_spec)
+                        prepared_actions = self._copied_actions(copied_actions)
                         previous_selected = str(flags.get("_runtime_selected_target", ""))
                         flags.pop("_runtime_resume_same_action", None)
                         flags["_runtime_selected_target"] = ""
@@ -474,7 +458,9 @@ class RuntimeEffectsMixin(
                 flags["_runtime_selected_target"] = ""
                 return
             selected_for_action = self._selected_target_raw_for_current_action(engine)
-            if selected_for_action:
+            # A copied script inserts one independent picker before each target.
+            # The previous action's answer is never a default for the next picker.
+            if selected_for_action and not flags.get("_runtime_force_manual_selected_target"):
                 selected_uids = [v.strip() for v in selected_for_action.split(",") if v.strip()]
                 candidate_set = set(candidates)
                 selected_uids = [uid for uid in selected_uids if uid in candidate_set]
@@ -487,7 +473,7 @@ class RuntimeEffectsMixin(
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
             flags["_runtime_choice_owner"] = str(owner_idx)
             flags["_runtime_choice_title"] = "Selezione Bersaglio"
-            flags["_runtime_choice_prompt"] = "Seleziona i bersagli per l'effetto."
+            flags["_runtime_choice_prompt"] = effect.choice_prompt or "Seleziona i bersagli per l'effetto."
             flags["_runtime_choice_min_targets"] = str(min_targets)
             flags["_runtime_choice_max_targets"] = str(max_targets)
             flags["_runtime_choice_ready"] = False
@@ -1284,9 +1270,6 @@ class RuntimeEffectsMixin(
                 and (not needle or needle in _norm(engine.state.instances[uid].definition.name))
                 and uid != source_uid
             ]
-            candidate_names = [engine.state.instances[uid].definition.name for uid in candidates]
-            listed = ", ".join(candidate_names) if candidate_names else "Nessuna carta."
-
             choice_source = str(flags.get("_runtime_choice_source", "")).strip()
             choice_ready = bool(flags.get("_runtime_choice_ready"))
             expected_choice_source = (
@@ -1339,9 +1322,11 @@ class RuntimeEffectsMixin(
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
             flags["_runtime_choice_owner"] = str(target)
             flags["_runtime_choice_title"] = source_name
+            zones = {"graveyard": "Cimitero", "hand": "Mano", "deck": "Reliquiario",
+                     "relicario": "Reliquiario", "excommunicated": "Scomunicate"}
             flags["_runtime_choice_prompt"] = (
-                f"Attivare l'effetto di {source_name}?\n\n"
-                f"Seleziona quali carte spostare da {from_zone} a {to_zone}: {listed}"
+                f"{zones.get(from_zone, from_zone)} → {zones.get(to_zone, to_zone)} · "
+                + ("Scegli una carta o salta." if max_select == 1 else f"Scegli fino a {max_select} carte o salta.")
             )
             flags["_runtime_choice_min_targets"] = "0"
             flags["_runtime_choice_max_targets"] = str(max_select)
