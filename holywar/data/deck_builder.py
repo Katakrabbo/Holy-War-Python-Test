@@ -546,8 +546,10 @@ def disable_runtime_premade(deck_id: str) -> None:
 
 
 def build_premade_deck(cards: list[CardDefinition], deck_id: str) -> PremadeBuild:
-    cfg = _RUNTIME_PREMADE_DECKS[deck_id]
-    religion = cfg["religion"]
+    return build_deck_config(cards, _RUNTIME_PREMADE_DECKS[deck_id])
+
+
+def build_deck_config(cards: list[CardDefinition], cfg: dict) -> PremadeBuild:
     allow_over_45 = bool(cfg.get("allow_over_45", False))
     warnings: list[str] = []
 

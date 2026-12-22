@@ -156,8 +156,16 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 .record-tabs {display:flex;gap:8px;margin-bottom:12px}
 #badge-picker {display:flex;flex-wrap:wrap;gap:3px}
 #badge-picker button[data-locked=true] {opacity:.33;filter:grayscale(1)}
-.rank-badge {font-size:14px;width:2em;height:2em}
-.avatar .rank-badge {font-size:8px}
+ .portrait-tabs {display:flex;gap:8px;margin-bottom:12px}
+.portrait-tabs [aria-pressed=true] {border-color:var(--gold-2);color:var(--gold-2)}
+#avatar-picker[hidden] {display:none}
+#rank-picker:not([hidden]) {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 4px}
+#rank-picker button {background:none;border:0;padding:2px;box-shadow:none;font-size:12px;color:inherit;cursor:pointer;line-height:1.35}
+#rank-picker .portrait {margin-bottom:5px}
+#rank-picker button:disabled {opacity:1;cursor:default;color:var(--muted)}
+#rank-picker :disabled .portrait {filter:grayscale(.85) brightness(.6)}
+#rank-picker [aria-pressed=true] .portrait {outline:2px solid var(--gold-2);box-shadow:0 0 12px var(--trim)}
+.rank-portrait {filter:drop-shadow(0 2px 4px #0006)}
 .grade-5 {color:#b4efff;text-shadow:0 0 7px #59bcff}
 #outcome-score b {display:block;font-size:15px;color:var(--gold-2)}
 

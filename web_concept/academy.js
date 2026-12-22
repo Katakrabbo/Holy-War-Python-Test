@@ -92,13 +92,32 @@
     }
   }
   $("#restart-practice").onclick = practice;
-  $("#exit-practice").onclick = returnToMainMenu;
+  const menu = $("#practice-menu");
+  const success = game => game.winner === 0 && game.players[0].sin === 0;
+  window.practiceMenu = game => {
+    menu.querySelector("h2").textContent = game.winner == null ? "Prova in pausa" :
+      success(game) ? "Prova superata" : "Prova da ripetere";
+    menu.querySelector("p").textContent = coaching.querySelector("p").textContent;
+    if (!menu.open) menu.showModal();
+  };
+  $("#practice-retry").onclick = () => { menu.close(); practice(); };
+  $("#practice-back").onclick = $("#exit-practice").onclick = () => {
+    menu.close();
+    clearTimeout(ui.aiTimer);
+    clearInteractionState();
+    hideGameScreen();
+    coaching.hidden = true;
+    ui.state = null;
+    draw();
+    book.showModal();
+  };
   window.updatePractice = game => {
     if (coaching.hidden) return;
     const player = game.players[0];
     const hint = coaching.querySelector("p");
     if (game.winner != null) {
-      hint.textContent = game.winner === 0 && !player.sin ? "Prova superata! Hai rimosso 5 Peccato e vinto con 3 danni diretti." :
+      if (success(game)) mark(fields, fieldKey);
+      hint.textContent = success(game) ? "Prova superata! Hai rimosso 5 Peccato e vinto con 3 danni diretti." :
         "Prova a vincere dopo aver rimosso tutto il tuo Peccato con Preghiera.";
     } else if (game.turn !== 1 || player.defense.some(Boolean)) {
       hint.textContent = "Riprova e schiera il Guerriero in Attacco. Non terminare il turno.";
@@ -115,8 +134,18 @@
   const book = $("#help-dialog");
   let tutorial = false, home = false, index = 0;
   const key = "holywar.lessons.v1";
-  let passed = new Set();
-  try { passed = new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch {}
+  const fieldKey = "holywar.practice.v1";
+  function readProgress(storageKey) {
+    try { return new Set(JSON.parse(localStorage.getItem(storageKey) || "[]")); }
+    catch { return new Set(); }
+  }
+  const questions = readProgress(key), fields = readProgress(fieldKey);
+  const passed = new Set([...questions].filter(i => fields.has(i)));
+  function mark(set, storageKey) {
+    set.add(index);
+    if (questions.has(index) && fields.has(index)) passed.add(index);
+    try { localStorage.setItem(storageKey, JSON.stringify([...set])); } catch {}
+  }
   let stopDemo = () => {};
   const search = $("#book-search");
   function filterChapters() {
@@ -151,7 +180,7 @@
     pane.innerHTML = `<small class="eyebrow">${tutorial ? passed.size + " / " + chapters.length + " COMPLETATI" : "CAPITOLO " + (index + 1)}</small>
       ${tutorial ? '<progress max="' + chapters.length + '" value="' + passed.size + '"></progress>' : ""}
       <h3>${title}</h3><div id="demonstration"></div>
-      <details class="rule-text"><summary>Regola completa</summary><p>${intro}</p><p>${details}</p></details>
+      <section class="rule-text"><p>${intro}</p><p>${details}</p></section>
       <section class="exercise" ${tutorial ? "" : "hidden"}><strong>${question}</strong><div id="choices"></div><p role="status"></p></section>
       <button class="button button-quiet" id="previous">Precedente</button>
       <button class="button button-primary" id="next"></button>`;
@@ -159,7 +188,8 @@
     if (tutorial) {
       const play = document.createElement("button");
       play.className = "button button-primary";
-      play.textContent = "Prova sul campo";
+      play.textContent = fields.has(index) ? "✓ Prova sul campo" : "Prova sul campo";
+      if (questions.has(index)) pane.querySelector("[role=status]").textContent = "✓ Risposta corretta. " + reason;
       play.onclick = practice;
       pane.append(play);
     }
@@ -180,8 +210,11 @@
         status.className = n === right ? "correct" : "retry";
         status.textContent = (n === right ? "Esatto. " : "Riprova. ") + reason;
         if (n !== right) return;
-        passed.add(index);
-        try { localStorage.setItem(key, JSON.stringify([...passed])); } catch {}
+        mark(questions, key);
+        if (!passed.has(index)) {
+          status.textContent += " Ora supera la prova sul campo.";
+          return;
+        }
         $("#chapters").children[index].textContent = "✓ " + title;
         pane.querySelector("progress").value = passed.size;
         pane.querySelector(".eyebrow").textContent = passed.size + " / " + chapters.length + " COMPLETATI";
@@ -207,9 +240,9 @@
   }
   $("#reset-lessons").onclick = () => {
     if (!confirm("Azzerare i progressi di tutte le lezioni?")) return;
-    try { localStorage.removeItem(key); }
+    try { localStorage.removeItem(key); localStorage.removeItem(fieldKey); }
     catch { alert("Impossibile cancellare i progressi locali."); return; }
-    passed.clear();
+    questions.clear(); fields.clear(); passed.clear();
     index = 0;
     draw();
   };

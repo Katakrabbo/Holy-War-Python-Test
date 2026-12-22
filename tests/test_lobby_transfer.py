@@ -1,0 +1,110 @@
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from holywar.data import deck_builder
+from holywar.multiplayer.service import MultiplayerService
+from holywar.web import WebGameSession
+
+
+class Link:
+    """Deliver real transport fragments in memory, keeping EOS membership separate."""
+    def __init__(self, uid, peers):
+        self.uid, self.peers = uid, peers
+        self.room = None
+        self.closed = self.fail_packet = self.fail_leave = False
+
+    def request(self, op, payload=None, **kwargs):
+        if op in ("join_lobby", "create_lobby"):
+            assert self.room is None
+            self.room = payload.get("lobbyId", "mine")
+            return {"lobbyId": self.room, "ownerId": "host" if op == "join_lobby" else self.uid}
+        if op == "send_packet":
+            if self.fail_packet:
+                raise RuntimeError("offline peer")
+            peer = self.peers.get(payload["remoteUserId"])
+            if peer:
+                peer._handle_bridge_event({"type": "packet_received", "payload": {
+                    "senderId": self.uid, "data": payload["data"]}})
+        elif op == "leave_lobby":
+            if self.fail_leave:
+                raise TimeoutError
+            self.room = None
+        else:
+            assert op == "update_lobby"
+        return {}
+
+    def close(self):
+        self.closed = True
+
+
+def client(uid, peers):
+    service = MultiplayerService(WebGameSession(Path("holywar/data/cards.json"), autoload=False))
+    service.bridge = Link(uid, peers)
+    service.user_id = uid
+    peers[uid] = service
+    return service
+
+
+def test_leave_even_if_peer_unreachable_then_join_and_create():
+    guest = client("guest", {})
+    guest.join({"lobby_id": "first"})
+    guest.members = ["host", "guest"]
+    guest.bridge.fail_packet = True
+    guest.leave()
+    assert guest.bridge.room is None
+    guest.bridge.fail_packet = False
+    guest.join({"lobby_id": "second"})
+    guest._handle_bridge_event({"type": "lobby_updated", "payload": {"lobbyId": "first", "members": []}})
+    assert guest.lobby_id == "second" and guest.phase == "authenticating"
+    guest.leave()
+    assert guest.host({"room_name": "New"})["is_host"]
+
+
+def test_failed_leave_discards_bridge_and_failed_hello_rolls_back():
+    guest = client("guest", {})
+    bridge = guest.bridge
+    bridge.fail_packet = True
+    with pytest.raises(RuntimeError):
+        guest.join({"lobby_id": "first"})
+    assert not guest.active and bridge.room is None
+    bridge.fail_packet = False
+    guest.join({"lobby_id": "second"})
+    bridge.fail_leave = True
+    guest.leave()
+    assert bridge.closed and guest.bridge is None and not guest.active
+
+
+@pytest.mark.parametrize("guest_id", ["shared", "only-on-guest"])
+def test_guest_deck_transfer_and_rematch(monkeypatch, guest_id):
+    peers = {}
+    host, guest = client("host", peers), client("guest", peers)
+    host.host({"room_name": "New", "player_name": "Host"})
+    guest.join({"lobby_id": host.lobby_id, "player_name": "Guest"})
+    guest.members = ["host", "guest"]
+    host.room_action({"action": "select_role", "role": "player1"})
+    guest.room_action({"action": "select_role", "role": "player2"})
+    host.room_action({"action": "proceed"})
+    a, b = deck_builder.runtime_premade_decks()[:2]
+    monkeypatch.setattr(deck_builder, "_RUNTIME_PREMADE_DECKS", {"shared": a})
+    host.room_action({"action": "select_deck", "deck": "shared"})
+    with pytest.raises(ValueError):
+        host._apply_room_action("guest", "select_deck", {"composition": {
+            "religion": b["religion"], "cards": [{"name": "Sif", "qty": 99}]}})
+    assert not host.profiles["guest"]["ready"]
+    with monkeypatch.context() as local:
+        local.setattr("holywar.multiplayer.service.get_runtime_premade", lambda uid: b if uid == guest_id else None)
+        guest.room_action({"action": "select_deck", "deck": guest_id})
+    assert guest.profiles["guest"]["ready"]
+    assert "deck" not in guest.profiles["guest"]
+    assert deck_builder._RUNTIME_PREMADE_DECKS == {"shared": a}
+    for rematch in (False, True):
+        host._start_match(rematch=rematch)
+        assert guest.remote_snapshot["game"]["viewer_index"] == 1
+        for seat, deck in enumerate((a, b)):
+            actual = Counter(c.definition.name for c in host.session.engine.state.instances.values() if c.owner == seat)
+            assert actual == Counter(dict(deck["cards"]))
+    guest.leave()
+    assert host.phase == "waiting" and "guest" not in host.profiles
+    assert not host.profiles["host"]["ready"]

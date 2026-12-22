@@ -54,6 +54,7 @@ document.addEventListener("dragstart",()=>statHint.hidden=true);
 document.addEventListener("scroll",()=>statHint.hidden=true,true);
 
 function showOutcome(game) {
+  if (game.winner != null && !$("#coaching").hidden) return window.practiceMenu(game);
   const dialog = $("#result-dialog");
   if (game.winner == null) {
     if (dialog.open) dialog.close();

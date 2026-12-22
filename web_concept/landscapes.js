@@ -2,7 +2,7 @@
 (() => {
   const view = document.querySelector("#citadel");
   const preview = document.querySelector("#sky-preview");
-  const home = document.querySelector("#main-menu-dialog");
+  const table = document.querySelector(".app-shell");
   const options = document.querySelector("#options-dialog");
   const root = document.documentElement;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -257,7 +257,7 @@
     const animate=scene!=="citadel" && !reduced.matches && root.dataset.motion!=="reduced";
     frame(animate?performance.now()/1000:0);
     if(options.open) preview.getContext("2d").drawImage(view,0,0);
-    if(animate && !document.hidden && (home.open || options.open)) timer=setTimeout(refresh,80);
+    if(animate && !document.hidden && table.hidden) timer=setTimeout(refresh,80);
   }
   function resize(){
     w=original.width=base.width=preview.width=view.width;
@@ -269,7 +269,8 @@
   }
   const observer=new MutationObserver(refresh);
   observer.observe(root,{attributeFilter:["data-background","data-motion"]});
-  for(const dialog of [home,options]) observer.observe(dialog,{attributeFilter:["open"]});
+  observer.observe(table,{attributeFilter:["hidden"]});
+  observer.observe(options,{attributeFilter:["open"]});
   reduced.addEventListener("change",refresh);
   document.addEventListener("visibilitychange",refresh);
   // citadel.js paints the original before this resize handler runs.

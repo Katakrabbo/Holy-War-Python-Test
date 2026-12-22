@@ -21,8 +21,8 @@ const profiles=(()=>{
   let saved={avatar:0,badges:[]};
   try {
     const data=JSON.parse(localStorage.getItem(key));
-    if(Number.isInteger(data?.avatar) && art[data.avatar] && Array.isArray(data.badges))
-      saved={avatar:data.avatar,badges:[...new Set(data.version===2?data.badges:[])].filter(i=>Number.isInteger(i) && i>=0 && i<49).slice(0,3)};
+    if(Number.isInteger(data?.avatar) && data.avatar>=0 && data.avatar<33 && Array.isArray(data.badges))
+      saved={avatar:data.avatar,badges:[...new Set(data.version===2?data.badges:[])].filter(i=>Number.isInteger(i) && i>=0 && i<31).slice(0,3)};
   } catch {}
   const eloKey="holywar.rating.v1";
   let rating={elo:0,peak:0};
@@ -32,8 +32,36 @@ const profiles=(()=>{
     rating={elo:result.after,peak:Math.max(rating.peak,result.before,result.after)};
     localStorage.setItem(eloKey,JSON.stringify(rating));
   }
+  // One engraved silhouette per division, in ladder order.
+  const metals=[
+    ["#733319","#ffa563"],["#344968","#e0eeff"],["#874509","#ffdf6e"],
+    ["#16665e","#adffea"],["#173997","#72e7ff"],["#53208d","#f0abff"],["#963256","#fff4b1"]
+  ];
+  const seals=[
+    "M50 20 73 43 65 67 50 80 35 67 27 43Z M30 44 50 33 70 44 50 65Z M42 48 47 51 M58 48 53 51 M50 23V32",
+    "M27 58V42Q50 9 73 42V58L57 74V49L70 42 50 45 30 42 43 49V74Z M50 19V41 M50 54V79",
+    "M31 46 20 39 15 23 37 37 50 27 63 37 85 23 80 39 69 46 64 66 50 79 36 66Z M35 48 46 53 36 55 M65 48 54 53 64 55 M50 33V43 M44 65H56",
+    "M18 72 33 37 56 24 68 31 82 48 62 43 58 57 37 73 45 53Z M53 35H61L56 39Z M23 64 32 48",
+    "M50 23 67 43 83 29 75 54 60 62 50 79 40 62 25 54 17 29 33 43Z M34 46 46 51 M66 46 54 51 M50 32V62 M21 43 32 51 M79 43 68 51",
+    "M25 35 38 44 50 21 62 44 75 35 69 60 50 77 31 60Z M34 51H66 M42 59 50 69 58 59 M50 36V44",
+    "M25 21 43 39H57L75 21 69 49 75 69 59 62 50 80 41 62 25 69 31 49Z M35 46 45 51 39 53Z M65 46 55 51 61 53Z M46 65H54",
+    "M50 17 62 35 76 31 70 52 50 77 30 52 24 31 38 35Z M32 45Q50 29 68 45Q50 61 32 45Z M50 39V51 M50 56V66 M25 53V64 M75 53V64",
+    "M50 16 56 33 74 26 67 44 84 50 67 56 74 74 56 67 50 84 44 67 26 74 33 56 16 50 33 44 26 26 44 33Z M50 34 64 50 50 66 36 50Z M50 43V57",
+    "M63 21A30 30 0 1 0 80 57Q41 71 63 21Z M32 36 43 49 35 47 M67 32 70 39 77 42 70 45 67 52 64 45 57 42 64 39Z",
+    "M50 21 64 41 83 31 78 46 63 54 76 52 68 63 57 65 50 80 43 65 32 63 24 52 37 54 22 46 17 31 36 41Z M50 34 58 47 50 62 42 47Z",
+    "M50 32 60 49 83 28 78 49 64 58 74 57 63 69 54 65 50 82 46 65 37 69 26 57 36 58 22 49 17 28 40 49Z M33 26Q50 13 67 26Q50 35 33 26Z M50 45V58",
+    "M17 49 37 35 30 22 56 33 77 24 68 42 81 53 58 51 50 62 72 59 54 75 27 70 38 52Z M42 41 54 45 45 48Z",
+    "M50 17 72 34 78 57 50 82 22 57 28 34Z M28 34 42 39 50 17 58 39 72 34 M22 57 42 39 50 82 58 39 78 57 M36 54 43 57 M64 54 57 57",
+    "M50 17 62 35 77 28 72 56 60 73 50 81 40 73 28 56 23 28 38 35Z M28 42 50 52 72 42 M34 50 45 55 36 57Z M66 50 55 55 64 57Z M50 28 56 38 50 45 44 38Z M50 58V73",
+    "M50 20Q27 40 50 65Q73 40 50 20Z M50 65Q19 63 19 34Q37 35 50 65Q63 35 81 34Q81 63 50 65Z M22 58Q50 68 78 58Q50 88 22 58Z M50 34V49",
+    "M50 15 62 36 83 29 69 52 75 67 56 62 50 83 44 62 25 67 31 52 17 29 38 36Z M28 47Q50 25 72 47Q50 69 28 47Z M50 37 56 47 50 57 44 47Z",
+    "M50 14 57 34 75 25 66 43 86 50 66 57 75 75 57 66 50 86 43 66 25 75 34 57 14 50 34 43 25 25 43 34Z M24 50Q50 22 76 50Q50 78 24 50Z M50 36 59 50 50 64 41 50Z M50 45V55"
+  ];
   function portrait(id){
-    const [religion,name,bg,fg,path]=art[id]||art[14];
+    const index=id-art.length;
+    const rank=ladder()[index];
+    const [religion,name,bg,fg,path]=rank && seals[index] ?
+      ["Rango",rank.name,...metals[index===17?6:Math.floor(index/3)],seals[index]] : art[id]||art[14];
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
     svg.setAttribute("viewBox","0 0 100 100");
     svg.setAttribute("aria-label",religion+" · "+name);
@@ -42,21 +70,20 @@ const profiles=(()=>{
       '<circle cx="50" cy="50" r="44" stroke="'+fg+'" fill="none" stroke-dasharray="1 3" stroke-width="2"/>'+
       '<circle cx="50" cy="50" r="39" fill="#06082188"/>'+
       '<path stroke="'+fg+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="'+fg+'" fill-opacity=".29" fill-rule="evenodd" d="'+path+'"/>';
+    if(rank){
+      svg.classList.add("rank-portrait");
+      svg.insertAdjacentHTML("beforeend", [0,90,180,270].map(angle=>
+        '<path transform="rotate('+angle+' 50 50)" fill="'+fg+'" d="M50 2 54 7 50 13 46 7Z M30 10 43 7 39 10Z M70 10 57 7 61 10Z"/>'
+      ).join(""));
+    }
     return svg;
   }
   function badge(id){
     const node=document.createElement("span");
     node.className="profile-badge";
     node.style.setProperty("--hue",String(id*137%360));
-    if(id>=31){
-      const rank=ladder()[id-31];
-      node.classList.add("rank-badge");
-      node.textContent=["♜","♞","♝","♛","♦","♚","✵"][Math.floor((id-31)/3)+(id===48?1:0)]+(rank?.name.split(" ")[1]||"");
-      node.title=rank?.name||"";
-    } else {
       node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪♠♣♥♦✶✹✴☄⚑"][id];
       node.title=milestones([])[id]?.name||"";
-    }
     node.setAttribute("aria-label",node.title);
     return node;
   }
@@ -64,7 +91,7 @@ const profiles=(()=>{
     node.replaceChildren(portrait(profile.avatar));
     const row=document.createElement("span");
     row.className="badge-row";
-    row.append(...profile.badges.map(badge));
+    row.append(...profile.badges.filter(i=>i<31).map(badge));
     node.append(row);
   }
   function render(game){
@@ -83,7 +110,8 @@ const profiles=(()=>{
     $("#profile-elo").textContent=rating.elo+" ELO · "+ladder()[rankAt(rating.elo)].name;
     $("#rank-distance").textContent=rankProgress(rating.elo);
     $("#badge-count").textContent=draft.badges.length+" / 3";
-    $("#avatar-label").textContent=art[draft.avatar].slice(0,2).join(" · ");
+    $("#avatar-label").textContent=art[draft.avatar]?.slice(0,2).join(" · ") || ladder()[draft.avatar-art.length].name;
+    $$("#rank-picker button").forEach((b,i)=>b.setAttribute("aria-pressed",String(i+art.length===draft.avatar)));
     $$("#avatar-picker button").forEach((b,i)=>b.setAttribute("aria-pressed",String(i===draft.avatar)));
     $$("#badge-picker button").forEach(b=>{
       const selected=draft.badges.includes(Number(b.value));
@@ -99,11 +127,29 @@ const profiles=(()=>{
     b.onclick=()=>{draft.avatar=i;refresh();};
     $("#avatar-picker").append(b);
   });
+  function selectTab(rank){
+    $("#avatar-picker").hidden=rank;
+    $("#rank-picker").hidden=!rank;
+    $("#base-tab").setAttribute("aria-pressed",String(!rank));
+    $("#rank-tab").setAttribute("aria-pressed",String(rank));
+  }
+  $("#base-tab").onclick=()=>selectTab(false);
+  $("#rank-tab").onclick=()=>selectTab(true);
   $("#menu-profile").onclick=async()=>{
     try {
       const earned=(await matchArchive.medals()).filter(m=>m.earned);
-      const icons=ladder().map((r,i)=>({...r,id:31+i,earned:rating.peak>=r.floor}));
-      const items=earned.concat(icons);
+      const items=earned;
+      selectTab(saved.avatar>=art.length);
+      $("#rank-picker").replaceChildren(...ladder().map((r,i)=>{
+        const b=document.createElement("button"), id=art.length+i;
+        b.type="button";
+        b.disabled=rating.peak<r.floor;
+        b.title=r.name+" · "+(b.disabled?"Richiede "+r.floor+" ELO":"Sbloccato");
+        b.append(portrait(id),r.name);
+        if(b.disabled) b.append(document.createElement("br"),r.floor+" ELO");
+        b.onclick=()=>{draft.avatar=id;refresh();};
+        return b;
+      }));
       draft={version:2,avatar:saved.avatar,badges:saved.badges.filter(id=>items.some(m=>m.id===id && m.earned))};
       $("#profile-name").value=ui.options.username;
       $("#badge-picker").replaceChildren(...items.map(m=>{
@@ -145,6 +191,7 @@ const profiles=(()=>{
     rating={elo:0,peak:0};
     localStorage.removeItem(eloKey);
     saved.badges=[];
+    if(saved.avatar>art.length) saved.avatar=0;
     localStorage.setItem(key,JSON.stringify(saved));
   }};
 })();

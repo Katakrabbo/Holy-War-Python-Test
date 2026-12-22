@@ -15,7 +15,7 @@ from holywar.core import turn_flow as turn_flow_ops
 from holywar.core import zones as zone_ops
 from holywar.core.results import ActionResult
 from holywar.core.state import ATTACK_SLOTS, CardInstance, GameState, PlayerState
-from holywar.data.deck_builder import build_premade_deck
+from holywar.data.deck_builder import build_deck_config, build_premade_deck
 from holywar.data.models import CardDefinition
 from holywar.effects.library import resolve_activated_effect
 from holywar.effects.runtime import runtime_cards
@@ -260,6 +260,7 @@ class GameEngine:
         p1_premade_deck_id: str | None = None,
         p2_premade_deck_id: str | None = None,
         seed: int | None = None,
+        online_decks: tuple[dict, dict] | None = None,
     ) -> "GameEngine":
         rng = random.Random(seed)
         instance_counter = 0
@@ -288,9 +289,12 @@ class GameEngine:
 
         # Builds and shuffles the main deck and white deck for one player.
         def build_decks(owner: int, expansion: str, premade_deck_id: str | None) -> tuple[list[str], list[str], list[str]]:
-            if not premade_deck_id:
+            if online_decks is not None:
+                premade = build_deck_config(cards, online_decks[owner])
+            elif premade_deck_id:
+                premade = build_premade_deck(cards, premade_deck_id)
+            else:
                 raise ValueError(f"Nessun premade deck selezionato per {expansion}.")
-            premade = build_premade_deck(cards, premade_deck_id)
             built = premade.deck
             deck_warnings.extend(premade.warnings)
             deck: list[str] = []

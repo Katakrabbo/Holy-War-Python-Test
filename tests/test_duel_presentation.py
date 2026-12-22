@@ -164,13 +164,13 @@ def test_online_portraits_and_badges_follow_seats():
     service = MultiplayerService(duel([]))
     service.profiles = {
         "guest": {"role": "player2", "avatar": 8, "badges": [4, 4, 17, -1, 21, 22]},
-        "host": {"role": "player1", "avatar": 12, "badges": [1]},
+        "host": {"role": "player1", "avatar": 32, "badges": [48, 1]},
     }
     for role, seat in (("player1", 0), ("player2", 1), ("spectator", 0)):
         players = service._snapshot_for_role(role)["game"]["players"]
         assert players[0]["index"] == seat
         assert [(p["avatar"], p["badges"]) for p in sorted(players, key=lambda p: p["index"])] == [
-            (12, [1]), (8, [4, 17, 21])
+            (32, [1]), (8, [4, 17, 21])
         ]
 
 

@@ -15,7 +15,7 @@
   #main-menu-dialog .main-menu-actions {gap:6px}
 }
 @media(prefers-reduced-motion:no-preference) {
-  body:has(#main-menu-dialog[open]) #citadel {animation:dusk 16s ease-in-out infinite alternate}
+  body:has(.app-shell[hidden]) #citadel {animation:dusk 16s ease-in-out infinite alternate}
   @keyframes dusk {from {transform:scale(1.002);filter:brightness(.97)} to {transform:scale(1.022);filter:brightness(1.07)}}
 }
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
+from holywar.data.deck_builder import available_religions, get_runtime_premade, validate_deck_cards
 from holywar.multiplayer.rating import rating_change
 from holywar.multiplayer.bridge import BridgeClient, BridgeError
 
@@ -71,7 +72,7 @@ class MultiplayerService:
             bridge.close()
             self.bridge = None
             raise BridgeError("EOS non ha restituito l'identita del giocatore.")
-        self.worker = threading.Thread(target=self._event_loop, name="holywar-multiplayer", daemon=True)
+        self.worker = threading.Thread(target=self._event_loop, args=(bridge,), name="holywar-multiplayer", daemon=True)
         self.worker.start()
 
     @staticmethod
@@ -82,8 +83,8 @@ class MultiplayerService:
         ids = badges if isinstance(badges, list) else []
         return {
             "elo": rating if type(rating) is int and rating >= 0 else 0,
-            "avatar": avatar if type(avatar) is int and 0 <= avatar < 15 else 0,
-            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 49))[:3],
+            "avatar": avatar if type(avatar) is int and 0 <= avatar < 33 else 0,
+            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 31))[:3],
         }
 
     @classmethod
@@ -116,11 +117,16 @@ class MultiplayerService:
             password = str(payload.get("password") or "")[:64]
             self._ensure_online(profile["name"])
             assert self.bridge is not None
-            created = dict(self.bridge.request("create_lobby", {
-                "roomName": room_name,
-                "passwordProtected": bool(password),
-                "playerNames": profile["name"],
-            }) or {})
+            try:
+                created = dict(self.bridge.request("create_lobby", {
+                    "roomName": room_name,
+                    "passwordProtected": bool(password),
+                    "playerNames": profile["name"],
+                }) or {})
+            except Exception:
+                # The SDK may have joined before a later step failed.
+                self.leave()
+                raise
             self.lobby_id = str(created.get("lobbyId") or "")
             self.owner_id = str(created.get("ownerId") or self.user_id)
             self.role, self.player_role, self.phase = "host", None, "waiting"
@@ -153,35 +159,54 @@ class MultiplayerService:
             profile = self._profile(payload)
             self._ensure_online(profile["name"])
             assert self.bridge is not None
-            joined = dict(self.bridge.request("join_lobby", {"lobbyId": lobby_id}) or {})
-            self.lobby_id = str(joined.get("lobbyId") or lobby_id)
-            self.owner_id = str(joined.get("ownerId") or "")
-            self.role, self.player_role, self.phase = "guest", None, "authenticating"
-            self.message = "Accesso alla stanza in corso..."
-            self.local_profile = profile
-            self.room_name = str(payload.get("room_name") or "")
-            self.password_protected = bool(payload.get("password_protected"))
-            self.remote_snapshot = None
-            self.rematch_votes.clear()
-            if not self.owner_id:
-                bridge_status = dict(self.bridge.request("status") or {})
-                self.owner_id = str(bridge_status.get("ownerId") or "")
-                self.members = [str(item) for item in bridge_status.get("members", [])]
-            if not self.owner_id:
-                raise BridgeError("EOS non ha comunicato il proprietario della stanza.")
-            self._send_message({"kind": "hello", "profile": profile, "password": str(payload.get("password") or "")}, self.owner_id)
+            try:
+                joined = dict(self.bridge.request("join_lobby", {"lobbyId": lobby_id}) or {})
+                self.lobby_id = str(joined.get("lobbyId") or lobby_id)
+                self.owner_id = str(joined.get("ownerId") or "")
+                self.role, self.player_role, self.phase = "guest", None, "authenticating"
+                self.message = "Accesso alla stanza in corso..."
+                self.local_profile = profile
+                self.room_name = str(payload.get("room_name") or "")
+                self.password_protected = bool(payload.get("password_protected"))
+                self.remote_snapshot = None
+                self.rematch_votes.clear()
+                if not self.owner_id:
+                    bridge_status = dict(self.bridge.request("status") or {})
+                    self.owner_id = str(bridge_status.get("ownerId") or "")
+                    self.members = [str(item) for item in bridge_status.get("members", [])]
+                if not self.owner_id:
+                    raise BridgeError("EOS non ha comunicato il proprietario della stanza.")
+                self._send_message({"kind": "hello", "profile": profile, "password": str(payload.get("password") or "")}, self.owner_id)
+            except Exception:
+                # The SDK may have joined before a later step failed.
+                self.leave()
+                raise
             return self.status()
 
     def leave(self) -> dict[str, Any]:
-        bridge = self.bridge
-        if bridge is not None and self.lobby_id:
-            try:
-                for peer in self._peer_ids():
-                    self._send_message({"kind": "left"}, peer)
-                bridge.request("leave_lobby", timeout=20)
-            except Exception:
-                pass
         with self.lock:
+            bridge = self.bridge
+            if bridge is not None:
+                # A disconnected peer must never prevent the EOS leave request.
+                for peer in self._peer_ids():
+                    try:
+                        self._send_message({"kind": "left"}, peer)
+                    except Exception:
+                        continue
+                try:
+                    bridge.request("leave_lobby", timeout=20)
+                except Exception:
+                    # Do not reuse a process that may still hold the previous lobby id.
+                    self.bridge = None
+                    self.user_id = None
+                    bridge.close()
+            for pending in self._pending.values():
+                pending.result = {"ok": False, "message": "Stanza abbandonata."}
+                pending.event.set()
+            self._fragments.clear()
+            self.room_name = self._password = ""
+            self.password_protected = False
+            self.local_profile = {}
             self.lobby_id = self.owner_id = self.role = self.player_role = None
             self.phase = "browser"
             self.message = "Seleziona una stanza o creane una nuova."
@@ -220,6 +245,14 @@ class MultiplayerService:
             raise ValueError("Azione stanza non valida.")
         if not self.active:
             raise ValueError("Nessuna stanza attiva.")
+        if action == "select_deck":
+            deck = get_runtime_premade(str(payload.get("deck") or ""))
+            if deck is None:
+                raise ValueError("Il mazzo selezionato non è più disponibile. Scegli un altro mazzo.")
+            payload = {"action": action, "composition": {
+                "religion": deck["religion"],
+                "cards": [{"name": name, "qty": qty} for name, qty in deck["cards"]],
+            }}
         if self.role == "host":
             result = self._apply_room_action(self.user_id or "", action, payload)
             self._broadcast_room()
@@ -228,7 +261,28 @@ class MultiplayerService:
             raise ValueError("Host della stanza non disponibile.")
         if action == "rematch" and self.user_id:
             self.rematch_votes[self.user_id] = bool(payload.get("accept"))
-        return self._remote_call("room_request", {"action": action, "payload": payload}, self.owner_id)
+        result = self._remote_call("room_request", {"action": action, "payload": payload}, self.owner_id)
+        if not result.get("ok"):
+            raise ValueError(result.get("message") or "Richiesta rifiutata.")
+        return result
+
+    def _validated_deck(self, composition: Any) -> dict:
+        if not isinstance(composition, dict):
+            raise ValueError("Composizione del mazzo assente. Verificate la versione del gioco.")
+        religion = composition.get("religion")
+        if religion not in available_religions(self.session.cards):
+            raise ValueError("Religione del mazzo non riconosciuta.")
+        entries = composition.get("cards")
+        if not isinstance(entries, list) or any(
+            not isinstance(c, dict) or not isinstance(c.get("name"), str) or not c["name"].strip()
+            or type(c.get("qty")) is not int or c["qty"] <= 0 for c in entries
+        ):
+            raise ValueError("Composizione del mazzo non valida.")
+        report = validate_deck_cards(self.session.cards, entries)
+        if not report["valid"]:
+            raise ValueError(" ".join(report["errors"]))
+        return {"religion": religion, "name": "Mazzo online", "allow_over_45": True,
+                "cards": [(c["name"], c["qty"]) for c in report["cards"]]}
 
     def _apply_room_action(self, user_id: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -264,8 +318,7 @@ class MultiplayerService:
             elif action == "select_deck":
                 if self.phase != "deck_select" or profile.get("role") not in PLAYER_ROLES:
                     raise ValueError("Non puoi scegliere un mazzo in questo momento.")
-                deck = str(payload.get("deck") or "").strip()
-                self.session._deck_religion(deck)  # noqa: SLF001
+                deck = self._validated_deck(payload.get("composition"))
                 profile["deck"], profile["ready"] = deck, True
                 self.message = "Mazzo confermato."
             elif action == "start":
@@ -303,12 +356,10 @@ class MultiplayerService:
         self.session.new_game({
             "mode": "online",
             "player_name": first["name"],
-            "player_deck": first["deck"],
             "opponent_name": second["name"],
-            "opponent_deck": second["deck"],
             "chain_enabled": bool(first.get("chain_enabled", True)),
             "chain_auto": bool(first.get("chain_auto", False)),
-        })
+        }, online_decks=(first["deck"], second["deck"]))
         self.session._chain_auto[1] = bool(second.get("chain_auto", False))
         self.session._chain_enabled[1] = bool(second.get("chain_enabled", True))  # noqa: SLF001
         self.phase, self.message = "playing", ("Rematch avviato." if rematch else "Partita online avviata.")
@@ -437,19 +488,20 @@ class MultiplayerService:
         fragment_id = uuid4().hex
         chunks = [encoded[i:i + self._CHUNK_SIZE] for i in range(0, len(encoded), self._CHUNK_SIZE)] or [""]
         for index, chunk in enumerate(chunks):
-            envelope = json.dumps({"v": 1, "id": fragment_id, "i": index, "n": len(chunks), "d": chunk}, separators=(",", ":"))
+            envelope = json.dumps({"v": 1, "room": self.lobby_id, "id": fragment_id, "i": index, "n": len(chunks), "d": chunk}, separators=(",", ":"))
             self.bridge.request("send_packet", {"remoteUserId": peer_id, "data": envelope}, timeout=20)
 
-    def _event_loop(self) -> None:
-        assert self.bridge is not None
-        while self.bridge is not None:
+    def _event_loop(self, bridge: BridgeClient) -> None:
+        while self.bridge is bridge:
             try:
-                event = self.bridge.events.get(timeout=1)
+                event = bridge.events.get(timeout=1)
             except queue.Empty:
                 self._discard_old_fragments()
                 continue
             try:
-                self._handle_bridge_event(event)
+                with self.lock:
+                    if self.bridge is bridge:
+                        self._handle_bridge_event(event)
             except Exception as exc:
                 with self.lock:
                     self.message = f"Errore multiplayer: {exc}"
@@ -461,14 +513,14 @@ class MultiplayerService:
             return
         if event_type == "lobby_updated":
             members = [str(item) for item in payload.get("members", [])]
+            if not self.active or payload.get("lobbyId", self.lobby_id) != self.lobby_id:
+                return
             previous, self.members = set(self.members), members
-            self.owner_id = str(payload.get("ownerId") or self.owner_id or "")
-            for user_id in previous - set(members):
-                self.profiles.pop(user_id, None)
-            if previous - set(members) and self.role == "host":
-                self._broadcast_room()
-            elif self.role == "guest" and self.owner_id and members and self.owner_id not in members:
+            if self.role == "guest" and self.owner_id and self.owner_id not in members:
                 self.phase, self.message = "return_browser", "L'host ha chiuso la stanza."
+            elif self.role == "host":
+                for user_id in previous - set(members):
+                    self._remove_participant(user_id)
             return
         if event_type != "packet_received":
             return
@@ -477,6 +529,8 @@ class MultiplayerService:
             return
         try:
             envelope = json.loads(str(payload.get("data") or ""))
+            if not isinstance(envelope, dict) or envelope.get("room") != self.lobby_id:
+                return
             fragment_id, index, total, chunk = str(envelope["id"]), int(envelope["i"]), int(envelope["n"]), str(envelope["d"])
         except (KeyError, TypeError, ValueError, json.JSONDecodeError):
             return
@@ -591,7 +645,23 @@ class MultiplayerService:
                 pending.event.set()
             return
         if kind == "left":
-            self.message = "Un partecipante ha lasciato la stanza."
+            if self.role == "guest" and sender == self.owner_id:
+                self.phase, self.message = "return_browser", "L'host ha chiuso la stanza."
+            elif self.role == "host":
+                self._remove_participant(sender)
+
+    def _remove_participant(self, sender: str) -> None:
+        profile = self.profiles.pop(sender, None)
+        if not profile:
+            return
+        self.members = [uid for uid in self.members if uid != sender]
+        self.message = "Un partecipante ha lasciato la stanza."
+        if profile.get("role") in PLAYER_ROLES:
+            self.phase = "waiting"
+            self.rematch_votes.clear()
+            for item in self.profiles.values():
+                item["ready"], item["deck"] = False, ""
+        self._broadcast_room()
 
     def _discard_old_fragments(self) -> None:
         cutoff = time.monotonic() - 30

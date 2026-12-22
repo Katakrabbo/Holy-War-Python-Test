@@ -251,7 +251,7 @@ def test_multiplayer_transport_reassembles_large_private_snapshots() -> None:
     bridge = RecordingBridge()
     sender.bridge = bridge  # type: ignore[assignment]
     receiver.role = "guest"
-    receiver.lobby_id = "lobby"
+    sender.lobby_id = receiver.lobby_id = "lobby"
     receiver.peer_id = "host"
     receiver.members = ["host", "guest"]
     snapshot = sender_session.snapshot(viewer_idx=1)

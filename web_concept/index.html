@@ -277,10 +277,11 @@
         <section><div id="profile-preview"></div><p id="profile-elo"></p><small id="rank-distance"></small>
           <label class="setup-field">Nome giocatore<input required maxlength="28" id="profile-name"></label>
           <h3>Medaglie <small id="badge-count"></small></h3>
-          <p>Esponi fino a tre medaglie o insegne di rango. Le icone scure indicano i ranghi da raggiungere.</p>
+          <p>Esponi fino a tre medaglie ottenute con i traguardi.</p>
           <div id="badge-picker"></div>
         </section>
-        <section><h3 id="avatar-label"></h3><div id="avatar-picker"></div></section>
+        <section><h3 id="avatar-label"></h3><div class="portrait-tabs"><button type="button" class="button" id="base-tab">Religioni</button><button type="button" class="button" id="rank-tab">Ritratti di rango</button></div>
+          <div id="avatar-picker"></div><div id="rank-picker" hidden></div></section>
       </div>
       <div class="confirm-actions"><button type="submit" class="button button-primary">Salva profilo</button></div>
     </form>
@@ -350,7 +351,7 @@
   <dialog id="online-room-dialog" class="online-room-dialog">
     <div class="dialog-heading"><div><p class="eyebrow">SALA D'ATTESA</p><h2 id="online-room-title">Stanza</h2></div></div>
     <ol id="room-progress"><li>01 · Posti</li><li>02 · Mazzi</li><li>03 · Duello</li></ol>
-    <p id="room-guidance"></p><p class="online-status" id="room-status">In attesa dei partecipanti...</p>
+    <div><p id="room-guidance"></p><strong id="room-error" role="alert"></strong></div><p class="online-status" id="room-status">In attesa dei partecipanti...</p>
     <div class="role-grid">
       <button class="role-slot" data-room-role="player1" type="button"><strong>Giocatore 1</strong><span id="role-player1">Libero</span></button>
       <button class="role-slot" data-room-role="player2" type="button"><strong>Giocatore 2</strong><span id="role-player2">Libero</span></button>
@@ -372,7 +373,6 @@
       <p class="eyebrow">HOLY WAR</p><h2>Impostazioni</h2>
       <div class="preferences">
       <section><h3>Profilo e duello</h3>
-      <label class="setup-field"><span>Nome utente</span><input id="option-username" maxlength="28" required></label>
       <label class="setup-field"><span>Mazzo predefinito</span><select id="option-default-deck"></select></label>
       <label class="setup-field"><span>Catena predefinita</span><select id="option-default-chain"><option value="auto">Auto · Filtra le risposte senza bersagli</option><option value="on">Chiedi se rispondere</option><option value="off">Passa automaticamente</option></select></label>
       <label class="setup-field"><span>Ritmo avversario IA</span><select id="pref-speed"><option value="1">Normale</option><option value="0.6">Rapido</option><option value="1.6">Rilassato</option></select></label>
@@ -444,7 +444,7 @@
       <div class="setup-players">
         <fieldset>
           <legend>Giocatore 1</legend>
-          <label class="setup-field"><span>Nome</span><input id="player-name" name="player_name" value="Pellegrino"
+          <label class="setup-field"><span>Nome</span><input id="player-name" readonly name="player_name" value="Pellegrino"
               maxlength="28"></label>
           <label class="setup-field"><span>Mazzo</span><select id="player-deck" name="player_deck"></select></label>
         </fieldset>
@@ -697,6 +697,13 @@
     </div>
   </dialog>
 
+  <dialog id="practice-menu" class="pause-dialog">
+    <h2>Prova sul campo</h2><p role="status"></p>
+    <div class="pause-actions">
+      <button class="button button-primary" id="practice-back">Torna ai tutorial</button>
+      <button class="button button-quiet" id="practice-retry">Riprova</button>
+    </div>
+  </dialog>
   <dialog id="pause-dialog" class="pause-dialog">
     <p class="eyebrow">HOLY WAR</p>
     <h2>Partita in pausa</h2>

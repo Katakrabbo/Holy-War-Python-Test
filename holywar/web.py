@@ -305,24 +305,29 @@ class WebGameSession:
                 ok, message = self._operation_status()
                 return self.snapshot(ok=ok, message=message)
 
-    def new_game(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def new_game(self, payload: dict[str, Any], *, online_decks: tuple[dict, dict] | None = None) -> dict[str, Any]:
         with self.lock:
             mode = str(payload.get("mode") or "ai").strip().lower()
             if mode not in {"ai", "local", "online"}:
                 raise ValueError("Modalita sconosciuta.")
             self.mode = mode
-            p1_deck = self._resolve_deck_id(payload.get("player_deck"), DEFAULT_PLAYER_DECK)
-            p2_deck = self._resolve_deck_id(payload.get("opponent_deck"), DEFAULT_AI_DECK, offset=1)
+            if online_decks is not None:
+                p1_deck = p2_deck = None
+                religions = (online_decks[0]["religion"], online_decks[1]["religion"])
+            else:
+                p1_deck = self._resolve_deck_id(payload.get("player_deck"), DEFAULT_PLAYER_DECK)
+                p2_deck = self._resolve_deck_id(payload.get("opponent_deck"), DEFAULT_AI_DECK, offset=1)
+                religions = (self._deck_religion(p1_deck), self._deck_religion(p2_deck))
             p1_name = str(payload.get("player_name") or "Pellegrino").strip() or "Pellegrino"
             default_p2_name = "Custode" if mode == "ai" else "Giocatore 2"
             p2_name = str(payload.get("opponent_name") or default_p2_name).strip() or default_p2_name
-            religions = (self._deck_religion(p1_deck), self._deck_religion(p2_deck))
             self.engine = GameEngine.create_new(
                 cards=self.cards,
                 p1_name=p1_name,
                 p2_name=p2_name,
                 p1_expansion=religions[0],
                 p2_expansion=religions[1],
+                online_decks=online_decks,
                 p1_premade_deck_id=p1_deck,
                 p2_premade_deck_id=p2_deck,
                 seed=self.seed,

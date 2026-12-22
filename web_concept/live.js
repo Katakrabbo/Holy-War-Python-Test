@@ -1168,6 +1168,7 @@ async function returnToMainMenu() {
   clearTimeout(ui.onlineTimer);
   clearTimeout(ui.browserTimer);
   if (ui.state?.mode === "online") {
+    roomGeneration++;
     try { await api("/api/multiplayer/leave", {}); } catch (_) { /* navigation must still work */ }
   }
   ["#result-dialog", "#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
@@ -1974,6 +1975,16 @@ function openMainMenu() {
 
 function renderRoom(status) {
   const previousPhase = ui.onlinePhase;
+  if (previousPhase !== status.phase) $("#room-error").textContent = "";
+  if (status.phase === "waiting" && previousPhase !== "waiting") {
+    $("#deck-picker").close();
+    if (previousPhase === "playing" || previousPhase === "rematch") {
+      for (const id of ["result-dialog","rematch-dialog","coin-toss-dialog","pause-dialog","surrender-dialog"]) $("#"+id).close();
+      hideGameScreen();
+      matchArchive.stop();
+      ui.onlineStateKey = null;
+    }
+  }
   ui.onlinePhase = status.phase;
   $("#online-room-title").textContent = status.room_name || "Stanza Holy War";
   $("#room-status").textContent = status.message || "";
@@ -2002,7 +2013,9 @@ function renderRoom(status) {
   }
 }
 
+let roomGeneration = 0;
 async function pollOnline() {
+  const generation = roomGeneration;
   clearTimeout(ui.onlineTimer);
   if (ui.onlineBusy) {
     ui.onlineTimer = setTimeout(pollOnline, 500);
@@ -2011,13 +2024,16 @@ async function pollOnline() {
   ui.onlineBusy = true;
   try {
     const status = await api("/api/multiplayer/status");
+    if (generation !== roomGeneration) return;
     if (status.phase === "rejected" || status.phase === "return_browser") {
       const message = status.message;
       if ($("#rematch-dialog").open) $("#rematch-dialog").close();
       if ($("#surrender-dialog").open) $("#surrender-dialog").close();
       await api("/api/multiplayer/leave", {});
+      roomGeneration++;
+      ui.onlinePhase = ui.onlineStateKey = null;
       hideGameScreen();
-      $("#deck-picker").close();
+      for (const id of ["deck-picker","pause-dialog","coin-toss-dialog","result-dialog"]) $("#"+id).close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       if (!$("#online-browser-dialog").open) $("#online-browser-dialog").showModal();
       $("#browser-status").textContent = message;
@@ -2029,6 +2045,7 @@ async function pollOnline() {
       $("#deck-picker").close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       const data = await api("/api/state");
+      if (generation !== roomGeneration) return;
       const key = JSON.stringify(data.game);
       if (key !== ui.onlineStateKey) {
         if (!ui.onlineStateKey || (ui.state?.winner != null && data.game?.winner == null)) matchArchive.start();
@@ -2044,6 +2061,7 @@ async function pollOnline() {
     }
     if (status.connected) ui.onlineTimer = setTimeout(pollOnline, 650);
   } catch (error) {
+    if (generation !== roomGeneration) return;
     $("#online-status").textContent = error.message;
     ui.onlineTimer = setTimeout(pollOnline, 1500);
   } finally {
@@ -2096,9 +2114,21 @@ function beginJoinRoom(room) {
 }
 
 async function leaveOnlineRoom() {
-  await api("/api/multiplayer/leave", {});
-  hideGameScreen();
+  if ($("#leave-room").disabled) return;
+  $("#leave-room").disabled = true;
+  roomGeneration++;
   clearTimeout(ui.onlineTimer);
+  try {
+    await api("/api/multiplayer/leave", {});
+  } catch (error) {
+    $("#room-guidance").textContent = error.message;
+    pollOnline();
+    return;
+  } finally {
+    $("#leave-room").disabled = false;
+  }
+  hideGameScreen();
+  $("#deck-picker").close();
   ui.onlineStateKey = null;
   ui.onlinePhase = null;
   if ($("#online-room-dialog").open) $("#online-room-dialog").close();
@@ -2126,10 +2156,15 @@ $("#join-password-dialog").addEventListener("close", () => {
   if ($("#online-browser-dialog").open) refreshRooms();
 });
 async function performRoomAction(payload) {
+  const generation = roomGeneration;
+  $("#room-error").textContent = "";
   try {
     await api("/api/multiplayer/room-action", payload);
-    renderRoom(await api("/api/multiplayer/status"));
-  } catch (error) { $("#room-guidance").textContent = error.message; }
+    const status = await api("/api/multiplayer/status");
+    if (generation === roomGeneration) renderRoom(status);
+  } catch (error) {
+    if (generation === roomGeneration) $("#room-error").textContent = error.message;
+  }
 }
 $$('[data-room-role]').forEach(button => button.addEventListener("click", () => performRoomAction({ action: "select_role", role: button.dataset.roomRole })));
 $("#proceed-room").addEventListener("click", () => performRoomAction({ action: "proceed" }));
@@ -2171,6 +2206,7 @@ $("#setup-form").addEventListener("submit", async event => {
 const pauseDialog = $("#pause-dialog");
 const surrenderDialog = $("#surrender-dialog");
 function openPause() {
+  if (!$("#coaching").hidden && !$("dialog[open]")) return window.practiceMenu(ui.state);
   if ($('dialog[open]')) return;
   const online = ui.state?.mode === "online";
   ["#new-game-button", "#pause-help-button", "#pause-log-button", "#bug-report-button"]
@@ -2217,7 +2253,6 @@ function openOptions(returnTo = "main") {
   ui.optionsReturnTo = returnTo;
   if ($("#main-menu-dialog").open) $("#main-menu-dialog").close();
   if ($("#online-browser-dialog").open) $("#online-browser-dialog").close();
-  $("#option-username").value = ui.options.username;
   $("#option-default-deck").value = preferredDeckId();
   $("#option-default-chain").value = ui.options.chain_enabled === false ? "off" : ui.options.chain_auto ? "auto" : "on";
   $("#options-dialog").showModal();
@@ -2239,7 +2274,7 @@ $("#options-form").addEventListener("submit", async event => {
   event.preventDefault();
   try {
     ui.options = await api("/api/options", {
-      username: $("#option-username").value,
+      username: ui.options.username,
       default_deck: $("#option-default-deck").value,
       chain_auto: $("#option-default-chain").value === "auto",
       chain_enabled: $("#option-default-chain").value !== "off"
