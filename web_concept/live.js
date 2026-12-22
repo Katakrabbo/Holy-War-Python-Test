@@ -70,7 +70,7 @@ function cardTheme(type = "") {
 function cardByUid(uid) {
   if (!uid || !ui.state) return null;
   for (const player of ui.state.players) {
-    const pools = [player.hand, player.graveyard, player.excommunicated, player.attack, player.defense, player.artifacts, [player.building]];
+    const pools = [player.hand, player.innates || [], player.graveyard, player.excommunicated, player.attack, player.defense, player.artifacts, [player.building]];
     for (const pool of pools) {
       const found = pool.find(card => card?.uid === uid);
       if (found && !found.hidden) return found;
@@ -237,6 +237,10 @@ function makeHandCard(card) {
 function updateSummary(selector, player) {
   const panel = $(selector);
   panel.querySelector("h2").textContent = player.name;
+  const label=panel.querySelector(".identity-row small");
+  if(!label.dataset.original) label.dataset.original=label.textContent;
+  label.textContent=player.elo==null?label.dataset.original:ladder()[rankAt(player.elo)].name+" · "+player.elo+" ELO";
+  label.title=player.elo==null?"":rankProgress(player.elo);
   const meter = panel.querySelector(".sin-meter");
   meter.dataset.religion = player.religion || "";
   meter.title = [player.religion, "A 100 Peccato perdi la partita"].filter(Boolean).join(" · ");
@@ -386,6 +390,7 @@ function render(data) {
     button.style.setProperty("--arc", offset * offset * .45 + "px");
     return button;
   }));
+  renderInnates(ui.state.players);
   profiles.render(ui.state);
   const skip = duelMotion.run(previous, ui.state, oldCards, captureTable());
   presentActions(previous, ui.state);
@@ -526,12 +531,72 @@ function makeEffectChoiceContent(option) {
   return content;
 }
 
+function renderInnates(players) {
+  const field = $(".battlefield");
+  field.querySelectorAll(".innate-seals").forEach(n=>n.remove());
+  players.forEach((player,i)=>{
+    const cards=player.innates||[];
+    field.classList.toggle(i?"rival-innate":"own-innate",cards.length>0);
+    if(!cards.length) return;
+    const bar=document.createElement("div");
+    bar.className="innate-seals "+(i?"rival":"own");
+    for(const card of cards){
+      const button=document.createElement("button");
+      button.type="button";
+      button.innerHTML=crestFor("innate");
+      button.setAttribute("aria-label","Innata di "+player.name+" · "+card.name);
+      button.onclick=()=>showCard(card);
+      bar.append(button);
+    }
+    field.append(bar);
+  });
+}
+
+function placeSummon(decision){
+  const slots=decision.options.map(option=>({
+    option, slot:$$(".battlefield [data-side=player][data-drop-target]").find(n=>n.dataset.dropTarget===String(option.value).toLowerCase())
+  }));
+  if(!slots.length || slots.some(s=>!s.slot)) return false;
+  const prompt=document.createElement("div");
+  prompt.className="summon-prompt";
+  prompt.setAttribute("role","status");
+  prompt.textContent=(slots[0].option.card?.name || decision.prompt)+" · Scegli una posizione illuminata";
+  $(".battlefield").append(prompt);
+  const choose=async value=>{
+    $$(".summon-pick,.summon-prompt button").forEach(b=>b.disabled=true);
+    await submitRuntimeDecision(value);
+    $$(".summon-pick,.summon-prompt button").forEach(b=>b.disabled=false);
+  };
+  if(decision.allow_cancel){
+    const skip=document.createElement("button");
+    skip.textContent="Salta";
+    skip.onclick=()=>choose(null);
+    prompt.append(skip);
+  }
+  for(const {slot,option} of slots){
+    const b=document.createElement("button");
+    b.className="summon-pick";
+    b.type="button";
+    b.textContent=option.label;
+    b.onclick=e=>{e.stopPropagation(); choose(option.value);};
+    slot.append(b);
+  }
+  slots[0].slot.querySelector("button").focus({preventScroll:true});
+  return true;
+}
+
 function renderRuntimeDecision(decision) {
+  $$(".summon-pick,.summon-prompt").forEach(n=>n.remove());
   const dialog = $("#runtime-decision-dialog");
   if (!decision) {
     ui.decisionId = null;
     ui.runtimeSelectionOrder = [];
     if (dialog.open) dialog.close();
+    return;
+  }
+  if(decision.kind==="summon_slot" && placeSummon(decision)){
+    if(dialog.open) dialog.close();
+    ui.decisionId=decision.id;
     return;
   }
   if (ui.decisionId === decision.id && dialog.open) return;
@@ -570,6 +635,11 @@ function renderRuntimeDecision(decision) {
         const value = JSON.parse(input.dataset.value);
         ui.runtimeSelectionOrder = ui.runtimeSelectionOrder.filter(item => item !== value);
         if (input.checked) ui.runtimeSelectionOrder.push(value);
+        if(decision.maximum>1) {
+          options.querySelectorAll("input[type=checkbox]").forEach(box=>{
+            box.disabled=!box.checked && ui.runtimeSelectionOrder.length>=decision.maximum;
+          });
+        }
       });
       if (option.card) {
         label.addEventListener("mouseenter", () => showEffectChoicePreview(option.card, "#runtime-choice-preview"));
@@ -884,6 +954,9 @@ function openEffectSelection(card, steps, action) {
         input.value = candidate.value;
         input.addEventListener("change", () => {
           const checked = $$(`input[name="effect-step-${stepIndex}"]:checked`);
+          if(step.maximum>1) {
+            $$('input[name="'+input.name+'"]').forEach(box=>box.disabled=!box.checked && checked.length>=step.maximum);
+          }
           if (checked.length > step.maximum) {
             input.checked = false;
             setMessage(`Puoi scegliere al massimo ${step.maximum} carte.`, true);
@@ -982,12 +1055,15 @@ $("#effect-selection-form").addEventListener("submit", event => {
     const sacrifices = values.find((item, index) => selection.steps[index]?.key === "sacrifice")?.value || "";
     target = `${selection.action.placement || ""}|sac:${sacrifices}`;
   } else {
-    target = values.length === 1
+    target = values.length === 1 && values[0].value
       ? values[0].value
       : `seq:${values.map(item => `${item.actionIndex}=${item.value}`).join(";;")}`;
   }
   $("#effect-selection-dialog").close();
   ui.effectSelection = null;
+  if (selection.action.placement && selection.action.formatter === "standard") {
+    target = selection.action.placement + "|effect:" + target;
+  }
   const payload = selection.action.kind === "play"
     ? { type: "play", uid: selection.action.uid, target }
     : { type: "activate", source: selection.action.source, target };

@@ -337,6 +337,7 @@ class EffectSpec:
     to_zone_if: str | None = None
     shuffle_after: bool = False
     choice_title: str | None = None
+    requirement: dict[str, Any] = field(default_factory=dict)
     choice_prompt: str | None = None
     choice_options: list[dict[str, Any]] = field(default_factory=list)
     compare_zone: str | None = None

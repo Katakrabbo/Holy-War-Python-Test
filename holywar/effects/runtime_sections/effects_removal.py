@@ -23,10 +23,16 @@ class RuntimeEffectsRemovalMixin:
         action: str,
     ) -> bool:
         if action == "destroy_card":
+            destroyed = 0
             for t_uid in targets:
                 inst = engine.state.instances.get(t_uid)
                 if inst is not None:
+                    was_present = any(t_uid in self._get_zone_cards(engine, seat, "field") for seat in (0, 1))
                     engine.destroy_any_card(inst.owner, t_uid)
+                    if was_present and not any(t_uid in self._get_zone_cards(engine, seat, "field") for seat in (0, 1)):
+                        destroyed += 1
+            if effect.store_as:
+                engine.state.flags[effect.store_as] = destroyed
             return True
         if action == "excommunicate_card":
             for t_uid in targets:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.hand_choices import discard_one
+
 CARD_NAME = "Vaso della Corrente Mite"
 
 SCRIPT = {
@@ -23,6 +25,6 @@ SCRIPT = {
             "effect": {"action": "send_to_graveyard"},
         },
         {"effect": {"action": "draw_cards", "amount": 1, "target_player": "me"}},
-        {"effect": {"action": "mill_cards", "amount": 1, "target_player": "opponent"}},
+        *discard_one("opponent"),
     ],
 }

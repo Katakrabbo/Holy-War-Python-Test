@@ -94,7 +94,7 @@ class RuntimeEffectsMixin(
 
     def _apply_effect(self, engine: GameEngine, owner_idx: int, source_uid: str,
                       targets: list[str], effect: EffectSpec) -> None:
-        with engine.credit_effect(owner_idx):
+        with engine.credit_effect(owner_idx, source_uid):
             self._resolve_effect_action(engine, owner_idx, source_uid, targets, effect)
 
     def _resolve_effect_action(
@@ -426,6 +426,8 @@ class RuntimeEffectsMixin(
                     max_targets = int(engine.state.flags.get(max_targets_from_flag, max_targets))
                 except Exception:
                     pass
+            if max_targets_from_flag and effect.min_targets == effect.max_targets:
+                min_targets = max_targets = min(len(targets), max(0, max_targets))
             max_targets = max(min_targets, max_targets)
 
             if choice_ready and choice_source == source_uid:
@@ -460,7 +462,7 @@ class RuntimeEffectsMixin(
             selected_for_action = self._selected_target_raw_for_current_action(engine)
             # A copied script inserts one independent picker before each target.
             # The previous action's answer is never a default for the next picker.
-            if selected_for_action and not flags.get("_runtime_force_manual_selected_target"):
+            if selected_for_action and not effect.target_player and not flags.get("_runtime_force_manual_selected_target"):
                 selected_uids = [v.strip() for v in selected_for_action.split(",") if v.strip()]
                 candidate_set = set(candidates)
                 selected_uids = [uid for uid in selected_uids if uid in candidate_set]
@@ -471,7 +473,7 @@ class RuntimeEffectsMixin(
                     return
             flags["_runtime_choice_source"] = source_uid
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
-            flags["_runtime_choice_owner"] = str(owner_idx)
+            flags["_runtime_choice_owner"] = str(1 - owner_idx if effect.target_player == "opponent" else owner_idx)
             flags["_runtime_choice_title"] = "Selezione Bersaglio"
             flags["_runtime_choice_prompt"] = effect.choice_prompt or "Seleziona i bersagli per l'effetto."
             flags["_runtime_choice_min_targets"] = str(min_targets)

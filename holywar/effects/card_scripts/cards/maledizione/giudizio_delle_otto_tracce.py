@@ -8,6 +8,11 @@ SCRIPT = {
     "on_activate_mode": "auto",
     "play_targeting": "auto",
     "triggered_effects": [],
+    "play_requirements": {"all_of": [
+        {"controller_has_cards": {"owner": "me", "zones": ["field","hand","graveyard"],
+                                  "card_filter": {"name_contains": "ba xian"}}},
+        {"controller_has_cards": {"owner": "opponent", "zone": "field"}},
+    ]},
     "on_play_actions": [
         {
             "effect": {
@@ -27,21 +32,14 @@ SCRIPT = {
                 "owner": "opponent",
                 "card_filter": {"card_type_in": ["santo", "token", "artefatto", "edificio"]},
             },
-            "effect": {"action": "choose_targets", "min_targets": 0, "max_targets": 8, "flag": "gd8_max_targets"},
+            "effect": {"action": "choose_targets", "min_targets": 8, "max_targets": 8, "flag": "gd8_max_targets"},
         },
         {
-            "target": {
-                "type": "selected_targets",
-            },
-            "effect": {"action": "store_target_count", "flag": "gd8_destroyed_count"},
+            "condition": {"selected_target_exists": True},
+            "target": {"type": "selected_targets"},
+            "effect": {"action": "destroy_card", "store_as": "gd8_destroyed_count"},
         },
-        {
-            "target": {
-                "type": "selected_targets",
-            },
-            "effect": {"action": "destroy_card"},
-        },
-        {"effect": {"action": "inflict_sin_from_flag_scaled", "flag": "gd8_destroyed_count", "amount": 5, "target_player": "opponent"}},
-        {"effect": {"action": "remove_sin_from_flag_scaled", "flag": "gd8_destroyed_count", "amount": 3, "target_player": "me"}},
+        {"condition": {"selected_target_exists": True}, "effect": {"action": "inflict_sin_from_flag_scaled", "flag": "gd8_destroyed_count", "amount": 5, "target_player": "opponent"}},
+        {"condition": {"selected_target_exists": True}, "effect": {"action": "remove_sin_from_flag_scaled", "flag": "gd8_destroyed_count", "amount": 3, "target_player": "me"}},
     ],
 }

@@ -21,15 +21,10 @@ SCRIPT = {
             "effect": {"action": "move_to_hand"},
         },
         {
-            "target": {
-                "type": "selected_target",
-                "zone": "hand",
-                "owner": "me",
-                "card_filter": {"exclude_event_card": True},
-                "min_targets": 1,
-                "max_targets": 1,
-            },
-            "effect": {"action": "move_to_graveyard"},
+            "target": {"type": "cards_controlled_by_owner", "zone": "hand", "owner": "me"},
+            "effect": {"action": "choose_targets", "min_targets": 1, "max_targets": 1,
+                       "target_player": "me", "choice_prompt": "Scegli una carta dalla mano da mandare al cimitero."},
         },
+        {"target": {"type": "selected_targets"}, "effect": {"action": "send_to_graveyard"}},
     ],
 }

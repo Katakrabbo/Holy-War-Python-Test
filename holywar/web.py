@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from holywar.ai.simple_ai import choose_action
+from holywar.multiplayer.rating import LADDER
 from holywar.app_paths import appdata_dir, bundled_data_dir, bundled_project_root, local_appdata_dir
 from holywar.core import card_play
 from holywar.core.engine import GameEngine, initial_match_flags
@@ -96,9 +97,8 @@ class WebGameSession:
         if self.engine is None:
             return
         self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
-        # The legacy GUI intentionally chose the first slot for draw-triggered
-        # auto-play to avoid recursive prompt loops. Preserve that behavior.
-        self.engine.choose_auto_play_slot_from_draw = lambda _player, _uid, slots: slots[0] if slots else None
+        self.engine.choose_protection = self._choose_protection
+        self.engine.choose_auto_play_slot_from_draw = self._choose_summon_slot
         self.engine.choose_summon_slot = self._choose_summon_slot
         self.engine.choose_battle_survival_from_graveyard = self._choose_battle_survival
 
@@ -169,13 +169,24 @@ class WebGameSession:
             )
         )
 
+    def _choose_protection(self, owner: int, protector: str, target: str) -> bool:
+        assert self.engine is not None
+        name = self.engine.state.instances[target].definition.name
+        return bool(self._request_decision(
+            player_idx=owner, kind="confirm", title=self.engine.state.instances[protector].definition.name,
+            prompt=f"Perdere 1 Forza per impedire la distruzione di {name}?",
+            options=[{"value": True, "label": "Proteggi"}, {"value": False, "label": "Lascia distruggere"}],
+            card_uid=protector,
+        ))
+
     def _choose_summon_slot(self, player_idx: int, source_uid: str, slots: list[str]) -> str | None:
-        options = [{"value": slot, "label": self._slot_label(slot)} for slot in slots]
+        card = self._card(source_uid)
+        options = [{"value": slot, "slot": slot, "label": self._slot_label(slot), "card": card} for slot in slots]
         answer = self._request_decision(
             player_idx=player_idx,
-            kind="single",
+            kind="summon_slot",
             title="Scegli locazione evocazione",
-            prompt="Seleziona dove evocare la carta.",
+            prompt="Evoca " + (card["name"] if card else str(source_uid)),
             options=options,
             card_uid=source_uid,
         )
@@ -277,6 +288,8 @@ class WebGameSession:
                 if int(payload.get("id", -1)) != int(pending["id"]):
                     return self.snapshot(ok=False, message="Questa scelta non e piu valida.")
                 answer = payload.get("answer")
+                if pending["kind"] == "summon_slot" and answer not in [o["value"] for o in pending["options"]]:
+                    return self.snapshot(ok=False, message="Scegli uno spazio disponibile.")
                 self.decision_answer = answer
                 self.operation_condition.notify_all()
                 previous_id = int(pending["id"])
@@ -527,6 +540,8 @@ class WebGameSession:
         opponent_default = self._resolve_deck_id(None, DEFAULT_AI_DECK, offset=1) if decks else ""
         return {
             "application": "holywar",
+            "ladder": LADDER,
+            "religions": available_religions(self.cards),
             "decks": decks,
             "modes": [
                 {"id": "ai", "name": "Giocatore contro CPU"},
@@ -951,7 +966,7 @@ class WebGameSession:
         )
         summon_name = self._pending_slot_summon_name(source) if slot_candidates else ""
         summon_card = self._definition_preview(summon_name) if summon_name else None
-        if candidates and summon_card:
+        if slot_candidates:
             title = f"Evoca {summon_name}"
             prompt = f"Scegli lo slot del terreno in cui evocare {summon_name}."
             options = [
@@ -972,7 +987,7 @@ class WebGameSession:
             minimum = maximum = 1
         return {
             "id": f"runtime:{source}:{reveal_uid}:{flags.get('_runtime_action_index_resume', '')}", "source": "runtime", "player_index": owner_idx,
-            "kind": ("summon_slot" if summon_card else ("reveal" if not candidates and not values else ("multi" if maximum != 1 else "single"))),
+            "kind": ("summon_slot" if slot_candidates else ("reveal" if not candidates and not values else ("multi" if maximum != 1 else "single"))),
             "title": title, "prompt": prompt,
             "options": options, "minimum": minimum, "maximum": maximum, "allow_cancel": minimum == 0,
             "card_uid": reveal_uid,
@@ -1053,7 +1068,7 @@ class WebGameSession:
             answers = raw_answer if isinstance(raw_answer, list) else ([] if raw_answer in {None, ""} else [raw_answer])
             allowed = {str(option["value"]) for option in decision["options"]}
             selected = [str(value) for value in answers if str(value) in allowed]
-            if not int(decision["minimum"]) <= len(selected) <= int(decision["maximum"]):
+            if len(selected) != len(answers) or len(set(selected)) != len(selected) or not int(decision["minimum"]) <= len(selected) <= int(decision["maximum"]):
                 return self.snapshot(ok=False, message="Numero di scelte non valido.")
             assert self.engine is not None
             flags = self.engine.state.flags
@@ -1255,6 +1270,8 @@ class WebGameSession:
                 self._card(uid, hidden=not reveal_hand, hand_owner=player_idx if reveal_hand else None)
                 for uid in player.hand
             ],
+            "innates": [] if hide_field else [self._card(uid) for uid in
+                self.engine.state.flags.get("innate_active_uids", {}).get(str(player_idx), [])],
             "field_hidden": hide_field,
             "graveyard": [] if hide_field else [self._card(uid, hidden=covered) for uid in player.graveyard],
             "excommunicated": [] if hide_field else [self._card(uid) for uid in player.excommunicated],
@@ -1328,10 +1345,11 @@ class WebGameSession:
         for index, uid in enumerate(self.engine.state.players[player_idx].hand):
             definition = self.engine.state.instances[uid].definition
             if runtime_cards.allows_quick_play(definition.name, definition.card_type):
-                if self._chain_auto[player_idx]:
-                    allowed, reason = runtime_cards.can_play(self.engine, player_idx, uid, None)
-                    if not allowed and str(reason).startswith("Nessun bersaglio valido"):
-                        continue
+                allowed, reason = runtime_cards.can_play(self.engine, player_idx, uid, None)
+                if not allowed and ("condizioni attuali" in str(reason) or "impedisce questa attivazione" in str(reason)):
+                    continue
+                if self._chain_auto[player_idx] and not allowed and str(reason).startswith("Nessun bersaglio valido"):
+                    continue
                 indexes.append(index)
         return indexes
 
@@ -1506,6 +1524,7 @@ class WebGameSession:
                     event for event in self.engine.table_events[-40:]
                     if not hide_opponent_field or event["actor"] == viewer_idx
                 ],
+                "records": [dict(row) for row in self.engine.records] if state.winner is not None and not spectator else None,
                 "totals": None if state.winner is None or spectator else [
                     {"plays": dict(self.engine.cards_played[i]), "sin": self.engine.sin_inflicted[i]}
                     for i in range(2)

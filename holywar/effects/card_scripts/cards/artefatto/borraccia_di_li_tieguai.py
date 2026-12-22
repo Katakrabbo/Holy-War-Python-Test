@@ -7,7 +7,7 @@ BAXIAN_DESTROYED = {
         {"event_card_owner": "me"},
         {"event_card_type_in": ["santo", "token"]},
         {"event_card_name_contains": "ba xian"},
-        {"payload_from_zone_in": ["attack", "defense", "field"]},
+
     ]
 }
 
@@ -21,7 +21,7 @@ SCRIPT = {
     "activate_targeting": "none",
     "triggered_effects": [
         {
-            "trigger": {"event": "on_card_sent_to_graveyard", "frequency": "each_time", "condition": BAXIAN_DESTROYED},
+            "trigger": {"event": "on_card_destroyed_on_field", "frequency": "each_time", "condition": BAXIAN_DESTROYED},
             "target": {"type": "source_card"},
             "effect": {"action": "add_source_counter", "flag": "campana_counter"},
         }
@@ -29,6 +29,11 @@ SCRIPT = {
     "on_play_actions": [],
     "on_activate_actions": [
         {
+            "condition": {"all_of": [
+                {"source_counter_gte": {"key": "campana_counter", "amount": 2}},
+                {"controller_has_cards": {"zone": "graveyard", "owner": "me",
+                                          "card_filter": {"name_contains": "ba xian"}}},
+            ]},
             "effect": {
                 "action": "choose_option",
                 "choice_title": "Borraccia",
@@ -72,24 +77,20 @@ SCRIPT = {
             }
         },
         {
-            "condition": {"all_of": [{"selected_option_in": ["hand"]}, {"source_counter_gte": {"key": "campana_counter", "amount": 2}}]},
-            "target": {"type": "source_card"},
-            "effect": {"action": "remove_source_counter", "flag": "campana_counter", "amount": 2},
+            "condition": {"selected_option_in": ["hand", "summon"]},
+            "target": {"type": "cards_controlled_by_owner", "zone": "graveyard", "owner": "me",
+                       "card_filter": {"name_contains": "ba xian", "card_type_in": ["santo"]}},
+            "effect": {"action": "choose_targets", "min_targets": 1, "max_targets": 1},
         },
-        {
-            "condition": {"all_of": [{"selected_option_in": ["hand"]}, {"source_counter_gte": {"key": "campana_counter", "amount": 2}}]},
-            "target": {"type": "selected_target", "zone": "graveyard", "owner": "me", "card_filter": {"name_contains": "ba xian", "card_type_in": ["santo", "token"]}, "min_targets": 1, "max_targets": 1},
-            "effect": {"action": "move_to_hand"},
-        },
-        {
-            "condition": {"all_of": [{"selected_option_in": ["summon"]}, {"source_counter_gte": {"key": "campana_counter", "amount": 5}}]},
-            "target": {"type": "source_card"},
-            "effect": {"action": "remove_source_counter", "flag": "campana_counter", "amount": 5},
-        },
-        {
-            "condition": {"all_of": [{"selected_option_in": ["summon"]}, {"source_counter_gte": {"key": "campana_counter", "amount": 5}}]},
-            "target": {"type": "selected_target", "zone": "graveyard", "owner": "me", "card_filter": {"name_contains": "ba xian", "card_type_in": ["santo", "token"]}, "min_targets": 1, "max_targets": 1},
-            "effect": {"action": "summon_target_to_field"},
-        },
+        *[
+            action
+            for option, cost, move in (("hand", 2, "move_to_hand"), ("summon", 5, "summon_target_to_field"))
+            for action in (
+                {"condition": {"selected_option_in": [option]}, "target": {"type": "source_card"},
+                 "effect": {"action": "remove_source_counter", "flag": "campana_counter", "amount": cost}},
+                {"condition": {"selected_option_in": [option]}, "target": {"type": "selected_target"},
+                 "effect": {"action": move}},
+            )
+        ],
     ],
 }

@@ -14,7 +14,6 @@ SCRIPT = {
                 "frequency": "each_time",
                 "condition": {
                     "all_of": [
-                        {"event_card_owner": "me"},
                         {"payload_target_player": "opponent"},
                     ]
                 },

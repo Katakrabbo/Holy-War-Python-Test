@@ -58,6 +58,20 @@ class GameEngine:
         self.table_events = []
         self.draw_counts = [{"deck": 0, "graveyard": 0} for _ in range(2)]
         self.sin_inflicted = [0, 0]
+        self.records = []
+        self._destroyed = {}
+        self._hit = None
+        self.effect_source = None
+        for seat in range(2):
+            originals = [c.definition for c in state.instances.values() if c.owner == seat]
+            rarities = [str(c.crosses).strip().lower() for c in originals]
+            self.records.append({
+                "hadInnate": any(_norm(c.card_type) == "innata" for c in originals),
+                "usedInnate": False,
+                "noWhiteTen": bool(originals) and not any(r in {"white", "croce bianca", "10"} for r in rarities),
+                "lowDeck": bool(originals) and all(r.isdigit() and int(r) < 7 for r in rarities),
+                "hit": 0, "survived": 0, "received": 0, "enemyDestroyed": 0, "ownDestroyed": 0,
+            })
         self.effect_controller = None
         self.stat_changes = {}
         self.damage_taken = {}
@@ -129,6 +143,8 @@ class GameEngine:
             return
         card = inst.definition
         if kind == "play":
+            if _norm(card.card_type) == "innata":
+                self.records[actor]["usedInnate"] = True
             counts = self.cards_played[actor]
             counts[card.name] = counts.get(card.name, 0) + 1
         if kind == "attack":
@@ -387,14 +403,47 @@ class GameEngine:
 
     # Computes the final combat strength of a card after all bonuses and penalties.
     @contextmanager
-    def credit_effect(self, controller: int):
+    def credit_effect(self, controller: int, source_uid: str | None = None):
         """Keep attribution scoped to the current effect, including nested triggers."""
-        previous = self.effect_controller
-        self.effect_controller = controller
+        previous = self.effect_controller, self.effect_source, self._hit
+        self.effect_controller, self.effect_source, self._hit = controller, source_uid, [0, 0]
         try:
             yield
         finally:
-            self.effect_controller = previous
+            for seat, amount in enumerate(self._hit):
+                self._note_hit(seat, amount)
+            self.effect_controller, self.effect_source, self._hit = previous
+
+    def _note_hit(self, seat: int, amount: int) -> None:
+        self.records[seat]["hit"] = max(self.records[seat]["hit"], amount)
+        victim = 1 - seat
+        if self.state.players[victim].sin < 100:
+            self.records[victim]["survived"] = max(self.records[victim]["survived"], amount)
+
+    def _credit_sin(self, seat: int, amount: int) -> None:
+        self.sin_inflicted[seat] += amount
+        self.state.flags[f"_runtime_last_inflicted_sin_by_{seat}"] = amount
+        self.state.flags[f"_runtime_last_inflicted_sin_by_{seat}_to_{1-seat}"] = amount
+        self.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{seat}"] = amount
+        self.records[1-seat]["received"] += amount
+        if self._hit is None:
+            self._note_hit(seat, amount)
+        else:
+            self._hit[seat] += amount
+
+        self._emit_event("on_sin_inflicted", seat, card=self.effect_source or "", target_player=1-seat, amount=amount)
+
+    def note_destruction(self, board_owner: int, cause: str, source_uid: str | None = None) -> None:
+        source = self.state.instances.get(source_uid or self.effect_source)
+        actor = source.owner if source else self.effect_controller
+        if actor is None or cause not in {"battle", "combat", "effect"}:
+            return
+        if actor == board_owner and (cause != "effect" or not source):
+            return
+        field = "ownDestroyed" if actor == board_owner else "enemyDestroyed"
+        key = (self.state.turn_number, actor, field)
+        self._destroyed[key] = self._destroyed.get(key, 0) + 1
+        self.records[actor][field] = max(self.records[actor][field], self._destroyed[key])
 
     def note_change(self, uid: str, stat: str, amount: int, source_uid: str) -> None:
         source = self.state.instances.get(source_uid)
@@ -556,9 +605,9 @@ class GameEngine:
     def gain_sin(self, player_idx: int, amount: int, *, source: int | None = None) -> None:
         if amount <= 0:
             return
-        if source == 1 - player_idx:
-            self.sin_inflicted[source] += amount
         self.state.players[player_idx].sin += amount
+        if source == 1 - player_idx:
+            self._credit_sin(source, amount)
         self._emit_event(
             "on_sin_gained",
             player_idx,
@@ -570,8 +619,8 @@ class GameEngine:
         if pending > 0:
             mirror[str(player_idx)] = max(0, pending - 1)
             opp = 1 - int(player_idx)
-            self.sin_inflicted[player_idx] += int(amount)
             self.state.players[opp].sin += int(amount)
+            self._credit_sin(player_idx, int(amount))
             self._emit_event(
                 "on_sin_gained",
                 opp,
@@ -873,6 +922,25 @@ class GameEngine:
         return query_ops.parse_zone_target(target)
 
     # Returns the first available empty slot from a board row.
+    def effect_position(self, owner: int, uid: str) -> tuple[str, int | None]:
+        player = self.state.players[owner]
+        slots = [f"{prefix}{i+1}" for prefix, row in (("a", player.attack), ("d", player.defense))
+                 for i, card in enumerate(row) if card is None]
+        if not slots:
+            return "", None
+        chooser = getattr(self, "choose_summon_slot", None)
+        chosen = chooser(owner, uid, slots) if callable(chooser) else None
+        return self._parse_zone_target(chosen if chosen in slots else slots[0])
+
+    def effect_artifact_slot(self, owner: int, uid: str, usable: list[int]) -> int | None:
+        free = [i for i in usable if self.state.players[owner].artifacts[i] is None]
+        if not free:
+            return None
+        chooser = getattr(self, "choose_summon_slot", None)
+        slots = [f"r{i+1}" for i in free]
+        chosen = chooser(owner, uid, slots) if callable(chooser) else None
+        return free[slots.index(chosen)] if chosen in slots else free[0]
+
     def _first_open(self, slots: list[str | None]) -> int | None:
         return query_ops.first_open(slots)
 

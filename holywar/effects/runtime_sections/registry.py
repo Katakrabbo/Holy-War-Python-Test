@@ -167,6 +167,7 @@ class RuntimeRegistryMixin:
                 to_zone_if=(str(raw.get("to_zone_if")) if raw.get("to_zone_if") is not None else None),
                 shuffle_after=bool(raw.get("shuffle_after", False)),
                 choice_title=str(raw.get("choice_title")) if raw.get("choice_title") is not None else None,
+                requirement=dict(raw.get("requirement") or {}),
                 choice_prompt=str(raw.get("choice_prompt")) if raw.get("choice_prompt") is not None else None,
                 choice_options=[
                     dict(v) for v in list(raw.get("choice_options", []) or []) if isinstance(v, dict)

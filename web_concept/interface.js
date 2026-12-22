@@ -78,6 +78,14 @@ function showOutcome(game) {
     name.textContent = p.name;
     score.textContent = p.sin+" Peccato";
     row.append(role,name,score);
+    if(p.rating){
+      const label=document.createElement("b");
+      const rank=ladder()[rankAt(p.rating.after)];
+      label.textContent=rank.name+" · "+p.rating.after+" ELO ("+signed(p.rating.delta)+")";
+      const distance=document.createElement("small");
+      distance.textContent=rankProgress(p.rating.after);
+      row.append(label,distance);
+    }
     return row;
   }));
   if ($("#outcome-medals").dataset.match !== game.match_id) $("#outcome-medals").textContent = "";

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
+from holywar.multiplayer.rating import rating_change
 from holywar.multiplayer.bridge import BridgeClient, BridgeError
 
 
@@ -27,6 +28,7 @@ class MultiplayerService:
     _CHUNK_SIZE = 760
 
     def __init__(self, session: Any) -> None:
+        self.match_ratings = [0, 0]
         self.session = session
         self.lock = threading.RLock()
         self.bridge: BridgeClient | None = None
@@ -74,12 +76,14 @@ class MultiplayerService:
 
     @staticmethod
     def _cosmetics(payload: dict[str, Any]) -> dict[str, Any]:
+        rating = payload.get("elo", 0)
         avatar = payload.get("avatar")
         badges = payload.get("badges")
         ids = badges if isinstance(badges, list) else []
         return {
+            "elo": rating if type(rating) is int and rating >= 0 else 0,
             "avatar": avatar if type(avatar) is int and 0 <= avatar < 15 else 0,
-            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 22))[:3],
+            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 49))[:3],
         }
 
     @classmethod
@@ -290,6 +294,12 @@ class MultiplayerService:
         if len(players) != 2 or any(not self.profiles[uid].get("deck") for uid in players):
             raise ValueError("Entrambi i giocatori devono confermare il mazzo.")
         first, second = (self.profiles[uid] for uid in players)
+        if rematch:
+            last = self._snapshot_for_role("player1").get("game") or {}
+            for p in last.get("players", []):
+                if "rating" in p:
+                    self.profiles[players[p["index"]]]["elo"] = p["rating"]["after"]
+        self.match_ratings = [self._cosmetics(p)["elo"] for p in (first, second)]
         self.session.new_game({
             "mode": "online",
             "player_name": first["name"],
@@ -322,8 +332,17 @@ class MultiplayerService:
         data = self.session.snapshot(ok=ok, message=message, viewer_idx=PLAYER_ROLES.get(role, 0),
                                      spectator=role not in PLAYER_ROLES)
         by_seat = {PLAYER_ROLES[p["role"]]: p for p in self.profiles.values() if p.get("role") in PLAYER_ROLES}
-        for player in (data.get("game") or {}).get("players", []):
-            player.update(self._cosmetics(by_seat.get(player["index"], {})))
+        game = data.get("game") or {}
+        for relative, player in enumerate(game.get("players", [])):
+            seat = player["index"]
+            player.update(self._cosmetics(by_seat.get(seat, {})))
+            player["elo"] = self.match_ratings[seat]
+            if game.get("winner") is not None:
+                dealt = self.session.engine.sin_inflicted
+                player["rating"] = rating_change(
+                    player["elo"], self.match_ratings[1-seat], relative == game["winner"],
+                    game.get("surrendered") == seat, dealt[seat], dealt[1-seat],
+                )
         return data
 
     def request(self, operation: str, payload: dict[str, Any]) -> dict[str, Any]:

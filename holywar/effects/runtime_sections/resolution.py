@@ -219,6 +219,9 @@ class RuntimeResolutionMixin:
         target: str | None = None,
     ) -> tuple[bool, str | None]:
         self.ensure_all_cards_migrated(engine)
+        blocked = self.apply_rule(engine, "activation_block", None, player_idx=player_idx, uid=uid)
+        if blocked and _norm(engine.state.instances[uid].definition.card_type) in {"benedizione", "maledizione"}:
+            return (False, blocked)
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
         if not script.can_play_from_hand:
@@ -257,6 +260,9 @@ class RuntimeResolutionMixin:
         target: str | None = None,
     ) -> tuple[bool, str | None]:
         self.ensure_all_cards_migrated(engine)
+        blocked = self.apply_rule(engine, "activation_block", None, player_idx=player_idx, uid=uid)
+        if blocked:
+            return (False, blocked)
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
 
@@ -297,6 +303,9 @@ class RuntimeResolutionMixin:
     # The following methods implement the logic for resolving card effects and managing triggers during gameplay. They interact with the game engine's state and rules API to determine when effects can be activated, to execute the effects of playing or activating cards, and to handle triggered effects based on game events. The methods also manage pending effects that require player input, allowing for complex interactions and timing during the resolution of card effects.
     def resolve_play(self, engine: GameEngine, player_idx: int, uid: str, target: str | None) -> object:
         self.ensure_all_cards_migrated(engine)
+        blocked = self.apply_rule(engine, "activation_block", None, player_idx=player_idx, uid=uid)
+        if blocked:
+            return blocked
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
         mode = _norm(script.on_play_mode)
@@ -358,6 +367,23 @@ class RuntimeResolutionMixin:
             prepared.append(action)
         return prepared
 
+    def _apply_sequence_step(self, engine, owner_idx, source_uid, targets, effect, mode, index):
+        """Keep a summoning effect suspended until its summoned card finishes entering."""
+        flags = engine.state.flags
+        parent = {key: flags.get(key) for key in ("_runtime_selected_target", "_runtime_selected_target_sequence",
+                                                  "_runtime_selected_option")}
+        flags.pop("_runtime_resume_source", None)
+        self._apply_effect(engine, owner_idx, source_uid, targets, effect)
+        if (flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_pending_mode") == "enter"
+                and flags.get("_runtime_resume_source") not in (None, source_uid)):
+            parent.update(_runtime_pending_mode=mode, _runtime_resume_owner=str(owner_idx),
+                          _runtime_resume_source=source_uid, _runtime_action_index_resume=str(index + 1))
+            flags.setdefault("_runtime_parents", []).insert(0, parent)
+            return True
+        if not flags.get("_runtime_pending_mode"):
+            flags["_runtime_pending_mode"] = mode
+        return False
+
     def _run_play_actions(
         self,
         engine: GameEngine,
@@ -395,7 +421,10 @@ class RuntimeResolutionMixin:
             else:
                 targets = self._resolve_targets(engine, owner_idx, action.target)
             self._log_script_action(engine, source_uid, action.effect, targets)
-            self._apply_effect(engine, owner_idx, source_uid, targets, action.effect)
+            if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "play", i):
+                break
+
+
 
             # If the effect application resulted in a state where the resolution is waiting for a reveal (e.g., waiting for the player to reveal a card or make a choice), set the appropriate flags to allow the resolution to be resumed later. This includes storing the index of the next action to execute, the source of the effect, and the owner of the effect. The method then breaks out of the loop, pausing further resolution until the necessary input is provided.
             if flags.get("_runtime_waiting_for_reveal"):
@@ -419,6 +448,9 @@ class RuntimeResolutionMixin:
     def resolve_enter(self, engine: GameEngine, player_idx: int, uid: str) -> object:
         self.ensure_all_cards_migrated(engine)
         self.on_enter_bind_triggers(engine, player_idx, uid)
+        blocked = self.apply_rule(engine, "activation_block", None, player_idx=player_idx, uid=uid)
+        if blocked:
+            return blocked
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
         mode = _norm(script.on_enter_mode)
@@ -476,6 +508,9 @@ class RuntimeResolutionMixin:
     # The following methods implement the logic for resolving card effects and managing triggers during gameplay. They interact with the game engine's state and rules API to determine when effects can be activated, to execute the effects of playing or activating cards, and to handle triggered effects based on game events. The methods also manage pending effects that require player input, allowing for complex interactions and timing during the resolution of card effects.
     def resolve_activate(self, engine: GameEngine, player_idx: int, uid: str, target: str | None) -> object:
         self.ensure_all_cards_migrated(engine)
+        blocked = self.apply_rule(engine, "activation_block", None, player_idx=player_idx, uid=uid)
+        if blocked:
+            return blocked
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
         mode = _norm(script.on_activate_mode)
@@ -542,6 +577,7 @@ class RuntimeResolutionMixin:
                 flags["_runtime_resume_owner"] = str(owner_idx)
                 break
             action = actions[i]
+            flags["_runtime_action_index"] = str(i)
             if action.condition and not self._eval_condition_node(
                 RuleEventContext(engine=engine, event="on_activate", player_idx=owner_idx, payload={"card": source_uid}),
                 owner_idx,
@@ -550,7 +586,10 @@ class RuntimeResolutionMixin:
                 continue
             targets = self._resolve_targets(engine, owner_idx, action.target)
             self._log_script_action(engine, source_uid, action.effect, targets)
-            self._apply_effect(engine, owner_idx, source_uid, targets, action.effect)
+            if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "activate", i):
+                break
+
+
             if flags.get("_runtime_waiting_for_reveal"):
                 if flags.get("_runtime_copied_play_card"):
                     # The nested play loop already saved its own action index.
@@ -563,6 +602,7 @@ class RuntimeResolutionMixin:
                 flags["_runtime_resume_owner"] = str(owner_idx)
                 break
 
+        flags.pop("_runtime_action_index", None)
         if not flags.get("_runtime_waiting_for_reveal"):
             flags.pop("_runtime_pending_mode", None)
 
@@ -723,6 +763,15 @@ class RuntimeResolutionMixin:
                 flags.pop("_runtime_force_manual_selected_target", None)
 
     # This method executes the on-enter actions defined in a card's script when the card enters the field. It iterates through the list of actions, checks any conditions for each action, resolves targets, and applies effects accordingly. If at any point an action requires a player input or reveal that cannot be immediately resolved, it sets flags to indicate that it is waiting for a reveal and stores the current state of the resolution so that it can be resumed later when the necessary input is provided. This allows for complex interactions and timing during the resolution of card effects when a card enters the field.
+        if not flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_parents"):
+            parent = flags["_runtime_parents"].pop()
+            for key, value in parent.items():
+                if value is None:
+                    flags.pop(key, None)
+                else:
+                    flags[key] = value
+            self.resume_pending_effect(engine)
+
     def _run_enter_actions(
         self,
         engine: GameEngine,
@@ -749,7 +798,10 @@ class RuntimeResolutionMixin:
                 continue
             targets = self._resolve_targets(engine, owner_idx, action.target)
             self._log_script_action(engine, source_uid, action.effect, targets)
-            self._apply_effect(engine, owner_idx, source_uid, targets, action.effect)
+            if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "enter", i):
+                break
+
+
             if flags.get("_runtime_waiting_for_reveal"):
                 if bool(flags.pop("_runtime_resume_same_action", False)):
                     flags["_runtime_action_index_resume"] = str(i)
@@ -834,6 +886,8 @@ class RuntimeResolutionMixin:
                         return
                     if int(saint_inst.owner) == int(source_inst.owner):
                         return
+                if self.apply_rule(ctx.engine, "activation_block", None, player_idx=_owner, uid=_source):
+                    return
                 if not self._can_resolve_exclusive_trigger_source(ctx.engine, _owner, _source, _te.trigger):
                     return
                 if not self._event_matches(ctx, _owner, _te.trigger.condition):
@@ -1278,6 +1332,10 @@ class RuntimeResolutionMixin:
                     return (False, empty_pool_message)
 
                 raw_for_action = self._selected_target_raw_for_current_action(engine)
+                if raw_for_action and action.target.max_targets is not None and not action.target.max_targets_from:
+                    picks = [v.strip() for v in raw_for_action.split(",") if v.strip()]
+                    if len(picks) > action.target.max_targets or len(set(picks)) != len(picks):
+                        return (False, "Numero di bersagli non valido.")
                 if required_min > 0 and not raw_for_action:
                     return (False, missing_selection_message)
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.hand_choices import discard_one
+
 CARD_NAME = "Ventaglio degli Otto Venti"
 
 SCRIPT = {
@@ -40,16 +42,6 @@ SCRIPT = {
             "target": {"type": "selected_target"},
             "effect": {"action": "increase_strength", "amount": 4},
         },
-        {
-            "condition": {"selected_option_in": ["discard"]},
-            "target": {
-                "type": "selected_target",
-                "zone": "hand",
-                "owner": "opponent",
-                "min_targets": 1,
-                "max_targets": 1,
-            },
-            "effect": {"action": "send_to_graveyard"},
-        },
+        *discard_one("opponent", {"selected_option_in": ["discard"]}),
     ],
 }

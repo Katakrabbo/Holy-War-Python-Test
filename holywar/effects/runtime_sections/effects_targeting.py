@@ -374,7 +374,7 @@ class RuntimeEffectsTargetingMixin:
                 max_targets = int(target.max_targets if target.max_targets is not None else len(filtered))
                 if max_targets < 0:
                     max_targets = len(filtered)
-                pick_count = max(1, min_targets)
+                pick_count = 0 if target.min_targets == 0 else max(1, min_targets)
                 pick_count = min(pick_count, max_targets, len(filtered))
                 if pick_count > 0:
                     pool.extend(filtered[:pick_count])
@@ -691,6 +691,8 @@ class RuntimeEffectsTargetingMixin:
         slot = None
         zone = ""
         requested_slot = str(preferred_slot_token or "").strip().lower()
+        if not requested_slot and not preferred and callable(getattr(engine, "choose_summon_slot", None)):
+            zone, slot = engine.effect_position(owner_idx, token_name)
         parsed_zone, parsed_slot = engine._parse_zone_target(requested_slot)
         if parsed_zone in {"attack", "defense"}:
             requested_slots = player.attack if parsed_zone == "attack" else player.defense

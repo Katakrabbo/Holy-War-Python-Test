@@ -55,7 +55,17 @@ const matchArchive = (() => {
     recording.frames.push(frame);
     if (game.winner == null) return;
     recording.mode = game.mode;
+    if(game.mode==="local"){
+      access("put","games",recording).catch(()=>setMessage("Replay non salvato.",true));
+      recording=null;
+      return;
+    }
+    if(game.mode==="online" && player.rating) {
+      recording.rating=player.rating;
+      profiles.updateRating(player.rating);
+    }
     const stats = {
+      turns:game.turn, rating:recording.rating, ...game.records?.[seat],
       id:recording.id, mode:game.mode, duration:Math.max(0,Date.now()-recording.id),
       won:game.players[game.winner]?.index === seat, opponent:game.players.find(p=>p.index!==seat).name,
       peaks:recording.peaks, gear:recording.gear || 0, religion:player.religion, finalSin:player.sin,
@@ -142,7 +152,7 @@ const matchArchive = (() => {
       for (const game of games) {
         const last = game.frames.at(-1);
         const item = node("button",new Date(game.id).toLocaleString("it") + " · " + game.mode.toUpperCase() +
-          " · " + last.players.map(p=>p.name).join(" / ") + " · Vince " + last.winner,matches,"button button-quiet");
+          " · " + last.players.map(p=>p.name).join(" / ") + " · Vince " + last.winner + (game.rating?" · "+signed(game.rating.delta)+" ELO":""),matches,"button button-quiet");
         item.onclick = () => show(game);
       }
       if (games.length) {
@@ -180,11 +190,45 @@ const matchArchive = (() => {
       dialog.showModal();
     };
   }
-  async function statistics() {
+  function showRating(pane,games){
+    const rating=profiles.rating();
+    const ranks=ladder();
+    const index=rankAt(rating.elo), current=ranks[index], next=ranks[index+1];
+    const section=node("section","",pane,"rating-panel");
+    const title=node("h3",current.name+" · "+rating.elo+" ELO",section);
+    title.prepend(profiles.badge(31+index));
+    const bar=node("progress","",section);
+    bar.max=next?next.floor-current.floor:1;
+    bar.value=next?rating.elo-current.floor:1;
+    node("p",rankProgress(rating.elo),section);
+    const rated=games.filter(g=>g.rating);
+    const record=sign=>{
+      const g=rated.filter(g=>g.rating.delta*sign>0).sort((a,b)=>sign*(b.rating.delta-a.rating.delta))[0];
+      return g?signed(g.rating.delta)+" contro "+g.opponent+" ("+new Date(g.id).toLocaleDateString("it")+")":"—";
+    };
+    node("p","Massimo raggiunto · "+ranks[rankAt(rating.peak)].name+" ("+rating.peak+")   |   Guadagno · "+record(1)+"   |   Perdita · "+record(-1),section);
+    const details=node("details","",section);
+    node("summary","Scala dei ranghi · 18 divisioni",details);
+    const list=node("div","",details,"ladder-list");
+    ranks.forEach((r,i)=>{
+      const item=node("span",r.name+" · "+r.floor,list,i===index?"current":"");
+      item.prepend(profiles.badge(31+i));
+    });
+    node("p","Il risultato dipende dal divario ELO e dal Peccato inflitto e ricevuto. Le sconfitte pesano di più ai ranghi alti. La resa triplica la perdita, fino a un minimo di 0 ELO.",details);
+  }
+  async function statistics(mode="all") {
     const pane = $("#records");
     pane.replaceChildren();
     try {
-      const games = (await access("getAll","stats")).reverse();
+      const all=(await access("getAll","stats")).reverse().filter(g=>["ai","online"].includes(g.mode));
+      const games=all.filter(g=>mode==="all" || g.mode===mode);
+      const tabs=node("div","",pane,"record-tabs");
+      for(const [key,label] of [["all","Generale"],["ai","Contro IA"],["online","Online"]]){
+        const b=node("button",label,tabs,"button");
+        b.setAttribute("aria-pressed",String(key===mode));
+        b.onclick=()=>statistics(key);
+      }
+      if(mode!=="ai") showRating(pane,games);
       const definitions = new Map();
       if (games.length) {
         try {
@@ -199,16 +243,25 @@ const matchArchive = (() => {
       for (const game of games) {
         for (const [name,n] of Object.entries(game.plays || {})) cards.set(name,(cards.get(name)||0)+n);
       }
+      if(!pane.contains(tabs)) return;
       const totals = node("div","",pane,"record-grid");
+      const turns=won=>{
+        const values=games.filter(g=>g.won===won && g.turns!=null).map(g=>g.turns);
+        return values.length?Math.min(...values)+" / "+Math.max(...values):"—";
+      };
+      const peak=key=>games.some(g=>g[key]!=null)?games.reduce((n,g)=>Math.max(n,g[key]||0),0):"—";
       const summary = [
         ["Partite",games.length],["Vittorie / sconfitte",wins+" / "+(games.length-wins)],
         ["Vittorie",games.length ? (100*wins/games.length).toFixed(1)+"%" : "—"],
         ["Tempo in partita",minutes ? Math.floor(minutes/60)+" h "+minutes%60+" min" : seconds+" s"],
-        ["Peccato inflitto",games.reduce((sum,g)=>sum+(g.sin||0),0)]
+        ["Peccato inflitto",games.reduce((sum,g)=>sum+(g.sin||0),0)],
+        ["Massimo inflitto in un colpo",peak("hit")],["Massimo ricevuto non letale",peak("survived")],
+        ["Turni · vittoria più breve / lunga",turns(true)],["Turni · sconfitta più breve / lunga",turns(false)],
+        ["Peccato ricevuto da avversari",games.some(g=>g.received!=null)?games.reduce((n,g)=>n+(g.received||0),0):"—"]
       ];
       for (const [label,value] of summary) node("strong",String(value),node("div",label,totals));
       const reset = node("button","Azzera statistiche",pane,"button button-danger");
-      reset.disabled = !games.length;
+      reset.disabled = !all.length;
       const columns = node("div","",pane,"record-columns");
       const best = node("section","",columns);
       node("h3","Primati sul campo",best);
@@ -227,11 +280,11 @@ const matchArchive = (() => {
       for (const game of games.slice(0,10)) {
         const line = node("p","",recent);
         node("b",game.won ? "Vinta" : "Persa",line,game.won ? "win" : "loss");
-        line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase());
+        line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase()+(game.rating?" · "+signed(game.rating.delta)+" ELO":""));
       }
-      node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. In locale segui il giocatore 1. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
+      node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. Le rese sono incluse, i duelli locali esclusi. I nuovi record partono dalle partite che li registrano. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
       reset.onclick = async () => {
-        if (!confirm("Azzerare statistiche, traguardi e medaglie del profilo? Storico e replay saranno conservati.")) return;
+        if (!confirm("Azzerare tutte le statistiche, ELO, traguardi e medaglie del profilo? Storico e replay saranno conservati.")) return;
         try { await access("clear","stats"); profiles.resetBadges(); await statistics(); }
         catch { pane.textContent = "Impossibile azzerare le statistiche."; }
       };

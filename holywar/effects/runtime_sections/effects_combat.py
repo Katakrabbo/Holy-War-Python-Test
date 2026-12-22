@@ -799,7 +799,7 @@ class RuntimeEffectsCombatMixin:
                         blocked_slots = query_ops.get_blocked_artifact_slots_for_player(engine, owner)
                         usable_slots = [idx for idx in range(state.ARTIFACT_SLOTS) if idx not in blocked_slots]
                         if usable_slots:
-                            slot = next((i for i in usable_slots if player.artifacts[i] is None), None)
+                            slot = engine.effect_artifact_slot(owner, t_uid, usable_slots)
                             if slot is None:
                                 slot = usable_slots[-1]
                                 replaced = player.artifacts[slot]

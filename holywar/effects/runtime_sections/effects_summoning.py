@@ -74,11 +74,7 @@ class RuntimeEffectsSummoningMixin:
             if _norm(chosen_inst.definition.card_type) == _norm("santo") and self._has_invert_saint_summon_aura(engine):
                 board_owner = 1 - board_owner
             board_player = engine.state.players[board_owner]
-            slot = engine._first_open(board_player.attack)
-            zone = "attack"
-            if slot is None:
-                slot = engine._first_open(board_player.defense)
-                zone = "defense"
+            zone, slot = engine.effect_position(board_owner, chosen_uid)
             if slot is None:
                 return True
             player.hand.remove(chosen_uid)
@@ -157,29 +153,11 @@ class RuntimeEffectsSummoningMixin:
             slot = None
             zone = ""
             if chosen_type in {"santo", "token"}:
-                attack_slots = [f"a{i + 1}" for i, uid in enumerate(board_player.attack) if uid is None]
-                defense_slots = [f"d{i + 1}" for i, uid in enumerate(board_player.defense) if uid is None]
-                open_slots = attack_slots + defense_slots
-                chosen_token = ""
-                chooser = getattr(engine, "choose_summon_slot", None)
-                if callable(chooser) and open_slots:
-                    try:
-                        chosen_token = str(chooser(board_owner, chosen_uid, open_slots) or "").strip().lower()
-                    except Exception:
-                        chosen_token = ""
-                if chosen_token in {token.lower() for token in open_slots}:
-                    zone = "attack" if chosen_token.startswith("a") else "defense"
-                    slot = int(chosen_token[1:]) - 1
-                if slot is None:
-                    slot = engine._first_open(board_player.attack)
-                    zone = "attack"
-                    if slot is None:
-                        slot = engine._first_open(board_player.defense)
-                        zone = "defense"
+                zone, slot = engine.effect_position(board_owner, chosen_uid)
             elif chosen_type == "artefatto":
                 blocked_slots = query_ops.get_blocked_artifact_slots_for_player(engine, owner_idx)
                 usable_slots = [idx for idx in range(state.ARTIFACT_SLOTS) if idx not in blocked_slots]
-                slot = next((i for i in usable_slots if player.artifacts[i] is None), None)
+                slot = engine.effect_artifact_slot(owner_idx, chosen_uid, usable_slots)
                 if slot is None and usable_slots:
                     slot = usable_slots[-1]
                     replaced = player.artifacts[slot]
@@ -191,11 +169,7 @@ class RuntimeEffectsSummoningMixin:
                     slot = 0
                     zone = "building"
             else:
-                slot = engine._first_open(player.attack)
-                zone = "attack"
-                if slot is None:
-                    slot = engine._first_open(player.defense)
-                    zone = "defense"
+                zone, slot = engine.effect_position(owner_idx, chosen_uid)
             if slot is None or not zone:
                 return True
             if not engine.place_card_from_uid(board_owner, chosen_uid, zone, slot):
@@ -283,15 +257,11 @@ class RuntimeEffectsSummoningMixin:
                 slot = None
                 zone = ""
                 if chosen_type in {"santo", "token"}:
-                    slot = engine._first_open(board_player.attack)
-                    zone = "attack"
-                    if slot is None:
-                        slot = engine._first_open(board_player.defense)
-                        zone = "defense"
+                    zone, slot = engine.effect_position(board_owner, chosen_uid)
                 elif chosen_type == "artefatto":
                     blocked_slots = query_ops.get_blocked_artifact_slots_for_player(engine, owner_idx)
                     usable_slots = [idx for idx in range(state.ARTIFACT_SLOTS) if idx not in blocked_slots]
-                    slot = next((i for i in usable_slots if player.artifacts[i] is None), None)
+                    slot = engine.effect_artifact_slot(owner_idx, chosen_uid, usable_slots)
                     if slot is None and usable_slots:
                         slot = usable_slots[-1]
                         replaced = player.artifacts[slot]
@@ -481,11 +451,7 @@ class RuntimeEffectsSummoningMixin:
                         zone = parsed_zone
                         slot = parsed_slot
             if slot is None:
-                slot = engine._first_open(player.attack)
-                zone = "attack"
-                if slot is None:
-                    slot = engine._first_open(player.defense)
-                    zone = "defense"
+                zone, slot = engine.effect_position(owner_idx, source)
                 if slot is None:
                     return True
             player.hand.remove(source)

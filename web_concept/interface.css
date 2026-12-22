@@ -145,3 +145,22 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
 @media(max-width:800px){.profile-layout{grid-template-columns:1fr}}
 body > .board.flight-layer {position:fixed;pointer-events:none;z-index:50;display:block;padding:0;min-height:0;min-width:0;overflow:visible;background:none;box-shadow:none;border:0;transform-origin:top left}
 body .flight-layer .flying-card {width:100%!important;height:100%!important;display:flex;min-height:0;min-width:0;margin:0;animation:none!important;border-radius:5px}
+
+.rating-panel {background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin-bottom:16px}
+.rating-panel :is(p,h3) {margin:5px 0}
+.rating-panel :is(h3,summary),.ladder-list .current,#profile-elo {color:var(--gold-2)}
+.rating-panel summary {cursor:pointer}
+.rating-panel progress {width:100%;height:10px}
+.rating-panel .profile-badge {margin-right:8px}
+.ladder-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0}
+.record-tabs {display:flex;gap:8px;margin-bottom:12px}
+#badge-picker {display:flex;flex-wrap:wrap;gap:3px}
+#badge-picker button[data-locked=true] {opacity:.33;filter:grayscale(1)}
+.rank-badge {font-size:14px;width:2em;height:2em}
+.avatar .rank-badge {font-size:8px}
+.grade-5 {color:#b4efff;text-shadow:0 0 7px #59bcff}
+#outcome-score b {display:block;font-size:15px;color:var(--gold-2)}
+
+#outcome-score section > small:last-child {font-size:12px;line-height:1.25;color:var(--muted);letter-spacing:0;text-transform:none}
+#rank-distance {display:block;text-align:center;color:var(--muted)}
+#profile-elo {text-align:center}

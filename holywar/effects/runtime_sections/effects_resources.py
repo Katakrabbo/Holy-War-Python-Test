@@ -31,32 +31,11 @@ class RuntimeEffectsResourcesMixin:
                 target = owner_idx
             amount = max(0, int(effect.amount))
             engine.gain_sin(target, amount, source=owner_idx)
-            if amount > 0:
-                engine._emit_event(
-                    "on_sin_inflicted",
-                    owner_idx,
-                    card=source_uid,
-                    target_player=target,
-                    amount=amount,
-                )
             return True
         if action == "inflict_sin":
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
             amount = max(0, int(effect.amount))
             engine.gain_sin(target, amount, source=owner_idx)
-            if amount > 0:
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"] = (
-                    amount if target == (1 - int(owner_idx)) else 0
-                )
-                engine._emit_event(
-                    "on_sin_inflicted",
-                    owner_idx,
-                    card=source_uid,
-                    target_player=int(target),
-                    amount=amount,
-                )
             return True
         if action == "inflict_sin_from_source_paid_inspiration":
             source_inst = engine.state.instances.get(source_uid)
@@ -75,19 +54,6 @@ class RuntimeEffectsResourcesMixin:
                 return True
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
             engine.gain_sin(target, amount, source=owner_idx)
-            if amount > 0:
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"] = (
-                    amount if target == (1 - int(owner_idx)) else 0
-                )
-                engine._emit_event(
-                    "on_sin_inflicted",
-                    owner_idx,
-                    card=source_uid,
-                    target_player=int(target),
-                    amount=amount,
-                )
             return True
         if action == "inflict_sin_from_flag":
             flag_name = str(effect.flag or "").strip()
@@ -106,19 +72,6 @@ class RuntimeEffectsResourcesMixin:
 
             target = self._resolve_player_scope(owner_idx, effect.target_player or "opponent")
             engine.gain_sin(target, amount, source=owner_idx)
-            if amount > 0:
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(target)}"] = amount
-                engine.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"] = (
-                    amount if target == (1 - int(owner_idx)) else 0
-                )
-                engine._emit_event(
-                    "on_sin_inflicted",
-                    owner_idx,
-                    card=source_uid,
-                    target_player=int(target),
-                    amount=amount,
-                )
             engine.state.flags.pop(flag_name, None)
             return True
         if action == "inflict_sin_from_flag_scaled":
@@ -151,18 +104,6 @@ class RuntimeEffectsResourcesMixin:
                 if qty > 0:
                     amount = per_card * qty
                     engine.gain_sin(p_idx, amount, source=owner_idx)
-                    engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}"] = amount
-                    engine.state.flags[f"_runtime_last_inflicted_sin_by_{int(owner_idx)}_to_{int(p_idx)}"] = amount
-                    engine.state.flags[f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"] = (
-                        amount if int(p_idx) == (1 - int(owner_idx)) else 0
-                    )
-                    engine._emit_event(
-                        "on_sin_inflicted",
-                        owner_idx,
-                        card=source_uid,
-                        target_player=int(p_idx),
-                        amount=amount,
-                    )
             return True
         if action == "remove_sin_equal_to_stored_value":
             default_flag = f"_runtime_last_inflicted_sin_to_opponent_{int(owner_idx)}"

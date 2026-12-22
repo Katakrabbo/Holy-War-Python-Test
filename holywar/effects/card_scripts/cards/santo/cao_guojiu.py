@@ -13,23 +13,6 @@ BAXIAN_NAMES = [
     "Zhongli Quan",
 ]
 
-DISTINCT_4 = {
-    "controller_has_distinct_cards_gte": {
-        "zones": ["field"],
-        "owner": "me",
-        "card_filter": {"name_contains": "ba xian", "card_type_in": ["santo", "token"]},
-        "min_count": 4,
-    }
-}
-DISTINCT_6 = {
-    "controller_has_distinct_cards_gte": {
-        "zones": ["field"],
-        "owner": "me",
-        "card_filter": {"name_contains": "ba xian", "card_type_in": ["santo", "token"]},
-        "min_count": 6,
-    }
-}
-
 SCRIPT = {
     "on_play_mode": "auto",
     "on_enter_mode": "auto",
@@ -43,36 +26,21 @@ SCRIPT = {
             "target_names": BAXIAN_NAMES,
         }
     ],
-    "triggered_effects": [
-        {
-            "trigger": {
-                "event": "on_card_played",
-                "frequency": "each_time",
-                "condition": {
-                    "all_of": [
-                        {"event_card_owner": "opponent"},
-                        {"event_card_type_in": ["benedizione", "maledizione"]},
-                        DISTINCT_4,
-                    ]
-                },
-            },
-            "target": {"type": "source_card"},
-            "effect": {"action": "negate_next_activation", "target_player": "opponent"},
-        },
-        {
-            "trigger": {
-                "event": "on_card_played",
-                "frequency": "each_time",
-                "condition": {
-                    "all_of": [
-                        {"event_card_owner": "opponent"},
-                        DISTINCT_6,
-                    ]
-                },
-            },
-            "target": {"type": "source_card"},
-            "effect": {"action": "negate_next_activation", "target_player": "opponent"},
-        },
-    ],
-    "on_play_actions": [],
 }
+
+
+def block_activation(runtime, engine, reason, *, player_idx, uid, **_):
+    if reason:
+        return reason
+    enemy = engine.state.players[1-player_idx]
+    names = {engine.state.instances[key].effect_name for key in enemy.attack + enemy.defense if key}
+    if CARD_NAME not in names:
+        return None
+    count = len(names.intersection(BAXIAN_NAMES))
+    card_type = engine.state.instances[uid].definition.card_type.lower()
+    if count >= 6 or (count >= 4 and card_type in {"benedizione", "maledizione"}):
+        return f"{CARD_NAME} impedisce questa attivazione ({count} Ba Xian diversi)."
+    return None
+
+
+RULE_HOOKS = {"activation_block": block_activation}

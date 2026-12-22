@@ -451,6 +451,7 @@ def handle_saint_play(
     uid: str,
     zone: str | None,
     slot: int,
+    effect_target: str | None = None,
 ) -> ActionResult:
     player = engine.state.players[player_idx]
     card = engine.state.instances[uid]
@@ -483,7 +484,7 @@ def handle_saint_play(
     zone_label = "Attacco" if zone == "attack" else "Difesa"
     engine.state.log(f"{player.name} posiziona {card.definition.name} in {zone_label} {slot + 1}.")
 
-    play_msg = resolve_card_effect(engine, player_idx, uid, None)
+    play_msg = resolve_card_effect(engine, player_idx, uid, effect_target)
     if play_msg and "nessun effetto" not in str(play_msg).lower():
         engine.state.log(str(play_msg))
 
@@ -627,7 +628,7 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
         engine,
         player_idx,
         player.hand[hand_index],
-        target=placement_target,
+        target=_directives.get("effect", placement_target),
     )
     if not can_play:
         return ActionResult(False, reason or "Non puoi giocare questa carta.")
@@ -687,7 +688,7 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
 
     # Dispatch to the correct resolver branch based on card type, handling the specific logic for placing Saints/Tokens, Artifacts, Buildings, and resolving Innate effects, while also providing a fallback for unimplemented card types. This ensures that each card type is processed according to its specific rules and effects when played from hand.
     if ctype in SAINT_TYPES:
-        result = handle_saint_play(engine, player_idx, place_owner_idx, uid, zone, slot)
+        result = handle_saint_play(engine, player_idx, place_owner_idx, uid, zone, slot, _directives.get("effect"))
     elif ctype == "artefatto":
         result = handle_artifact_play(engine, player_idx, uid)
     elif ctype == "edificio":

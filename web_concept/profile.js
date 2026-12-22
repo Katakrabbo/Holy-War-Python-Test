@@ -22,9 +22,16 @@ const profiles=(()=>{
   try {
     const data=JSON.parse(localStorage.getItem(key));
     if(Number.isInteger(data?.avatar) && art[data.avatar] && Array.isArray(data.badges))
-      saved={avatar:data.avatar,badges:[...new Set(data.badges)].filter(i=>Number.isInteger(i) && i>=0 && i<22).slice(0,3)};
+      saved={avatar:data.avatar,badges:[...new Set(data.version===2?data.badges:[])].filter(i=>Number.isInteger(i) && i>=0 && i<49).slice(0,3)};
   } catch {}
-  const names=milestones([]);
+  const eloKey="holywar.rating.v1";
+  let rating={elo:0,peak:0};
+  try { Object.assign(rating,JSON.parse(localStorage.getItem(eloKey))); } catch {}
+  function updateRating(result){
+    if(!result) return;
+    rating={elo:result.after,peak:Math.max(rating.peak,result.before,result.after)};
+    localStorage.setItem(eloKey,JSON.stringify(rating));
+  }
   function portrait(id){
     const [religion,name,bg,fg,path]=art[id]||art[14];
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -41,8 +48,15 @@ const profiles=(()=>{
     const node=document.createElement("span");
     node.className="profile-badge";
     node.style.setProperty("--hue",String(id*137%360));
-    node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪"][id];
-    node.title=names[id]?.name||"";
+    if(id>=31){
+      const rank=ladder()[id-31];
+      node.classList.add("rank-badge");
+      node.textContent=["♜","♞","♝","♛","♦","♚","✵"][Math.floor((id-31)/3)+(id===48?1:0)]+(rank?.name.split(" ")[1]||"");
+      node.title=rank?.name||"";
+    } else {
+      node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪♠♣♥♦✶✹✴☄⚑"][id];
+      node.title=milestones([])[id]?.name||"";
+    }
     node.setAttribute("aria-label",node.title);
     return node;
   }
@@ -66,13 +80,15 @@ const profiles=(()=>{
   let draft;
   function refresh(){
     show($("#profile-preview"),draft);
+    $("#profile-elo").textContent=rating.elo+" ELO · "+ladder()[rankAt(rating.elo)].name;
+    $("#rank-distance").textContent=rankProgress(rating.elo);
     $("#badge-count").textContent=draft.badges.length+" / 3";
     $("#avatar-label").textContent=art[draft.avatar].slice(0,2).join(" · ");
     $$("#avatar-picker button").forEach((b,i)=>b.setAttribute("aria-pressed",String(i===draft.avatar)));
     $$("#badge-picker button").forEach(b=>{
       const selected=draft.badges.includes(Number(b.value));
       b.setAttribute("aria-pressed",String(selected));
-      b.disabled=!selected && draft.badges.length>=3;
+      b.disabled=b.dataset.locked==="true" || (!selected && draft.badges.length>=3);
     });
   }
   art.forEach(([religion,name],i)=>{
@@ -86,14 +102,19 @@ const profiles=(()=>{
   $("#menu-profile").onclick=async()=>{
     try {
       const earned=(await matchArchive.medals()).filter(m=>m.earned);
-      draft={avatar:saved.avatar,badges:saved.badges.filter(id=>earned.some(m=>m.id===id))};
+      const icons=ladder().map((r,i)=>({...r,id:31+i,earned:rating.peak>=r.floor}));
+      const items=earned.concat(icons);
+      draft={version:2,avatar:saved.avatar,badges:saved.badges.filter(id=>items.some(m=>m.id===id && m.earned))};
       $("#profile-name").value=ui.options.username;
-      $("#badge-picker").replaceChildren(...earned.map(m=>{
+      $("#badge-picker").replaceChildren(...items.map(m=>{
         const b=document.createElement("button");
         b.type="button";
         b.value=m.id;
-        b.title=m.name;
-        b.append(badge(m.id));
+        b.dataset.locked=String(!m.earned);
+        b.title=m.name+(m.earned?"":" · Richiede "+m.floor+" ELO");
+        const symbol=badge(m.id);
+        symbol.title=b.title;
+        b.append(symbol);
         b.onclick=()=>{
           if(draft.badges.includes(m.id)) draft.badges=draft.badges.filter(i=>i!==m.id);
           else if(draft.badges.length<3) draft.badges.push(m.id);
@@ -120,7 +141,9 @@ const profiles=(()=>{
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});
-  return {render,badge,current:()=>saved,resetBadges(){
+  return {render,badge,current:()=>({...saved,elo:rating.elo}),rating:()=>rating,updateRating,resetBadges(){
+    rating={elo:0,peak:0};
+    localStorage.removeItem(eloKey);
     saved.badges=[];
     localStorage.setItem(key,JSON.stringify(saved));
   }};

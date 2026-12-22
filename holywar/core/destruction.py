@@ -313,6 +313,7 @@ def destroy_saint_by_uid(
     else:
         engine.state.log(f"{inst.definition.name} (Token) viene distrutto.")
 
+    engine.note_destruction(board_owner_idx, cause, by_whom or engine.effect_source or source_uid_dbg)
     # Emit all relevant events for the destruction of the card, including specific events for battle destruction or effect destruction, as well as general events for any saint being defeated or destroyed, and then handle the actual removal of the card from the board and sending it to the graveyard or excommunicating it as needed. This ensures that all relevant events are emitted for the destruction of the card, allowing other effects to trigger in response, while also correctly handling the removal of the card from the board and its placement in the graveyard or excommunication zone based on the context of its destruction.
     engine._emit_event(
         "on_this_card_destroyed",
@@ -444,4 +445,8 @@ def destroy_any_card(engine: "GameEngine", owner_idx: int, uid: str) -> None:
     if ctype in {"santo", "token"}:
         destroy_saint_by_uid(engine, inst.owner, uid, cause="effect")
     else:
+        board_owner = next((i for i, p in enumerate(engine.state.players)
+                            if uid in p.artifacts or uid == p.building), None)
         engine.send_to_graveyard(owner_idx, uid)
+        if board_owner is not None and uid not in engine.state.players[board_owner].artifacts and engine.state.players[board_owner].building != uid:
+            engine.note_destruction(board_owner, "effect", engine.effect_source or engine.state.flags.get("_runtime_effect_source"))
