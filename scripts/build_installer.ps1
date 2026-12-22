@@ -250,6 +250,9 @@ if ((Get-Item -LiteralPath $WebViewBootstrapper).Length -lt 1MB) {
     throw "Il bootstrapper WebView2 scaricato non e valido: $WebViewBootstrapper"
 }
 
+$VersionFile = Join-Path $Root "dist\HolyWar\_internal\web_concept\version.txt"
+Set-Content -LiteralPath $VersionFile -Value $Version -Encoding ascii
+
 $InnoCandidates = @(
     @(
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),

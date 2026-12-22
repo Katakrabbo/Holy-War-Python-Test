@@ -100,7 +100,7 @@
             <div class="field-side-group">
               <span class="side-owner">Avversario</span>
               <div class="zone-stack" aria-label="Zone avversario">
-                <div class="zone-slot compact"><span>Deck</span><b>0</b></div>
+                <div class="zone-slot compact"><span>Reliquiario</span><b>0</b></div>
                 <button class="zone-slot compact inspectable-zone" data-zone-owner="opponent" data-zone-kind="graveyard"
                   data-deck-replacement="false" type="button"><span>Cimitero</span><b>0</b></button>
                 <button class="zone-slot compact inspectable-zone" data-zone-owner="opponent"
@@ -111,7 +111,7 @@
             <div class="field-side-group">
               <span class="side-owner">Tu</span>
               <div class="zone-stack" aria-label="Le tue zone">
-                <div class="zone-slot compact"><span>Deck</span><b>0</b></div>
+                <div class="zone-slot compact"><span>Reliquiario</span><b>0</b></div>
                 <button class="zone-slot compact inspectable-zone" data-zone-owner="player" data-zone-kind="graveyard"
                   data-deck-replacement="false" type="button"><span>Cimitero</span><b>0</b></button>
                 <button class="zone-slot compact inspectable-zone" data-zone-owner="player"
@@ -262,10 +262,28 @@
       <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
       <button class="button button-quiet" id="menu-achievements">Traguardi</button>
       <button class="button button-quiet" id="menu-history">Storico e replay</button>
+      <button class="button button-quiet" id="menu-profile">Profilo</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
       <button class="button button-danger" id="menu-close" type="button">Esci</button>
     </div>
+    <small id="game-version"></small>
+  </dialog>
+
+  <dialog id="profile-dialog" class="codex" aria-labelledby="profile-heading">
+    <form id="profile-form">
+      <div class="dialog-heading"><h2 id="profile-heading">Profilo</h2><button class="button" type="button" data-close-dialog>Indietro</button></div>
+      <div class="profile-layout">
+        <section><div id="profile-preview"></div>
+          <label class="setup-field">Nome giocatore<input required maxlength="28" id="profile-name"></label>
+          <h3>Medaglie <small id="badge-count"></small></h3>
+          <p>Completa un traguardo al grado massimo per ottenere la sua medaglia. Puoi esporne tre.</p>
+          <div id="badge-picker"></div>
+        </section>
+        <section><h3 id="avatar-label"></h3><div id="avatar-picker"></div></section>
+      </div>
+      <div class="confirm-actions"><button type="submit" class="button button-primary">Salva profilo</button></div>
+    </form>
   </dialog>
 
   <dialog id="deck-picker" class="codex" aria-labelledby="picker-heading">
@@ -361,7 +379,7 @@
       <label class="setup-field"><span>Durata delle attivazioni</span><select id="pref-spellTime"><option value="900">Breve</option><option value="1500">Normale</option><option value="2600">Lunga</option></select></label></section>
       <section><h3>Aspetto e accessibilità</h3>
       <label class="setup-field"><span>Carattere</span><select id="pref-font"><option value="roman">Romano</option><option value="book">Libro antico</option><option value="clear">Lineare</option><option value="original">Originale</option></select></label>
-      <label class="setup-field"><span>Stile dei pulsanti</span><select id="pref-theme"><option value="bronze">Bronzo</option><option value="frost">Ghiaccio</option><option value="grove">Bosco</option><option value="original">Originale</option></select></label>
+      <label class="setup-field"><span>Tema dell’interfaccia</span><select id="pref-theme"><option value="bronze">Bronzo</option><option value="frost">Ghiaccio</option><option value="grove">Bosco</option><option value="original">Originale</option></select></label>
       <label class="setup-field"><span>Movimento</span><select id="pref-motion"><option value="system">Segui il sistema</option><option value="reduced">Ridotto</option></select></label>
       <label class="setup-field"><span>Dettagli delle statistiche</span><select id="pref-tooltips"><option value="on">Al passaggio del mouse</option><option value="off">Disattivati</option></select></label>
       <div class="scenery">
@@ -637,7 +655,7 @@
     <div id="medals"></div>
   </dialog>
   <dialog id="result-dialog" aria-labelledby="outcome">
-    <p class="eyebrow" id="outcome-mode"></p><h2 id="outcome"></h2>
+    <div id="winner-avatar"></div><p class="eyebrow" id="outcome-mode"></p><h2 id="outcome"></h2>
     <p id="outcome-reason"></p><div id="outcome-score"></div>
     <p id="outcome-medals"></p>
     <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
@@ -721,6 +739,7 @@
         <span class="zone-preview-type" id="zone-preview-type">SANTO</span>
         <h3 id="zone-preview-name">Carta</h3>
         <div class="zone-preview-stats" id="zone-preview-stats"></div>
+        <div id="zone-preview-seal" aria-hidden="true"></div>
         <div class="zone-preview-effect">
           <small>EFFETTO</small>
           <p id="zone-preview-effect"></p>
@@ -786,6 +805,7 @@
   </dialog>
 
   <script src="card_faces.js"></script>
+  <script src="motion.js"></script>
   <script src="live.js"></script>
   <script src="staging.js"></script>
   <script src="interface.js"></script>
@@ -796,6 +816,7 @@
   <script src="catalogue.js"></script>
   <script src="achievements.js"></script>
   <script src="archive.js"></script>
+  <script src="profile.js"></script>
 </body>
 
 </html>

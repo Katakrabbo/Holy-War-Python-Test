@@ -80,7 +80,7 @@ function showOutcome(game) {
     row.append(role,name,score);
     return row;
   }));
-  $("#outcome-medals").textContent = "";
+  if ($("#outcome-medals").dataset.match !== game.match_id) $("#outcome-medals").textContent = "";
   $("#result-home").hidden = game.mode === "online";
   $("#result-dialog [data-close-dialog]").textContent = game.mode === "online" ? "Continua" : "Vedi campo";
   dialog.showModal();

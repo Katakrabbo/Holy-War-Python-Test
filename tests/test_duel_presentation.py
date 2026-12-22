@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from holywar.web import WebGameSession
+from holywar.multiplayer.service import MultiplayerService
 from holywar.effects.runtime import EffectSpec, runtime_cards
 
 
@@ -93,8 +94,11 @@ def test_winning_sin_is_credited_in_full(method):
         runtime_cards._apply_effect(engine, 0, source, [target], EffectSpec(action="decrease_faith", amount=6))
         engine.check_win_conditions()
     else:
+        expected = engine.state.players[1].attack[0]
         response = session.action({"type": "attack", "source": "a1", "target": "a1" if method == "battle" else None})
         assert response["ok"]
+        attack = next(e for e in response["game"]["events"] if e["kind"] == "attack")
+        assert attack["target"] == expected
     assert engine.state.winner == 0
     assert engine.state.players[1].sin == 101
     for viewer in (0, 1):
@@ -136,3 +140,45 @@ def test_surrender_is_distinct_from_normal_end():
     result = session.action({"type": "surrender"})["game"]
     assert result["surrendered"] == 0
     assert result["winner"] == 1
+
+
+def test_graveyard_top_and_covered_reliquary():
+    session = duel(["Sif", "Muninn"])
+    player = session.engine.state.players[0]
+    player.graveyard.extend(player.hand)
+    player.hand.clear()
+    for covered in (False, True, False):
+        session.engine.state.flags["deck_graveyard_merge_active"] = {"0": covered}
+        for viewer in (0, 1):
+            players = session.snapshot(viewer_idx=viewer)["game"]["players"]
+            view = players[viewer]
+            assert view["graveyard_acts_as_deck"] is covered
+            assert len(view["graveyard"]) == 2
+            if covered:
+                assert all(card.get("hidden") and "name" not in card for card in view["graveyard"])
+            else:
+                assert view["graveyard"][-1]["name"] == "Muninn"
+
+
+def test_online_portraits_and_badges_follow_seats():
+    service = MultiplayerService(duel([]))
+    service.profiles = {
+        "guest": {"role": "player2", "avatar": 8, "badges": [4, 4, 17, -1, 21, 22]},
+        "host": {"role": "player1", "avatar": 12, "badges": [1]},
+    }
+    for role, seat in (("player1", 0), ("player2", 1), ("spectator", 0)):
+        players = service._snapshot_for_role(role)["game"]["players"]
+        assert players[0]["index"] == seat
+        assert [(p["avatar"], p["badges"]) for p in sorted(players, key=lambda p: p["index"])] == [
+            (12, [1]), (8, [4, 17, 21])
+        ]
+
+
+def test_draw_counts_and_rejected_attacks():
+    session = duel([])
+    assert not session.action({"type": "attack", "source": "a1", "target": "a3"})["ok"]
+    assert not any(e["kind"] == "attack" for e in session.engine.table_events)
+    session.engine.draw_cards(0, 1)
+    view = session.snapshot(viewer_idx=1)["game"]["players"][1]
+    assert view["draw_counts"] == {"deck": 1, "graveyard": 0}
+    assert view["hand"][-1]["hidden"]

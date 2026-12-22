@@ -100,10 +100,10 @@ function presentActions(previous,game) {
   const events = (game.events || []).filter(e => e.seq > last && (!e.preparation || game.preparation));
   for (const event of events) {
     if (event.kind !== "play" || !["Benedizione","Maledizione"].includes(event.type)) {
-      if (event.kind !== "play" && !reduceMotion()) {
+      if (event.kind !== "play" && event.kind !== "attack" && !reduceMotion()) {
         const node = $(".battlefield [data-uid='" + CSS.escape(event.uid) + "']");
-        const dy = event.actor === game.viewer_index ? -24 : 24;
-        node?.animate([{filter:"brightness(1)"},{filter:"brightness(1.7)",translate:"0 "+(event.kind==="attack"?dy:0)+"px"},{filter:"brightness(1)"}],700);
+
+        node?.animate([{filter:"brightness(1)"},{filter:"brightness(1.7)"},{filter:"brightness(1)"}],700);
       }
       continue;
     }

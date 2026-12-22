@@ -73,8 +73,19 @@ class MultiplayerService:
         self.worker.start()
 
     @staticmethod
-    def _profile(payload: dict[str, Any]) -> dict[str, Any]:
+    def _cosmetics(payload: dict[str, Any]) -> dict[str, Any]:
+        avatar = payload.get("avatar")
+        badges = payload.get("badges")
+        ids = badges if isinstance(badges, list) else []
         return {
+            "avatar": avatar if type(avatar) is int and 0 <= avatar < 15 else 0,
+            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 22))[:3],
+        }
+
+    @classmethod
+    def _profile(cls, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **cls._cosmetics(payload),
             "name": str(payload.get("player_name") or "Pellegrino").replace("|", " ").strip()[:28] or "Pellegrino",
             "deck": str(payload.get("player_deck") or "").strip(),
             "chain_enabled": bool(payload.get("chain_enabled", True)),
@@ -117,6 +128,7 @@ class MultiplayerService:
             self.rematch_votes.clear()
             self.profiles = {
                 self.user_id: {
+                    **self._cosmetics(profile),
                     "name": profile["name"],
                     "role": None,
                     "deck": "",
@@ -307,9 +319,12 @@ class MultiplayerService:
             return self.session.snapshot()
 
     def _snapshot_for_role(self, role: str | None, *, ok: bool = True, message: str = "") -> dict[str, Any]:
-        if role in PLAYER_ROLES:
-            return self.session.snapshot(ok=ok, message=message, viewer_idx=PLAYER_ROLES[role])
-        return self.session.snapshot(ok=ok, message=message, viewer_idx=0, spectator=True)
+        data = self.session.snapshot(ok=ok, message=message, viewer_idx=PLAYER_ROLES.get(role, 0),
+                                     spectator=role not in PLAYER_ROLES)
+        by_seat = {PLAYER_ROLES[p["role"]]: p for p in self.profiles.values() if p.get("role") in PLAYER_ROLES}
+        for player in (data.get("game") or {}).get("players", []):
+            player.update(self._cosmetics(by_seat.get(player["index"], {})))
+        return data
 
     def request(self, operation: str, payload: dict[str, Any]) -> dict[str, Any]:
         if operation not in {"action", "decision", "play_options", "activate_options"}:
@@ -493,6 +508,7 @@ class MultiplayerService:
             if sender not in self.members:
                 self.members.append(sender)
             self.profiles[sender] = {
+                **self._cosmetics(profile),
                 "name": participant_name,
                 "role": auto_role,
                 "deck": "",

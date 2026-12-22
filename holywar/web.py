@@ -1231,6 +1231,7 @@ class WebGameSession:
         assert self.engine is not None
         player = self.engine.state.players[player_idx]
         promise = dict(self.engine.state.flags.get("deck_graveyard_merge_active", {}) or {})
+        covered = bool(promise.get(str(player_idx), False))
         attack_cards = [None] * len(player.attack) if hide_field else [self._card(uid) for uid in player.attack]
         defense_cards = [None] * len(player.defense) if hide_field else [self._card(uid) for uid in player.defense]
         if player_idx == self.engine.state.active_player:
@@ -1247,6 +1248,7 @@ class WebGameSession:
             "sin": player.sin,
             "inspiration": player.inspiration + player.temporary_inspiration,
             "deck_count": len(player.deck),
+            "draw_counts": dict(self.engine.draw_counts[player_idx]),
             "white_deck_count": len(player.white_deck),
             "hand_count": len(player.hand),
             "hand": [
@@ -1254,9 +1256,9 @@ class WebGameSession:
                 for uid in player.hand
             ],
             "field_hidden": hide_field,
-            "graveyard": [] if hide_field else [self._card(uid) for uid in player.graveyard],
+            "graveyard": [] if hide_field else [self._card(uid, hidden=covered) for uid in player.graveyard],
             "excommunicated": [] if hide_field else [self._card(uid) for uid in player.excommunicated],
-            "graveyard_acts_as_deck": bool(promise.get(str(player_idx), False)),
+            "graveyard_acts_as_deck": covered,
             "excommunicated_acts_as_deck": False,
             "attack": attack_cards,
             "defense": defense_cards,

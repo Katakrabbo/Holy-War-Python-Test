@@ -3,10 +3,10 @@ dialog:is(#deck-editor-dialog,#options-dialog,#setup-dialog,#online-browser-dial
   inset:0; margin:0; width:100vw; height:100dvh; max-width:none; max-height:none;
   padding:clamp(16px,3vh,36px) clamp(20px,4vw,86px);
   border:0; border-radius:0; box-shadow:none; overflow:auto;
-  background:linear-gradient(112deg,#080e1cf9 12%,#101930ed 58%,#14162ad9);
+  background:linear-gradient(112deg,color-mix(in srgb,var(--depth,#080e1c) 98%,transparent) 12%,color-mix(in srgb,var(--shade,#101930) 93%,transparent) 58%,color-mix(in srgb,var(--shade,#14162a) 85%,transparent));
 }
 dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
-  background:linear-gradient(90deg,#090f20 10%,#0b1325eb 40%,#0e122438 84%);
+  background:linear-gradient(90deg,var(--depth,#090f20) 10%,color-mix(in srgb,var(--shade,#0b1325) 92%,transparent) 40%,color-mix(in srgb,var(--shade,#0e1224) 22%,transparent) 84%);
   padding:clamp(36px,10vh,120px) 8vw;
 }
 #options-dialog::backdrop,#setup-dialog::backdrop,.codex::backdrop {background:transparent;backdrop-filter:none}
@@ -21,30 +21,30 @@ dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
 #deck-feedback {flex:1; margin:0 24px; text-align:right;max-height:46px;overflow:auto;color:#98efcb}
 #deck-feedback.error {color:#ffb1a6}
 #deck-editor-dialog .deck-workspace {grid-template-rows:auto auto minmax(180px,1fr) auto}
-#deck-editor-dialog .deck-library {background:#0b1425b8}
-#deck-editor-dialog .deck-saved-entry {background:#17233b;border-color:#374761; border-radius:3px}
+#deck-editor-dialog .deck-library {background:color-mix(in srgb,var(--shade,#0b1425) 72%,transparent)}
+#deck-editor-dialog .deck-saved-entry {background:var(--panel,#17233b);border-color:var(--edge,#374761); border-radius:3px}
 #deck-editor-dialog .deck-saved-entry.active {background:#383249;border-color:var(--gold);color:var(--gold-2)}
-#deck-editor-dialog .deck-saved-entry:hover {border-color:#ae9368}
-#deck-editor-dialog .deck-card-row {border-bottom:1px solid #ffffff0f; border-radius:0}
+#deck-editor-dialog .deck-saved-entry:hover {border-color:var(--trim,#ae9368)}
+#deck-editor-dialog .deck-card-row {border-bottom:1px solid color-mix(in srgb,var(--paper,#ffffff) 6%,transparent); border-radius:0}
 #deck-editor-dialog .deck-card-row-main strong {font:600 .94rem Georgia,serif}
 #deck-editor-dialog .deck-row-actions button {width:30px;height:30px}
-#deck-editor-dialog .deck-card-list,#deck-saved-list,.codex nav {scrollbar-color:#50617b transparent;scrollbar-width:thin}
+#deck-editor-dialog .deck-card-list,#deck-saved-list,.codex nav {scrollbar-color:var(--edge,#50617b) transparent;scrollbar-width:thin}
 #deck-editor-dialog .deck-card-info,#deck-rules {max-height:clamp(96px,15vh,185px); overflow:auto}
 #restore-decks,#find-deck {min-height:34px;margin-bottom:8px;font-size:.81rem;padding:6px 10px}
-#deck-stats {display:flex;align-items:center;gap:14px;background:#121e35;border-block:1px solid #36425b;padding:7px 14px;font-size:.8rem;color:#cbd6ef}
+#deck-stats {display:flex;align-items:center;gap:14px;background:var(--shade,#121e35);border-block:1px solid var(--edge,#36425b);padding:7px 14px;font-size:.8rem;color:var(--paper,#cbd6ef)}
 #deck-stats strong {color:var(--gold-2)}
 .curve {display:flex;gap:5px;flex:1;align-items:end}
-.curve span {text-align:center;flex:1;font-size:.72rem;background:linear-gradient(to top,#366077 var(--bar),#1c2a43 var(--bar));padding:4px 0;color:#ffefce}
-.curve b {display:block;color:white}
+.curve span {text-align:center;flex:1;font-size:.72rem;background:linear-gradient(to top,var(--edge,#366077) var(--bar),var(--panel,#1c2a43) var(--bar));padding:4px 0;color:var(--metal,#ffefce)}
+.curve b {display:block;color:var(--paper,white)}
 .book-layout {display:grid;grid-template-columns:minmax(210px,25%) 1fr;gap:4vw;max-width:1380px;margin:2vh auto}
 .codex nav {display:flex;flex-direction:column;gap:6px;max-height:72vh;overflow:auto}
 .codex nav button {text-align:left;white-space:normal;flex:none}
-.codex button[aria-current=true] {border-color:var(--gold);color:var(--gold-2);background:#352f40}
+.codex button[aria-current=true] {border-color:var(--gold);color:var(--gold-2);background:var(--raised,#352f40)}
 .codex article {min-width:0;max-width:900px;line-height:1.55;font-size:clamp(16px,1.3vw,21px);overflow-wrap:anywhere}
-.codex h3 {font:normal clamp(27px,2.4vw,38px) Georgia,serif;color:#ffe1ab;margin:10px 0}
-.codex article p {color:#d8e0ef}
+.codex h3 {font:normal clamp(27px,2.4vw,38px) Georgia,serif;color:var(--metal,#ffe1ab);margin:10px 0}
+.codex article p {color:var(--paper,#d8e0ef)}
 .codex article button {margin:4px 8px 4px 0}
-.codex .exercise {border-left:3px solid var(--gold);padding:10px 22px;background:#111c32e8;margin:18px 0}
+.codex .exercise {border-left:3px solid var(--gold);padding:10px 22px;background:color-mix(in srgb,var(--shade,#111c32) 91%,transparent);margin:18px 0}
 .codex progress {width:100%;accent-color:var(--gold)}
 .codex .correct {color:#8ceec1}
 .codex .retry {color:#ffbcab}
@@ -57,32 +57,32 @@ dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
  .main-menu-actions {gap:6px}
  #deck-editor-dialog .deck-editor-shell {min-height:565px}
 }#replay input {width:100%;accent-color:var(--gold)}
-.replay-side {background:#121f35;padding:12px;margin:10px 0;font-size:.88rem}
-.replay-side strong {color:#ffd69a}
+.replay-side {background:var(--shade,#121f35);padding:12px;margin:10px 0;font-size:.88rem}
+.replay-side strong {color:var(--metal,#ffd69a)}
 .replay-row {display:flex;align-items:center;gap:6px;margin-top:6px}
-.replay-row b {width:72px;color:#99aecb}
-.replay-row span {flex:1;background:#21314b;padding:6px;text-align:center;border-bottom:1px solid #827356}
-.hand-card.playable {border-color:#86dcbf;box-shadow:0 0 0 1px #74edcf66,0 6px 15px #05131e}
+.replay-row b {width:72px;color:var(--subtle,#99aecb)}
+.replay-row span {flex:1;background:var(--raised,#21314b);padding:6px;text-align:center;border-bottom:1px solid var(--trim,#827356)}
+.hand-card.playable {border-color:#86dcbf;box-shadow:0 0 0 1px #74edcf66,0 6px 15px var(--depth,#05131e)}
 .hand-card.unavailable:not(:hover,:focus-visible) {filter:saturate(.38) brightness(.77)}
-.game-card.attack-ready {border-bottom:3px solid #f1b266}
+.game-card.attack-ready {border-bottom:3px solid var(--trim,#f1b266)}
 .board .effect-ready {border:2px solid #83faba !important;box-shadow:0 0 13px #47eda863 !important}
 .board :is(.drop-valid,.effect-target) {outline:2px solid #91ffcf;outline-offset:1px;cursor:crosshair}
 .board .attack-target {outline:2px solid #ff9186}
-.board .target-selected {outline:3px solid #ffda7c}
+.board .target-selected {outline:3px solid var(--metal,#ffda7c)}
 @media(prefers-reduced-motion:no-preference) {
  .board :is(.drop-valid,.effect-target,.attack-target) {animation:signal 1s ease-in-out infinite alternate}
  .codex article {animation:page-in .22s ease-out}
 }
 @keyframes signal {to {filter:brightness(1.38);outline-offset:4px}}
 @keyframes page-in {from {opacity:.4;translate:0 6px}}
-#response-bar:not([hidden]) {display:flex;align-items:center;gap:12px;position:absolute;bottom:152px;left:2%;right:2%;z-index:16;padding:10px 14px;border:1px solid #d6af6b;background:#121b31f7;box-shadow:0 10px 32px #0009}
-#response-bar strong {color:#ffd799;white-space:nowrap}
+#response-bar:not([hidden]) {display:flex;align-items:center;gap:12px;position:absolute;bottom:152px;left:2%;right:2%;z-index:16;padding:10px 14px;border:1px solid var(--trim,#d6af6b);background:color-mix(in srgb,var(--shade,#121b31) 97%,transparent);box-shadow:0 10px 32px #0009}
+#response-bar strong {color:var(--metal,#ffd799);white-space:nowrap}
 #response-cards {display:flex;gap:6px;overflow-x:auto;flex:1}
 #response-bar .button {white-space:nowrap;padding:8px 12px}
 .board:has(#targeting-toolbar:not([hidden])) #response-bar {display:none}
 
 .inspector:has(#coaching:not([hidden])) {display:flex;flex-direction:column;overflow:auto}
-#coaching {background:#162944;padding:12px;border:1px solid #d5b77c;line-height:1.45}
+#coaching {background:var(--panel,#162944);padding:12px;border:1px solid var(--trim,#d5b77c);line-height:1.45}
 #coaching p {margin:8px 0}
 #coaching .button {padding:6px 12px}
 #coaching:not([hidden]) ~ .inspector-log {display:none}
@@ -90,5 +90,5 @@ dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
 #delete-selected {grid-column:1/-1;font-size:.81rem}
 #delete-decks-dialog {width:min(480px,95vw);padding:24px}
 #delete-decks-dialog ul {max-height:45vh;overflow:auto;list-style:none;padding:0}
-#delete-decks-dialog li {padding:8px;border-bottom:1px solid #354460;overflow-wrap:anywhere}
+#delete-decks-dialog li {padding:8px;border-bottom:1px solid var(--edge,#354460);overflow-wrap:anywhere}
 #delete-error,#delete-draft-warning {color:#ffb5a5}

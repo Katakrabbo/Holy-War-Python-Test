@@ -65,9 +65,11 @@ const matchArchive = (() => {
       .then(async () => {
         const games = (await access("getAll","stats")).reverse();
         const previous = milestones(games.filter(g=>g.id!==stats.id));
-        const unlocked = milestones(games).filter((m,i)=>m.earned && !previous[i].earned);
-        if (unlocked.length && $("#result-dialog").dataset.match === game.match_id)
-          $("#outcome-medals").textContent = "✦ " + unlocked.map(m=>m.name).join("  ·  ");
+        const unlocked = milestones(games).filter((m,i)=>m.rank > previous[i].rank);
+        if (unlocked.length && ui.state?.match_id === game.match_id) {
+          $("#outcome-medals").dataset.match = game.match_id;
+          $("#outcome-medals").textContent = "✦ " + unlocked.map(medalName).join("  ·  ");
+        }
       })
       .catch(() => setMessage("Salvataggio locale incompleto.",true));
     recording = null;
@@ -229,8 +231,8 @@ const matchArchive = (() => {
       }
       node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. In locale segui il giocatore 1. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
       reset.onclick = async () => {
-        if (!confirm("Azzerare statistiche e traguardi? Storico e replay saranno conservati.")) return;
-        try { await access("clear","stats"); await statistics(); }
+        if (!confirm("Azzerare statistiche, traguardi e medaglie del profilo? Storico e replay saranno conservati.")) return;
+        try { await access("clear","stats"); profiles.resetBadges(); await statistics(); }
         catch { pane.textContent = "Impossibile azzerare le statistiche."; }
       };
     } catch { pane.textContent = "Statistiche locali non disponibili."; }
@@ -247,5 +249,5 @@ const matchArchive = (() => {
     list();
   };
   panel.onclose = () => { clearInterval(timer); openMainMenu(); };
-  return {start,record,stop:()=>{ recording = null; }};
+  return {start,record,medals:async()=>milestones(await access("getAll","stats")),stop:()=>{ recording = null; }};
 })();

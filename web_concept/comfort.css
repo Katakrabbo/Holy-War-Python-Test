@@ -7,7 +7,7 @@
 #play-modes #menu-single-player {font:inherit}
 #menu-single-player::before {content:none}
 .main-menu-actions #menu-test-field {grid-column:auto}
-.main-menu-actions #menu-bug-report {position:fixed;left:2vw;bottom:1vh;color:#c0ccdf;min-height:32px}
+.main-menu-actions #menu-bug-report {position:fixed;left:2vw;bottom:1vh;color:var(--subtle,#c0ccdf);min-height:32px}
 .main-menu-actions #menu-close {grid-column:1/-1;justify-self:center;width:50%;background:#49212bc9;color:#ffbbb1;border:1px solid #954b53}
 .main-menu-actions #menu-close:hover {background:#77343c}
 @media(max-height:820px) {
@@ -23,45 +23,45 @@
 .effect-choice-list .choice-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;grid-column:1/-1;--tone:#89eaca}
 .choice-row.rival {--tone:#ffb5ad}
 .choice-row>strong {grid-column:1/-1;color:var(--tone);font-size:.77rem;letter-spacing:.07em;text-transform:uppercase}
-.choice-row>small {display:grid;place-items:center;color:#748299;border:1px dashed #354257;border-radius:6px}
+.choice-row>small {display:grid;place-items:center;color:var(--soft,#748299);border:1px dashed var(--raised,#354257);border-radius:6px}
 .choice-row .effect-choice {padding:7px;min-width:0;border-left:3px solid var(--tone)}
-.effect-choice-card small {color:#b5cbe6;margin:0 0 4px}
+.effect-choice-card small {color:var(--subtle,#b5cbe6);margin:0 0 4px}
 .choice-row .effect-choice-card small {color:var(--tone)}
 .effect-choice-card strong {white-space:normal;overflow-wrap:anywhere}
 .effect-choice:has(input:checked)::after {content:"✓";position:absolute;top:3px;right:5px;color:#93ffd6}
-.effect-choice:focus-within {outline:1px solid #f4d493;outline-offset:-2px}
+.effect-choice:focus-within {outline:1px solid var(--metal,#f4d493);outline-offset:-2px}
 .effect-choice[hidden] {display:none}
-.target-search {grid-column:1/-1;position:sticky;top:0;z-index:2;background:#111b30;color:white;padding:10px;border:1px solid #465574;border-radius:6px;width:100%}
+.target-search {grid-column:1/-1;position:sticky;top:0;z-index:2;background:var(--shade,#111b30);color:var(--paper,white);padding:10px;border:1px solid var(--edge,#465574);border-radius:6px;width:100%}
 
 /* Equipment and public actions */
-.board .equipment-count {position:absolute;top:2px;right:2px;background:#30234c;color:#ffdfa3;font:bold 12px Georgia;padding:2px 5px;border:1px solid #edc17a;border-radius:5px;z-index:5;box-shadow:-2px 2px #58417e,-4px 4px #221737}
-#equipment-list strong {display:block;color:#ffdb95;margin-top:8px;font-size:.86rem}
-#equipment-list p {border-bottom:1px solid #635238;padding-bottom:8px}
+.board .equipment-count {position:absolute;top:2px;right:2px;background:var(--raised,#30234c);color:var(--metal,#ffdfa3);font:bold 12px Georgia;padding:2px 5px;border:1px solid var(--trim,#edc17a);border-radius:5px;z-index:5;box-shadow:-2px 2px #58417e,-4px 4px var(--panel,#221737)}
+#equipment-list strong {display:block;color:var(--metal,#ffdb95);margin-top:8px;font-size:.86rem}
+#equipment-list p {border-bottom:1px solid var(--enamel,#635238);padding-bottom:8px}
 .action-zone {position:absolute;left:139px;width:clamp(100px,calc(var(--table-width) * .16 - 117px),160px);padding:8px;z-index:15;pointer-events:none;
-  color:#f8edcd;border:1px solid #8ce3c7;border-radius:8px;background:#101b30f7;box-shadow:0 6px 25px #0008}
+  color:var(--metal,#f8edcd);border:1px solid #8ce3c7;border-radius:8px;background:color-mix(in srgb,var(--shade,#101b30) 97%,transparent);box-shadow:0 6px 25px #0008}
 .action-zone:not([hidden]) {display:grid;justify-items:center;text-align:center;gap:6px}
 .action-zone.rival {top:6%;border-color:#e69498}
 .action-zone.own {bottom:10%}
-.action-zone small {font-size:11px;color:#b9c9e6}
+.action-zone small {font-size:11px;color:var(--subtle,#b9c9e6)}
 .action-zone strong {font: bold .94rem Georgia;overflow-wrap:anywhere}
 .action-zone .card-preview {display:grid;place-items:center;width:47px;height:66px;min-height:0;padding:2px;background:var(--pigment);border:1px solid var(--foil);border-radius:3px}
-#match-log .game-log li {border-left:2px solid #3b506d;padding:7px 8px}
+#match-log .game-log li {border-left:2px solid var(--edge,#3b506d);padding:7px 8px}
 #match-log .game-log li.entry {border-color:#85dcbe}
 #match-log .game-log li.loss {border-color:#ef9699}
-#match-log .game-log time {min-width:38px;color:#a6bfe0}
-#match-log .game-log li:first-child {background:#25334a;color:#fff4d6}
+#match-log .game-log time {min-width:38px;color:var(--subtle,#a6bfe0)}
+#match-log .game-log li:first-child {background:var(--raised,#25334a);color:var(--metal,#fff4d6)}
 
 /* Statistics */
 .record-grid,.record-columns {display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:14px 0}
-.record-grid div,.record-columns section {background:#152139dc;border:1px solid #384864;border-radius:10px;padding:18px;color:#bbcce5}
-.record-grid strong {display:block;color:#ffe1a3;font: bold clamp(18px,2vw,34px) Georgia;margin-top:10px}
+.record-grid div,.record-columns section {background:color-mix(in srgb,var(--panel,#152139) 86%,transparent);border:1px solid var(--edge,#384864);border-radius:10px;padding:18px;color:var(--subtle,#bbcce5)}
+.record-grid strong {display:block;color:var(--metal,#ffe1a3);font: bold clamp(18px,2vw,34px) Georgia;margin-top:10px}
 .record-columns {grid-template-columns:1fr 1.4fr}
-.record-columns h3 {color:#ffe1a3}
+.record-columns h3 {color:var(--metal,#ffe1a3)}
 .record-columns p {margin:8px 0}
-#records>p {font-size:14px;color:#b3c5db}
+#records>p {font-size:14px;color:var(--subtle,#b3c5db)}
 #records .win {color:#93e5c4}
 #records .loss {color:#ffaaa4}
 
 #response-bar strong {max-width:34%;overflow:hidden;text-overflow:ellipsis}
-.board .duel-card:has(.equipment-count) {box-shadow:2px 3px #8f6caa,4px 6px #30283e,0 6px 12px #0308168c}
-#equipment-list:not(:empty)::after {content:"EFFETTO BASE";display:block;margin:10px 0;color:#a6bad7;font-size:.7rem;letter-spacing:.1em}
+.board .duel-card:has(.equipment-count) {box-shadow:2px 3px #8f6caa,4px 6px var(--raised,#30283e),0 6px 12px color-mix(in srgb,var(--depth,#030816) 55%,transparent)}
+#equipment-list:not(:empty)::after {content:"EFFETTO BASE";display:block;margin:10px 0;color:var(--subtle,#a6bad7);font-size:.7rem;letter-spacing:.1em}

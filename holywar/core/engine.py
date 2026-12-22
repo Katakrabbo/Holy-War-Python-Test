@@ -56,6 +56,7 @@ class GameEngine:
         self.state = state
         # Public presentation data, separate from rule flags and private choices.
         self.table_events = []
+        self.draw_counts = [{"deck": 0, "graveyard": 0} for _ in range(2)]
         self.sin_inflicted = [0, 0]
         self.effect_controller = None
         self.stat_changes = {}
@@ -122,7 +123,7 @@ class GameEngine:
         inst.exhausted = False
 
     # Dispatches a gameplay event to the scripting runtime and aliases.
-    def record_table_action(self, kind: str, actor: int, uid: str) -> None:
+    def record_table_action(self, kind: str, actor: int, uid: str, *, target: str | None = None) -> None:
         inst = self.state.instances.get(uid)
         if inst is None:
             return
@@ -134,15 +135,17 @@ class GameEngine:
             self.state.log(f"T{self.state.turn_number} · {self.state.players[actor].name} attacca con {card.name}.")
         self.table_events.append({
             "seq": len(self.table_events) + 1, "actor": actor, "turn": self.state.turn_number,
-            "kind": kind, "uid": uid, "name": card.name, "type": card.card_type,
+            "kind": kind, "uid": uid, "target": target, "name": card.name, "type": card.card_type,
             "preparation": self.state.phase == "preparation",
         })
 
     def _emit_event(self, event: str, actor_idx: int, **payload) -> None:
         
-        if event in {"on_card_played", "on_attack_declared"}:
-            self.record_table_action("play" if event == "on_card_played" else "attack",
-                                     actor_idx, payload.get("card", ""))
+        if event == "on_card_played":
+            self.record_table_action("play", actor_idx, payload.get("card", ""))
+        elif event == "on_card_drawn":
+            source = "graveyard" if payload.get("from_zone") == "graveyard" else "deck"
+            self.draw_counts[actor_idx][source] += 1
         elif event == "on_player_equips_card":
             item = self.state.instances.get(payload.get("equipment"))
             host = self.state.instances.get(payload.get("target"))

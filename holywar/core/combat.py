@@ -209,6 +209,7 @@ def resolve_direct_attack(
 
     # Check if the attacker can attack based on its current state and any active effects.
     mark_attack_committed(engine, player_idx, attacker, defender_uid=None)
+    engine.record_table_action("attack", player_idx, attacker_uid, target=None)
     if engine._consume_attack_shield(defender_idx):
         engine.state.log(f"{defender_player.name} annulla il primo attacco ricevuto in questo turno.")
         return ActionResult(True, "Attacco annullato da effetto di scudo.")
@@ -276,6 +277,7 @@ def resolve_targeted_attack(
 
     # Check if the attacker can attack based on its current state and any active effects.
     mark_attack_committed(engine, player_idx, attacker, defender_uid=defender_uid)
+    engine.record_table_action("attack", player_idx, attacker_uid, target=defender_uid)
     if engine._consume_attack_shield(defender_idx):
         engine.state.log(f"{defender_player.name} annulla il primo attacco ricevuto in questo turno.")
         return ActionResult(True, "Attacco annullato da effetto di scudo.")

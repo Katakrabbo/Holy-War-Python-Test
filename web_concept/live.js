@@ -39,6 +39,7 @@ function showGameScreen() {
 }
 
 function hideGameScreen() {
+  duelMotion.stop();
   $(".app-shell").hidden = true;
 }
 
@@ -244,21 +245,42 @@ function updateSummary(selector, player) {
   meter.querySelector("progress").value = player.sin;
 }
 
+function drawPile(slot, count, top) {
+  slot.querySelector("b").textContent = count;
+  const face = document.createElement("span");
+  face.className = "pile-face";
+  face.setAttribute("aria-hidden", "true");
+  if (count > 1) face.classList.add("stacked");
+  if (!count) face.classList.add("vacant");
+  else if (!top || top.hidden) face.classList.add("card-back");
+  else {
+    const theme = cardTheme(top.type);
+    face.classList.add("card-preview", theme);
+    face.innerHTML = crestFor(theme);
+    const name = document.createElement("strong");
+    name.textContent = top.name;
+    face.append(name);
+    face.removeAttribute("aria-hidden");
+  }
+  slot.querySelector(".pile-face")?.remove();
+  slot.prepend(face);
+}
+
 function updateZoneButtons(player, owner) {
-  const values = {
-    graveyard: player.graveyard.length,
-    excommunicated: player.excommunicated.length
-  };
-  for (const [kind, count] of Object.entries(values)) {
-    const button = $(`.inspectable-zone[data-zone-owner="${owner}"][data-zone-kind="${kind}"]`);
-    button.querySelector("b").textContent = count;
-    const locked = kind === "graveyard" ? player.graveyard_acts_as_deck : player.excommunicated_acts_as_deck;
+  const rail = document.querySelector('.inspectable-zone[data-zone-owner="' + owner + '"]').parentElement;
+  drawPile(rail.querySelector(".zone-slot:first-child"), player.deck_count);
+  for (const button of rail.querySelectorAll(".inspectable-zone")) {
+    const kind = button.dataset.zoneKind;
+    const cards = player[kind];
+    const locked = Boolean(player[kind + "_acts_as_deck"] || player.field_hidden);
     button.dataset.deckReplacement = String(locked);
     button.classList.toggle("zone-locked", locked);
+    button.disabled = locked;
     button.setAttribute("aria-disabled", String(locked));
+    drawPile(button, cards.length, locked ? null : cards.at(-1));
+    const dialog = $("#zone-dialog");
+    if (locked && dialog.open && dialog.dataset.owner === owner && dialog.dataset.kind === kind) dialog.close();
   }
-  const deck = $(`.zone-stack[aria-label="${owner === "player" ? "Le tue zone" : "Zone avversario"}"] .zone-slot:not(.inspectable-zone) b`);
-  if (deck) deck.textContent = player.deck_count;
 }
 
 function renderEnemyHand(enemy) {
@@ -300,10 +322,11 @@ function captureTable() {
   return cards;
 }
 
-function animateTable(before) {
+function animateTable(before, skip) {
   if (reduceMotion()) return;
   const after = captureTable();
   for (const [uid, {node, rect}] of after) {
+    if (skip.has(uid)) continue;
     const old = before.get(uid);
     if (!old || old.node.dataset.token !== node.dataset.token) {
       const rival = !old && node.dataset.side === "opponent";
@@ -317,7 +340,7 @@ function animateTable(before) {
     }
   }
   for (const [uid,{node,rect}] of before) {
-    if (after.has(uid) || node.classList.contains("hand-card")) continue;
+    if (skip.has(uid) || after.has(uid) || node.classList.contains("hand-card")) continue;
     const ghost = node.cloneNode(true);
     ghost.inert = true;
     ghost.removeAttribute("data-uid");
@@ -363,9 +386,11 @@ function render(data) {
     button.style.setProperty("--arc", offset * offset * .45 + "px");
     return button;
   }));
+  profiles.render(ui.state);
+  const skip = duelMotion.run(previous, ui.state, oldCards, captureTable());
   presentActions(previous, ui.state);
   renderLog(ui.state.logs);
-  if (previous?.match_id === ui.state.match_id && previous?.viewer_index === ui.state.viewer_index) animateTable(oldCards);
+  if (previous?.match_id === ui.state.match_id && previous?.viewer_index === ui.state.viewer_index) animateTable(oldCards, skip);
 
   const active = ui.state.players[ui.state.active_player];
   $("#turn-label").textContent = ui.state.winner == null
@@ -424,7 +449,10 @@ function render(data) {
     if (selected) showCard(selected, $(`[data-uid="${CSS.escape(ui.selectedUid)}"]`));
   }
   renderRuntimeDecision(ui.state.decision);
-  showOutcome(ui.state);
+  if (ui.state.winner != null && duelMotion.remaining()) {
+    const final = ui.state;
+    setTimeout(() => { if (ui.state === final && !$(".app-shell").hidden) showOutcome(final); },duelMotion.remaining());
+  } else showOutcome(ui.state);
   const failed = data.ok === false && data.message?.startsWith("Errore durante la risoluzione");
   $("#retry-ai").hidden = !failed || !ui.state.ai_pending;
   clearTimeout(ui.aiTimer);
@@ -607,10 +635,6 @@ async function sendAction(payload) {
   try {
     const data = await api("/api/action", payload);
     render(data);
-    if (payload.type === "attack" && data.ok && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const attacker = $(".board [data-side=player][data-token='" + CSS.escape(payload.source) + "']");
-      attacker?.animate([{translate:"0 0"}, {translate:"0 -34px",filter:"brightness(1.7)"}, {translate:"0 0"}],220);
-    }
     setMessage(data.message, !data.ok);
     return data.ok;
   } catch (error) {
@@ -1000,6 +1024,8 @@ function zoneCards(owner, kind) {
 function showZoneDetail(card, button) {
   $$(".zone-card-entry.active").forEach(node => node.classList.remove("active"));
   button?.classList.add("active");
+  $("#zone-preview-seal").innerHTML = crestFor(cardTheme(card.type));
+  $("#zone-card-detail").scrollTop = 0;
   $("#zone-preview-type").textContent = card.type.toUpperCase();
   $("#zone-preview-name").textContent = card.name;
   $("#zone-preview-effect").textContent = card.effect || "Nessun testo effetto.";
@@ -1010,7 +1036,9 @@ function openZone(zone) {
   if (!ui.state || zone.dataset.deckReplacement === "true") return;
   const owner = zone.dataset.zoneOwner;
   const kind = zone.dataset.zoneKind;
-  const contents = zoneCards(owner, kind);
+  const contents = zoneCards(owner, kind).slice().reverse();
+  $("#zone-dialog").dataset.owner = owner;
+  $("#zone-dialog").dataset.kind = kind;
   $("#zone-dialog-owner").textContent = owner === "player" ? "LE TUE CARTE" : "CARTE AVVERSARIE";
   $("#zone-dialog-title").textContent = kind === "graveyard" ? "Cimitero" : "Carte scomunicate";
   $("#zone-dialog-summary").textContent = `${contents.length} ${contents.length === 1 ? "carta" : "carte"} in questa zona.`;
@@ -1027,10 +1055,11 @@ function openZone(zone) {
     contents.forEach((card, index) => {
       const item = document.createElement("li");
       const button = document.createElement("button");
-      item.style.setProperty("--stack-index", String(index + 1));
       button.className = "zone-card-entry";
       button.type = "button";
-      button.innerHTML = `<small>${card.type}</small><strong>${card.name}</strong>`;
+      button.innerHTML = crestFor(cardTheme(card.type)) + "<small></small><strong></strong>";
+      button.querySelector("small").textContent = (index === 0 ? "In cima · " : "") + card.type;
+      button.querySelector("strong").textContent = card.name;
       button.addEventListener("mouseenter", () => showZoneDetail(card, button));
       button.addEventListener("focus", () => showZoneDetail(card, button));
       button.addEventListener("click", () => {
@@ -1047,6 +1076,7 @@ function openZone(zone) {
     showZoneDetail(contents[0], list.querySelector("button"));
   }
   $("#zone-dialog").showModal();
+  list.scrollTop = 0;
 }
 
 $$(".inspectable-zone").forEach(zone => zone.addEventListener("click", () => openZone(zone)));
@@ -1851,6 +1881,7 @@ function updateSetupMode() {
 
 function onlineProfile() {
   return {
+    ...profiles.current(),
     player_name: ui.options?.username || $("#player-name").value,
     player_deck: preferredDeckId() || $("#player-deck").value,
     chain_auto: Boolean(ui.options?.chain_auto), chain_enabled: ui.options?.chain_enabled !== false
@@ -1929,7 +1960,7 @@ async function pollOnline() {
         showGameScreen();
         render(data);
       }
-      if (status.rematch_required && status.rematch_vote == null && !$("#rematch-dialog").open && !$("#result-dialog").open) {
+      if (status.rematch_required && status.rematch_vote == null && !duelMotion.remaining() && !$("#rematch-dialog").open && !$("#result-dialog").open) {
         $("#rematch-dialog").showModal();
       } else if ((!status.rematch_required || status.rematch_vote != null) && $("#rematch-dialog").open) {
         $("#rematch-dialog").close();

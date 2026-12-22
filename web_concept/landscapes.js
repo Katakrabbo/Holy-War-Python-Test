@@ -70,14 +70,15 @@
     ridge(160,34,ink+"ae",scene==="fjord");
     function tower(a,b,r) {
       box(a-r,b,2*r+1,190-b,ink);
-      box(a+r,b,1,180-b,mid);
-      for(let i=0;i<r*3;i++) box(a-i/3,b-r*3+i,1+2*i/3,1,ink);
+      for(const side of [-1,1]) box(a+side*r,b,1,171-b,mid);
+      for(let i=0;i<r*3;i++) box(a-round(i/3),b-r*3+i,1+2*round(i/3),1,ink);
       for(let j=-1;j<=1;j++) box(a+j*4,b+5+Math.abs(j)*3,1,13,low);
       box(a,b-r*3-8,1,10,ink);
       box(a-3,b-r*3-5,7,1,ink);
       for(let i=0;i<3;i++) box(a-r-2,b+23+i*14,2*r+5,2,ink);
     }
     if(scene==="abbey"){
+      box(x-61,154,123,40,ink);
       for(const side of [-1,1]) for(let i=0;i<3;i++) tower(x+side*(21+i*16),76+i*26,8);
       tower(x,99,15);
       orb(x,119,13,ink);
@@ -172,11 +173,32 @@
     }
     ridge(192,24,ink);
     for(let i=-47;i<=47;i++) box(x+i,170+Math.abs(i)*.27,1,64,ink);
+    if(scene==="abbey"){
+      // A continuous stone terrace beneath both outer buttresses.
+      for(let i=0;i<45;i++) box(x-64-i,181+i,129+i*2,1,i===0 || i===5?mid:ink);
+      for(let i=0;i<23;i++) box(x-9-i,171+i*2,19+i*2,1,i<12?mid:"#844258");
+      for(const side of [-1,1]) for(let i=0;i<6;i++) box(x+side*(36+i*5),190,2,12,high);
+    }
+    const forest="#070e1c";
     if(scene!=="sand") for(let j=0;j<190;j++){
       const a=rand()*w,b=220-rand()*Math.min(135,Math.abs(a-x)*.69);
-      if(Math.abs(a-x)<50) continue;
-      if(scene==="maya" || scene==="tree") orb(a,b,13,"#070e1c");
-      for(let i=0;i<72;i++) box(a,b+i,1+i*.25*rand(),1,"#070e1c");
+      if(Math.abs(a-x)<(scene==="abbey"?67:50)) continue;
+      box(a,b,2,240-b,forest);
+      if(scene==="maya"){
+        for(let i=-20;i<=20;i++) box(a+i,b+i*i*.036,1,3+rand()*5,forest);
+      } else if(scene==="tree" || scene==="mist"){
+        const flat=scene==="mist";
+        for(let i=0;i<4;i++) orb(a+rand()*20-10,b+i*(flat?6:3),flat?5:10,forest);
+      } else if(scene==="abyss"){
+        for(let i=0;i<58;i++) box(a-i*.16,b+i,1+i*.22,1,forest);
+      } else if(scene==="abbey"){
+        for(let i=0;i<60;i++) box(a-3*sin(i*.052),b+i,1+6*sin(i*.052),1,forest);
+      } else {
+        for(let i=0;i<72;i++){
+          const r=(i%16)*.28+i*.064;
+          box(a-r,b+i,2*r+1,1,forest);
+        }
+      }
     }
     ridge(217,19,"#070b17");
     for(let j=0;j<w*15;j++) box(rand()*w,rand()*240,1,1,"#00001813");
