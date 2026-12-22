@@ -2,7 +2,7 @@
 #define AppPublisher "Holy War Team"
 #define AppExeName "HolyWar.exe"
 #ifndef AppVersion
-  #define AppVersion "0.0.1"
+  #define AppVersion "0.0.2"
 #endif
 
 [Setup]
@@ -41,10 +41,17 @@ Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopi
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installazione di Microsoft WebView2..."; Flags: waituntilterminated; Check: not IsWebView2Installed
 Filename: "{app}\{#AppExeName}"; Description: "Avvia Holy War"; Flags: nowait postinstall skipifsilent; WorkingDir: "{app}"
 
+Filename: "{app}\{#AppExeName}"; Flags: nowait skipifnotsilent; WorkingDir: "{app}"; Check: IsGameUpdate
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Temp\HolyWar"
 
 [Code]
+function IsGameUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:HOLYWARUPDATE|0}') = '1';
+end;
+
 function IsWebView2Installed: Boolean;
 var
   Version: String;

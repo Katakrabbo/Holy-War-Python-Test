@@ -33,6 +33,7 @@ class MultiplayerService:
     def __init__(self, session: Any) -> None:
         self.match_ratings = [0, 0]
         self.finished_at: int | None = None
+        self.online_enabled = True
         self.session = session
         self.lock = threading.RLock()
         self.bridge: BridgeClient | None = None
@@ -60,6 +61,8 @@ class MultiplayerService:
         return self.role in {"host", "guest"} and self.lobby_id is not None
 
     def _ensure_online(self, display_name: str) -> None:
+        if not self.online_enabled:
+            raise BridgeError("Versione non verificata. Riapri il gioco con una connessione attiva.")
         if self.bridge is not None:
             return
         bridge = BridgeClient()
@@ -278,7 +281,7 @@ class MultiplayerService:
                 "is_host": user_id == self.owner_id,
             } for user_id, profile in self.profiles.items()]
             return {
-                "ok": True, "available": True, "connected": self.active,
+                "ok": True, "available": self.online_enabled, "connected": self.active,
                 "connection_role": self.role, "player_role": self.player_role,
                 "is_host": self.user_id is not None and self.user_id == self.owner_id,
                 "phase": self.phase, "message": self.message, "room_name": self.room_name,

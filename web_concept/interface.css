@@ -117,7 +117,12 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
   color:var(--metal);border-color:var(--trim);background:var(--enamel);
 }
 
-#game-version {position:fixed;bottom:1.6vh;left:50vw;transform:translateX(-50%);color:var(--muted);font-size:12px;letter-spacing:.1em;pointer-events:none}
+#version-footer {display:flex;align-items:center;gap:12px;position:fixed;bottom:1.6vh;left:50vw;transform:translateX(-50%);color:var(--muted);font-size:12px;letter-spacing:.1em;pointer-events:none}
+#main-menu-dialog #changelog-link {pointer-events:auto;background:none;border:0;box-shadow:none;padding:5px 0;min-height:0;width:auto;font:inherit;color:var(--metal);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#main-menu-dialog #changelog-link:hover {color:var(--paper)}
+#changelog-dialog {width:min(520px,88vw);padding:24px;color:var(--paper);background:var(--depth);border:1px solid var(--metal)}
+#changelog-dialog::backdrop {background:#080912bd}
+#changelog-body {max-height:52vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;text-align:left;margin-top:16px}
 #profile-form {max-width:980px;margin:auto}
 .profile-layout {display:grid;grid-template-columns:1fr 1.65fr;gap:22px}
 .profile-layout section {padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}

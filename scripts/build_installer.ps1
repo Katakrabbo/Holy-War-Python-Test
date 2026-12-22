@@ -1,5 +1,6 @@
 param(
-    [string]$Version = "0.0.1",
+    [string]$Version = "0.0.2",
+    [string]$Notes,
     [switch]$SkipPyInstaller,
     [switch]$SkipTests
 )
@@ -10,6 +11,15 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $Root
 
 $PythonExe = Join-Path $Root ".venv\Scripts\python.exe"
+$VersionFile = Join-Path $Root "dist\HolyWar\_internal\web_concept\version.txt"
+if (!$Notes -and $Version -eq (Get-Content web_concept\version.txt -Raw).Trim()) {
+    $Notes = (Get-Content web_concept\changelog.txt -Encoding UTF8 -Raw).Trim()
+}
+if (!$Notes) { $Notes = "Nessuna nota disponibile per questa versione." }
+function Set-PackagedRelease {
+    Set-Content -LiteralPath $VersionFile -Value $Version -Encoding ascii
+    [IO.File]::WriteAllText((Join-Path (Split-Path $VersionFile) "changelog.txt"), $Notes)
+}
 $PackagedExe = Join-Path $Root "dist\HolyWar\HolyWar.exe"
 if (-not (Test-Path -LiteralPath $PythonExe)) {
     $PythonLauncher = Get-Command py -ErrorAction SilentlyContinue
@@ -62,6 +72,7 @@ if (-not $SkipPyInstaller) {
         throw "Eseguibile non trovato dopo il build: $PackagedExe"
     }
 
+    Set-PackagedRelease
     Write-Host "Verifica dell'eseguibile senza Python o Node..."
     $Probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
     $Probe.Start()
@@ -123,6 +134,7 @@ elseif (-not (Test-Path -LiteralPath (Join-Path $Root "dist\HolyWar\HolyWar.exe"
     throw "-SkipPyInstaller richiede dist\HolyWar\HolyWar.exe gia esistente."
 }
 
+if ($SkipPyInstaller) { Set-PackagedRelease }
 $EosSdkSource = Join-Path $Root "multiplayer\eos-sdk\SDK\Source"
 $EosNativeDll = Join-Path $Root "multiplayer\eos-sdk\SDK\Bin\EOSSDK-Win64-Shipping.dll"
 if (-not (Test-Path -LiteralPath $EosSdkSource)) {
@@ -204,7 +216,7 @@ try {
         try {
             $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$MultiplayerSmokePort/api/multiplayer/status" -TimeoutSec 1
             $Config = Invoke-RestMethod -Uri "http://127.0.0.1:$MultiplayerSmokePort/api/config" -TimeoutSec 1
-            if ($Status.available -and $Config.application -eq "holywar") {
+            if ($null -ne $Status.available -and $Config.application -eq "holywar") {
                 $MultiplayerHealthy = $true
                 break
             }
@@ -252,9 +264,6 @@ $Signature = Get-AuthenticodeSignature -LiteralPath $WebViewBootstrapper
 if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') {
     throw 'Firma WebView2 non valida.'
 }
-$VersionFile = Join-Path $Root "dist\HolyWar\_internal\web_concept\version.txt"
-Set-Content -LiteralPath $VersionFile -Value $Version -Encoding ascii
-
 $InnoCandidates = @(
     @(
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),

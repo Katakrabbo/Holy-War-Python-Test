@@ -268,7 +268,17 @@
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
       <button class="button button-danger" id="menu-close" type="button">Esci</button>
     </div>
-    <small id="game-version"></small>
+    <small id="version-footer"><span id="game-version"></span>
+      <button id="changelog-link" type="button" aria-haspopup="dialog">Changelog</button>
+    </small>
+  </dialog>
+
+  <dialog id="changelog-dialog" aria-labelledby="changelog-title">
+    <div class="dialog-heading">
+      <h2 id="changelog-title">Changelog</h2>
+      <button type="button" class="button" data-close-dialog autofocus>Chiudi</button>
+    </div>
+    <div id="changelog-body" tabindex="0"></div>
   </dialog>
 
   <dialog id="profile-dialog" class="codex" aria-labelledby="profile-heading">

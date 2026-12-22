@@ -53,6 +53,7 @@ class WebGameSession:
     """Single local match shared by the local browser UI."""
 
     def __init__(self, cards_path: Path, seed: int | None = None, *, autoload: bool = True) -> None:
+        self.release_notes = ""
         self.cards = load_cards_json(cards_path)
         self.seed = seed
         self.rng = random.Random(seed)
@@ -545,6 +546,7 @@ class WebGameSession:
         opponent_default = self._resolve_deck_id(None, DEFAULT_AI_DECK, offset=1) if decks else ""
         return {
             "application": "holywar",
+            "release_notes": self.release_notes,
             "ladder": LADDER,
             "religions": available_religions(self.cards),
             "decks": decks,
@@ -2003,8 +2005,18 @@ def _run() -> None:
         for warning in register_premades_from_json(args.premades_json):
             print(f"Avviso deck: {warning}")
     static_dir = bundled_project_root() / "web_concept"
+    updater = None
+    if getattr(sys, "frozen", False):
+        from holywar.updates import DesktopUpdater
+
+        updater = DesktopUpdater(static_dir / "version.txt", appdata_dir())
+        if not updater.allow_start():
+            return
     session = WebGameSession(Path(args.cards_json), seed=args.seed, autoload=False)
     multiplayer = MultiplayerService(session)
+    if updater:
+        multiplayer.online_enabled = updater.online
+        session.release_notes = updater.notes
     settings_path = appdata_dir() / "options.json"
     user_settings: dict[str, Any] = {
         "username": "Pellegrino",
@@ -2080,13 +2092,6 @@ def _run() -> None:
             multiplayer.close()
         return
 
-    updater = None
-    if server and getattr(sys, "frozen", False) and not args.smoke_window:
-        from holywar.updates import DesktopUpdater
-
-        updater = DesktopUpdater(static_dir / "version.txt", appdata_dir())
-        updater.start()
-
     server_thread: threading.Thread | None = None
     if server is not None:
         server_thread = threading.Thread(target=server.serve_forever, name="holywar-local-server", daemon=True)
@@ -2100,8 +2105,6 @@ def _run() -> None:
         if server_thread is not None:
             server_thread.join(timeout=5)
         multiplayer.close()
-    if updater:
-        updater.install_on_exit()
 
 
 def main() -> None:

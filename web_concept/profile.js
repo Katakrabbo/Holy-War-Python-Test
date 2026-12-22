@@ -347,6 +347,18 @@ const profiles=(()=>{
     } catch(err){setMessage(err.message,true);}
   };
   dialog.onclose=openMainMenu;
+  $("#changelog-link").onclick=async()=>{
+    const popup=$("#changelog-dialog");
+    $("#changelog-title").textContent="Changelog "+$("#game-version").textContent;
+    const body=$("#changelog-body");
+    body.textContent=ui.config?.release_notes || "Caricamento...";
+    popup.showModal();
+    body.scrollTop=0;
+    if(!ui.config?.release_notes){
+      const notes=await fetch("changelog.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");
+      body.textContent=notes.trim() || "Nessuna nota disponibile per questa versione.";
+    }
+  };
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});

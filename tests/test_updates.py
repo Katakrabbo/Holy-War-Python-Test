@@ -32,7 +32,7 @@ def test_select_release():
 
 
 @pytest.mark.parametrize("payload", [b"exe", b"bad", b"xx", b"xxxx", None])
-def test_install_only_verified_update_on_exit(tmp_path, monkeypatch, payload):
+def test_mandatory_update_before_start(tmp_path, monkeypatch, payload):
     responses = iter([json.dumps(release()).encode(), payload])
 
     def fetch(*args, **kwargs):
@@ -47,11 +47,47 @@ def test_install_only_verified_update_on_exit(tmp_path, monkeypatch, payload):
     path = tmp_path / "version.txt"
     path.write_text("0.0.1")
     worker = updates.DesktopUpdater(path, tmp_path)
-    worker.run()
-    launch.assert_not_called()
-    worker.install_on_exit()
+    monkeypatch.setattr(updates, "_ask", lambda message, retry=False: not retry)
+    assert not worker.allow_start()
     assert launch.call_count == int(payload == b"exe")
-    if payload == b"exe":
-        worker.ready[0].write_bytes(b"bad")
-        worker.install_on_exit()
-        launch.assert_called_once()
+    assert worker.minimum.read_text() == "0.0.10"
+    monkeypatch.setattr(updates, "latest_release", Mock(side_effect=TimeoutError))
+    assert not updates.DesktopUpdater(path, tmp_path).allow_start()
+    assert launch.call_count == int(payload == b"exe")
+
+
+def test_offline_start_and_notes(tmp_path, monkeypatch):
+    path = tmp_path / "version.txt"
+    path.write_text("0.0.10")
+    monkeypatch.setattr(updates, "latest_release", Mock(side_effect=TimeoutError))
+    updater = updates.DesktopUpdater(path, tmp_path)
+    assert updater.allow_start() and not updater.online
+    monkeypatch.setattr(updates, "latest_release", lambda: dict(release(), body="Novita"))
+    assert updater.allow_start() and updater.online
+    assert updater.notes == "Novita"
+
+
+def test_refusal_and_missing_setup_block_even_after_deletion(tmp_path, monkeypatch):
+    path = tmp_path / "version.txt"
+    path.write_text("0.0.2")
+    response = Mock(side_effect=[None, release(), dict(release(), assets=[]), None])
+    monkeypatch.setattr(updates, "latest_release", response)
+    monkeypatch.setattr(updates, "_ask", Mock(return_value=False))
+    assert updates.DesktopUpdater(path, tmp_path).allow_start()
+    for _ in range(3):
+        assert not updates.DesktopUpdater(path, tmp_path).allow_start()
+
+
+def test_empty_release_list(monkeypatch):
+    error = updates.HTTPError("url", 404, "Not Found", {}, None)
+    monkeypatch.setattr(updates, "_get_json", Mock(side_effect=[error, []]))
+    assert updates.latest_release() is None
+
+
+def test_offline_disables_eos():
+    from holywar.multiplayer.service import MultiplayerService, BridgeError
+
+    service = MultiplayerService(None)
+    service.online_enabled = False
+    with pytest.raises(BridgeError):
+        service._ensure_online("Tester")

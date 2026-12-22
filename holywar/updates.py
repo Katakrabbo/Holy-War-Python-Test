@@ -1,10 +1,11 @@
 """Windows desktop updates from the public Holy War release channel."""
 import hashlib
+from http.client import HTTPException
 import json
 import re
 import subprocess
 import sys
-import threading
+from urllib.error import HTTPError
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -40,12 +41,36 @@ def checksum(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-class DesktopUpdater(threading.Thread):
+def _get_json(url):
+    with urlopen(Request(url, headers={"User-Agent": "HolyWar"}), timeout=6) as response:
+        return json.load(response)
+
+
+def latest_release():
+    try:
+        return _get_json(LATEST)
+    except HTTPError as exc:
+        # A deleted release and an inaccessible repository can both return 404.
+        if exc.code == 404 and _get_json(LATEST.removesuffix("/latest")) == []:
+            return None
+        raise
+
+
+def _ask(message, retry=False):
+    import ctypes
+
+    result = ctypes.windll.user32.MessageBoxW(
+        0, message, "Holy War - Aggiornamento obbligatorio", 0x15 if retry else 0x41)
+    return result == (4 if retry else 1)
+
+
+class DesktopUpdater:
     def __init__(self, version_file, data_dir):
-        super().__init__(daemon=True, name="holywar-updater")
-        self.version_file = version_file
+        self.current = version_file.read_text().strip()
         self.cache = data_dir / "updates"
-        self.ready = None
+        self.minimum = self.cache / "minimum.txt"
+        self.online = False
+        self.notes = ""
 
     def log(self, error):
         try:
@@ -53,39 +78,69 @@ class DesktopUpdater(threading.Thread):
         except OSError:
             pass
 
-    def run(self):
-        try:
-            self.cache.mkdir(parents=True, exist_ok=True)
-            current = self.version_file.read_text().strip()
-            with urlopen(Request(LATEST, headers={"User-Agent": "HolyWar"}), timeout=6) as response:
-                asset = select_asset(json.load(response), current)
-            if not asset:
-                return
-            name, url, digest, size = asset
-            setup = self.cache / name
-            if not setup.exists() or checksum(setup) != digest:
-                partial = setup.with_suffix(".part")
+    def allow_start(self):
+        required = self.minimum.read_text().strip() if self.minimum.exists() else self.current
+        while True:
+            release = None
+            try:
+                release = latest_release()
+                if release is not None:
+                    tag = release["tag_name"]
+                    if release["draft"] or release["prerelease"] or not tag.startswith("v"):
+                        raise ValueError("Invalid stable release")
+                    if version(tag[1:]) > version(required):
+                        required = tag[1:]
+                        self.cache.mkdir(parents=True, exist_ok=True)
+                        temp = self.minimum.with_suffix(".tmp")
+                        temp.write_text(required, encoding="ascii")
+                        temp.replace(self.minimum)
+                    if tag == "v" + self.current:
+                        self.notes = (release.get("body") or "").strip()
+                self.online = True
+            except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as error:
+                self.log(error)
+                release = None
+                self.online = False
+
+            if version(self.current) >= version(required):
+                return True
+            try:
+                if not release or release["tag_name"] != "v" + required:
+                    raise ValueError("Required release unavailable")
+                asset = select_asset(release, self.current)
+                if not asset:
+                    raise ValueError("Missing or invalid installer")
+                if not _ask(f"Holy War {self.current} richiede la versione {required}.\n\n"
+                            "Premi OK per scaricare e installare l'aggiornamento. "
+                            "Il gioco si riaprirà automaticamente. Annulla per uscire."):
+                    return False
+                self.install(asset)
+                return False
+            except (OSError, HTTPException, ValueError, TypeError, KeyError) as error:
+                self.log(error)
+                if not _ask(f"Serve Holy War {required} per giocare.\n"
+                            "Aggiornamento non disponibile o non verificato. "
+                            "Controlla la connessione e riprova, oppure annulla per uscire.", retry=True):
+                    return False
+
+    def install(self, asset):
+        name, url, digest, size = asset
+        setup = self.cache / name
+        if not setup.exists() or checksum(setup) != digest:
+            partial = setup.with_suffix(".part")
+            try:
                 with urlopen(url, timeout=30) as response, partial.open("wb") as out:
                     while chunk := response.read(1024 * 512):
                         if out.tell() + len(chunk) > size:
                             raise ValueError("Unexpected installer size")
                         out.write(chunk)
                 if partial.stat().st_size != size or checksum(partial) != digest:
-                    partial.unlink()
                     raise ValueError("Invalid installer")
                 partial.replace(setup)
-            self.ready = setup, digest
-        except Exception as error:
-            self.log(error)
-
-    def install_on_exit(self):
-        if not self.ready:
-            return
-        setup, digest = self.ready
-        try:
-            if checksum(setup) == digest:
-                subprocess.Popen([str(setup), "/SILENT", "/NORESTART", "/SUPPRESSMSGBOXES",
-                                  "/NOCLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS",
-                                  f"/DIR={Path(sys.executable).parent}"], cwd=setup.parent)
-        except OSError as error:
-            self.log(error)
+            finally:
+                partial.unlink(missing_ok=True)
+        if checksum(setup) != digest:
+            raise ValueError("Invalid installer")
+        subprocess.Popen([str(setup), "/SILENT", "/NORESTART", "/SUPPRESSMSGBOXES",
+                          "/NOCLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/HOLYWARUPDATE=1",
+                          f"/DIR={Path(sys.executable).parent}"], cwd=setup.parent)

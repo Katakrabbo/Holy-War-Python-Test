@@ -167,17 +167,22 @@ configurato per un account che possa pubblicare release.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\publish_release.ps1"
 ```
 
-Inserisci il numero senza v. Per la prima pubblicazione usa 0.0.1, poi ad esempio 0.0.2.
-Lo script controlla il commit remoto e il tag, esegue
-test e build e carica il setup in bozza. Pubblica solo dopo la verifica SHA-256.
+Inserisci il numero senza v e il testo del changelog. Per note su più righe, prepara
+`web_concept/changelog.txt` e `web_concept/version.txt` nello stesso commit. Se la versione
+corrisponde, premi Invio alla richiesta del changelog per usare il file.
+Lo script usa le stesse note per il setup e la release GitHub. Dopo i test e la build
+carica il setup in bozza e pubblica solo dopo la verifica SHA-256.
 In caso di errore di upload controlla le bozze su GitHub prima di riprovare.
-La versione scelta viene scritta nel pacchetto. La copia di sviluppo resta alla versione base.
 
 La prima installazione richiede il setup scaricato da GitHub Releases.
-Il desktop Windows installato controlla la release stabile Latest a ogni avvio.
-Se il download termina e supera il controllo SHA-256, il setup parte alla chiusura
-normale della finestra. Attendi che finisca prima di riaprire il gioco.
-Senza rete o se esci troppo presto il gioco riprova al prossimo avvio.
+Dalla 0.0.2 il desktop Windows controlla la release stabile Latest prima di aprire il gioco.
+Se trova una versione superiore, la memorizza in `%APPDATA%\HolyWar\updates\minimum.txt`.
+Si può aggiornare o uscire. Dopo la verifica SHA-256, il setup installa e riapre il gioco.
+Senza verifica di rete sono disponibili solo le partite locali e solo se non risulta
+un aggiornamento obbligatorio. Rimuovere una release non cancella il minimo già rilevato.
+In caso di problemi pubblica una correzione con un numero superiore.
+Il link Changelog mostra le note della versione installata, usando il testo GitHub
+se la release corrente corrisponde e altrimenti quello incluso nel setup.
 Diagnostica in `%APPDATA%\HolyWar\updates\error.log`.
 Il controllo si affida a GitHub e ai permessi di pubblicazione del repository.
 Le build precedenti prive di aggiornamento automatico richiedono il nuovo setup.

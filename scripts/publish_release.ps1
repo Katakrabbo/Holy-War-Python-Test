@@ -22,7 +22,12 @@ function Read-ReleaseCommit {
 $Head = Read-ReleaseCommit
 & ".\.venv\Scripts\python.exe" ".\scripts\check_release.py" --git-only --require-online
 if ($LASTEXITCODE -ne 0) { throw 'Verifica privacy o client EOS pubblico fallita.' }
-& "$PSScriptRoot\build_installer.ps1" -Version $Number
+$Notes = (Read-Host 'Changelog pubblico (Invio per usare web_concept/changelog.txt della versione corrente)').Trim()
+if (!$Notes -and $Number -eq (Get-Content web_concept\version.txt -Raw).Trim()) {
+    $Notes = (Get-Content web_concept\changelog.txt -Encoding UTF8 -Raw).Trim()
+}
+if (!$Notes) { throw 'Inserisci il changelog della nuova versione.' }
+& "$PSScriptRoot\build_installer.ps1" -Version $Number -Notes $Notes
 if ((Read-ReleaseCommit) -ne $Head) { throw 'Commit cambiato durante la build.' }
 & ".\.venv\Scripts\python.exe" ".\scripts\check_release.py" --git
 if ($LASTEXITCODE -ne 0) { throw 'Verifica privacy fallita. Nessun upload.' }
@@ -43,8 +48,8 @@ Test-ReleaseNumber
 $Name = "HolyWar-Setup-$Number.exe"
 $File = Join-Path $PWD "installer\dist\$Name"
 $Digest = 'sha256:' + (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
-$Body = @{tag_name=$Tag; target_commitish=$Head; name="Holy War $Tag"; draft=$true} | ConvertTo-Json
-$Draft = Invoke-RestMethod -MaximumRedirection 0 "$Api/releases" -Headers $Headers -Method Post -ContentType application/json -Body $Body
+$Body = @{tag_name=$Tag; target_commitish=$Head; name="Holy War $Tag"; body=$Notes; draft=$true} | ConvertTo-Json
+$Draft = Invoke-RestMethod -MaximumRedirection 0 "$Api/releases" -Headers $Headers -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($Body))
 Write-Host "Bozza su GitHub: $($Draft.html_url)"
 $Upload = "https://uploads.github.com/repos/$Repo/releases/$($Draft.id)/assets?name=$Name"
 $Asset = Invoke-RestMethod -MaximumRedirection 0 $Upload -Headers $Headers -Method Post -InFile $File -ContentType application/octet-stream

@@ -38,6 +38,7 @@ _internal/web_concept/achievements.js
 _internal/web_concept/archive.js
 _internal/web_concept/card_faces.js
 _internal/web_concept/catalogue.js
+_internal/web_concept/changelog.txt
 _internal/web_concept/citadel.js
 _internal/web_concept/comfort.css
 _internal/web_concept/comfort.js
