@@ -166,6 +166,9 @@ if (Test-Path -LiteralPath $BridgeOutput) {
     Remove-Item -LiteralPath $BridgeOutput -Recurse -Force
 }
 Write-Host "Pubblicazione del multiplayer EOS self-contained..."
+# The development bridge tests restore net8.0 without a Windows runtime target.
+& $DotnetExe restore $BridgeProject --runtime win-x64 -p:Configuration=Release -p:Platform=x64 -p:SelfContained=true
+if ($LASTEXITCODE -ne 0) { throw 'Ripristino del bridge Windows x64 fallito.' }
 & $DotnetExe clean $BridgeProject --configuration Release --runtime win-x64 -p:Platform=x64 -p:SelfContained=true
 if ($LASTEXITCODE -ne 0) { throw 'Pulizia del bridge fallita.' }
 & $DotnetExe publish $BridgeProject `
