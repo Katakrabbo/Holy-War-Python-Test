@@ -365,6 +365,7 @@
     <div class="dialog-heading"><div><p class="eyebrow">SALA D'ATTESA</p><h2 id="online-room-title">Stanza</h2></div></div>
     <ol id="room-progress"><li>01 · Posti</li><li>02 · Mazzi</li><li>03 · Duello</li></ol>
     <div><p id="room-guidance"></p><strong id="room-error" role="alert"></strong></div><p class="online-status" id="room-status">In attesa dei partecipanti...</p>
+    <div id="waiting-profiles"></div>
     <div class="role-grid">
       <button class="role-slot" data-room-role="player1" type="button"><strong>Giocatore 1</strong><span id="role-player1">Libero</span></button>
       <button class="role-slot" data-room-role="player2" type="button"><strong>Giocatore 2</strong><span id="role-player2">Libero</span></button>
@@ -675,9 +676,9 @@
     <button class="button button-primary" id="result-home">Menu principale</button></div>
   </dialog>
   <dialog id="player-details" aria-labelledby="inspected-name">
-    <div class="dialog-heading"><div><small class="eyebrow">PROFILO</small><h2 id="inspected-name"></h2></div>
+    <div class="dialog-heading"><div><small class="eyebrow">PROFILO</small></div>
       <button class="button button-quiet" data-close-dialog>Indietro</button></div>
-    <div class="inspected-header"><div id="inspected-avatar"></div><strong id="inspected-current"></strong><div id="inspected-best"></div></div>
+    <div class="inspected-header"><div id="inspected-avatar"></div><h2 id="inspected-name"></h2><div id="inspected-current"></div><div id="inspected-best"></div></div>
     <p id="inspect-status" role="status"></p>
     <div class="collection-body">
       <section><h3>Medaglie <small id="collection-total"></small></h3><div id="collection-medals"></div></section>

@@ -1,5 +1,12 @@
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let resolve;
+  window.splashDone = new Promise(done=>{resolve=done;});
+  function finish(){
+    if(!canvas.isConnected) return;
+    canvas.remove();
+    resolve();
+  }
   const canvas = document.createElement("canvas");
   canvas.width = 320;
   canvas.height = 180;
@@ -36,7 +43,7 @@
   const start = performance.now();
   function frame(now) {
     const t = now-start, hit = Math.max(0,t-550);
-    if (t >= 1850 || !canvas.isConnected) return canvas.remove();
+    if (t >= 1850 || !canvas.isConnected) return finish();
     box(0,0,320,180,"#100e20");
     for (let i=0;i<60;i++) box(i*73%320,i*i*7%127,1,1,"#a3866a");
     for (let i=0;i<40;i++) {
@@ -62,10 +69,14 @@
       c.fillText("HOLY WAR",160,139);
       c.globalAlpha = 1;
     }
-    canvas.style.opacity = Math.min(1,(1850-t)/300);
+    if(t>1610){
+      c.globalAlpha=Math.min(1,(t-1610)/240);
+      box(0,0,320,180,"#100e20");
+      c.globalAlpha=1;
+    }
     requestAnimationFrame(frame);
   }
-  canvas.onclick = () => canvas.remove();
-  setTimeout(() => canvas.remove(),2200);
+  canvas.onclick = finish;
+  setTimeout(finish,2200);
   requestAnimationFrame(frame);
 })();

@@ -49,6 +49,8 @@ class MultiplayerService:
         self.local_profile: dict[str, Any] = {}
         self.profiles: dict[str, dict[str, Any]] = {}
         self.room_name = ""
+        self._last_listing = None
+        self._hello = None
         self._password = ""
         self.password_protected = False
         self.remote_snapshot: dict[str, Any] | None = None
@@ -87,6 +89,7 @@ class MultiplayerService:
         rating = rating if type(rating) is int and rating >= 0 else 0
         peak = payload.get("peak")
         reached = payload.get("reached")
+        current = payload.get("currentReached")
         avatar = payload.get("avatar")
         badges = payload.get("badges")
         ids = badges if isinstance(badges, list) else []
@@ -94,6 +97,7 @@ class MultiplayerService:
             "elo": rating,
             "peak": max(peak, rating) if type(peak) is int else rating,
             "reached": reached if type(reached) is int and 0 < reached < 8640000000000000 else None,
+            "currentReached": current if type(current) is int and 0 < current < 8640000000000000 else None,
             "avatar": avatar if type(avatar) is int and 0 <= avatar < 33 else 0,
             "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 31))[:3],
         }
@@ -148,13 +152,14 @@ class MultiplayerService:
         }
 
     def find_lobbies(self, payload: dict[str, Any]) -> dict[str, Any]:
-        profile = self._profile(payload)
-        self._ensure_online(profile["name"])
-        if self.active:
-            return {"ok": True, "rooms": []}
-        assert self.bridge is not None
-        result = dict(self.bridge.request("find_lobbies", timeout=30) or {})
-        return {"ok": True, "rooms": list(result.get("rooms", []))}
+        with self.lock:
+            profile = self._profile(payload)
+            self._ensure_online(profile["name"])
+            if self.active:
+                return {"ok": True, "rooms": []}
+            assert self.bridge is not None
+            result = dict(self.bridge.request("find_lobbies", timeout=30) or {})
+            return {"ok": True, "rooms": list(result.get("rooms", []))}
 
     def host(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -172,6 +177,7 @@ class MultiplayerService:
                     "roomName": room_name,
                     "passwordProtected": bool(password),
                     "playerNames": profile["name"],
+                    "playerRanks": self._listing_ranks([profile]),
                 }) or {})
             except Exception:
                 # The SDK may have joined before a later step failed.
@@ -180,7 +186,7 @@ class MultiplayerService:
             self.lobby_id = str(created.get("lobbyId") or "")
             self.owner_id = str(created.get("ownerId") or self.user_id)
             self.role, self.player_role, self.phase = "host", None, "waiting"
-            self.message = "Stanza creata. Scegli un ruolo quando entra un altro giocatore."
+            self.message = "Stanza creata. Scegli il tuo posto."
             self.members = [self.user_id] if self.user_id else []
             self.local_profile, self.room_name = {**profile, **self._collection(payload)}, room_name
             self._password, self.password_protected = password, bool(password)
@@ -228,7 +234,9 @@ class MultiplayerService:
                     raise BridgeError("EOS non ha comunicato il proprietario della stanza.")
                 if self.owner_id not in self.members:
                     self.members.append(self.owner_id)
-                self._send_message({"kind": "hello", "profile": profile, "password": str(payload.get("password") or "")}, self.owner_id)
+                self._hello = {"kind": "hello", "profile": profile, "password": str(payload.get("password") or "")}
+                self._hello_start = self._hello_sent = time.monotonic()
+                self._send_message(self._hello, self.owner_id)
             except Exception:
                 # The SDK may have joined before a later step failed.
                 self.leave()
@@ -256,6 +264,7 @@ class MultiplayerService:
                 pending.result = {"ok": False, "message": "Stanza abbandonata."}
                 pending.event.set()
             self._fragments.clear()
+            self._hello = self._last_listing = None
             self.room_name = self._password = ""
             self.password_protected = False
             self.local_profile = {}
@@ -270,9 +279,25 @@ class MultiplayerService:
     def _peer_ids(self) -> list[str]:
         return [member for member in self.members if member and member != self.user_id]
 
+    def _retry_join(self):
+        if not self._hello or self.phase != "authenticating":
+            return
+        now = time.monotonic()
+        if now - self._hello_start >= 20:
+            self._hello = None
+            self.phase, self.message = "rejected", "L'host non risponde. Riprova a entrare."
+        elif now - self._hello_sent >= 2:
+            self._hello_sent = now
+            try:
+                self._send_message(self._hello, self.owner_id)
+            except BridgeError:
+                self.message = "Riconnessione con l'host..."
+
     def status(self) -> dict[str, Any]:
         with self.lock:
+            self._retry_join()
             participants = [{
+                **self._cosmetics(profile),
                 "id": user_id,
                 "name": str(profile.get("name") or "Giocatore"),
                 "role": profile.get("role"),
@@ -306,9 +331,10 @@ class MultiplayerService:
                 "cards": [{"name": name, "qty": qty} for name, qty in deck["cards"]],
             }}
         if self.role == "host":
-            result = self._apply_room_action(self.user_id or "", action, payload)
-            self._broadcast_room()
-            return result
+            with self.lock:
+                result = self._apply_room_action(self.user_id or "", action, payload)
+                self._broadcast_room()
+                return result
         if not self.owner_id:
             raise ValueError("Host della stanza non disponibile.")
         if action == "rematch" and self.user_id:
@@ -376,6 +402,8 @@ class MultiplayerService:
             elif action == "start":
                 if user_id != self.owner_id:
                     raise ValueError("Solo l'host puo avviare la partita.")
+                if self.phase != "deck_select":
+                    raise ValueError("La fase di scelta dei mazzi non e attiva.")
                 self._start_match()
             elif action == "rematch":
                 if self.phase != "rematch" or profile.get("role") not in PLAYER_ROLES:
@@ -404,7 +432,10 @@ class MultiplayerService:
             for p in last.get("players", []):
                 if "rating" in p:
                     profile = self.profiles[players[p["index"]]]
+                    before = profile["elo"]
                     profile["elo"] = p["rating"]["after"]
+                    if any((before >= r["floor"]) != (profile["elo"] >= r["floor"]) for r in LADDER):
+                        profile["currentReached"] = self.finished_at or int(time.time()*1000)
                     if profile["elo"] > profile.get("peak", 0):
                         if any(profile.get("peak", 0) < r["floor"] <= profile["elo"] for r in LADDER):
                             profile["reached"] = self.finished_at or int(time.time()*1000)
@@ -524,6 +555,7 @@ class MultiplayerService:
 
     def _public_room(self) -> dict[str, Any]:
         return {"room_name": self.room_name, "phase": self.phase, "participants": [{
+            **self._cosmetics(p),
             "id": uid, "name": p.get("name"), "role": p.get("role"), "ready": bool(p.get("ready")),
             "is_host": uid == self.owner_id, "rematch_vote": self.rematch_votes.get(uid),
         } for uid, p in self.profiles.items()]}
@@ -532,15 +564,34 @@ class MultiplayerService:
         if self.role != "host":
             return
         room = self._public_room()
-        for peer in self._peer_ids():
-            self._send_message({"kind": "room_state", "room": room}, peer)
+        for peer in list(self.profiles):
+            if peer != self.user_id:
+                try:
+                    self._send_message({"kind": "room_state", "room": room}, peer)
+                except BridgeError as exc:
+                    self.message = f"Invio stato stanza non riuscito: {exc}"
         self._update_listing("started" if self.phase in {"playing", "rematch"} else self.phase)
+
+    @staticmethod
+    def _listing_ranks(players):
+        return "|".join(f"{p.get('elo', 0)},{p.get('peak', 0)}" for p in players)
 
     def _update_listing(self, phase: str) -> None:
         if self.role != "host" or self.bridge is None or not self.lobby_id:
             return
         names = "|".join(str(p.get("name") or "") for p in self.profiles.values())
-        self.bridge.request("update_lobby", {"roomName": self.room_name, "passwordProtected": self.password_protected, "phase": phase, "playerNames": names}, timeout=20)
+        listing = {
+            "roomName": self.room_name, "passwordProtected": self.password_protected,
+            "phase": phase, "playerNames": names, "playerRanks": self._listing_ranks(self.profiles.values()),
+        }
+        if listing != self._last_listing:
+            try:
+                self.bridge.request("update_lobby", listing, timeout=20)
+                self._last_listing = listing
+            except BridgeError:
+                # The seat change already succeeded. Retry the public metadata on the next broadcast.
+                self.message = "Aggiornamento lista stanze in attesa."
+
 
     def _send_message(self, message: dict[str, Any], peer_id: str) -> None:
         if self.bridge is None:
@@ -570,6 +621,7 @@ class MultiplayerService:
     def _handle_bridge_event(self, event: dict[str, Any]) -> None:
         event_type, payload = str(event.get("type") or ""), dict(event.get("payload") or {})
         if event_type == "bridge_closed":
+            self.bridge = None
             self.phase, self.message = "error", str(event.get("error") or "Connessione EOS interrotta.")
             return
         if event_type == "lobby_updated":
@@ -580,6 +632,11 @@ class MultiplayerService:
             if self.role == "guest" and self.owner_id and self.owner_id not in members:
                 self.phase, self.message = "return_browser", "L'host ha chiuso la stanza."
             elif self.role == "host":
+                # Initiate the P2P connection once EOS confirms membership. An
+                # earlier inbound connection may have arrived before this event.
+                for uid in set(members) - previous - set(self.profiles):
+                    if uid != self.user_id:
+                        self._send_message({"kind": "welcome"}, uid)
                 for user_id in previous - set(members):
                     self._remove_participant(user_id)
             return
@@ -616,10 +673,23 @@ class MultiplayerService:
 
     def _handle_message(self, sender: str, message: dict[str, Any]) -> None:
         kind = str(message.get("kind") or "")
+        if kind in {"room_state", "join_rejected", "welcome", "start", "state"} and sender != self.owner_id:
+            return
+        if kind == "welcome" and self.role == "guest" and self._hello:
+            self._hello_sent = time.monotonic()
+            self._send_message(self._hello, sender)
+            return
         if kind == "hello" and self.role == "host":
             profile = dict(message.get("profile") or {})
             if str(message.get("password") or "") != self._password:
                 self._send_message({"kind": "join_rejected", "message": "Password della stanza errata."}, sender)
+                return
+            if sender in self.profiles:
+                if self.phase in {"playing", "rematch"}:
+                    with self.session.lock:
+                        snapshot = self._snapshot_for_role(self.profiles[sender].get("role"))
+                    self._send_message({"kind": "state", "snapshot": snapshot}, sender)
+                self._send_message({"kind": "room_state", "room": self._public_room()}, sender)
                 return
             participant_name = str(profile.get("name") or "Giocatore").replace("|", " ").strip()[:28] or "Giocatore"
             normalized_name = participant_name.casefold()
@@ -650,14 +720,24 @@ class MultiplayerService:
                 "chain_enabled": bool(profile.get("chain_enabled", True)),
                 "chain_auto": bool(profile.get("chain_auto", False)),
             }
+            if self.phase in {"playing", "rematch"}:
+                with self.session.lock:
+                    snapshot = self._snapshot_for_role("spectator")
+                self._send_message({"kind": "start", "snapshot": snapshot}, sender)
             self.message = "Un giocatore e entrato nella stanza."
             self._broadcast_room()
             return
-        if kind == "join_rejected" and self.role == "guest":
+        if kind == "join_rejected" and self.role == "guest" and self.phase == "authenticating":
+            self._hello = None
             self.phase, self.message = "rejected", str(message.get("message") or "Accesso rifiutato.")
             return
         if kind == "room_state" and self.role == "guest":
             room = dict(message.get("room") or {})
+            if self.phase in {"rejected", "return_browser"}:
+                return
+            if not any(item.get("id") == self.user_id for item in room.get("participants", []) if isinstance(item, dict)):
+                return
+            self._hello = None
             self.room_name, self.phase = str(room.get("room_name") or self.room_name), str(room.get("phase") or "waiting")
             self.profiles = {str(item["id"]): dict(item) for item in room.get("participants", []) if isinstance(item, dict) and item.get("id")}
             self.player_role = self.profiles.get(self.user_id or "", {}).get("role")
@@ -669,6 +749,7 @@ class MultiplayerService:
         if kind in {"start", "state"} and self.role == "guest":
             snapshot = message.get("snapshot")
             if isinstance(snapshot, dict):
+                self._hello = None
                 self.remote_snapshot = snapshot
                 if self.phase != "rematch":
                     self.phase = "playing"

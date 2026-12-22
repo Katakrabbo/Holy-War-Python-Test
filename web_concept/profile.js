@@ -31,7 +31,9 @@ const profiles=(()=>{
     if(!result) return;
     const peak=Math.max(rating.peak,result.before,result.after);
     const reached=rankAt(peak)>rankAt(rating.peak) || (!rating.reached && !rankAt(peak))?Date.now():rating.reached;
-    rating={elo:result.after,peak,reached};
+    const currentReached=rankAt(result.before)!==rankAt(result.after) || (!rating.currentReached && !rankAt(result.after))
+      ? Date.now() : rating.currentReached;
+    rating={elo:result.after,peak,reached,currentReached};
     localStorage.setItem(eloKey,JSON.stringify(rating));
   }
   // Each division has its own palette, engraving and inset jewel.
@@ -90,10 +92,10 @@ const profiles=(()=>{
     return node;
   }
   function show(node,profile){
-    node.replaceChildren(portrait(profile.avatar));
+    node.replaceChildren(portrait(profile.avatar??0));
     const row=document.createElement("span");
     row.className="badge-row";
-    row.append(...profile.badges.filter(i=>i<31).map(badge));
+    row.append(...(profile.badges||[]).slice(0,3).filter(i=>i<31).map(badge));
     node.append(row);
   }
   const day=stamp=>new Date(stamp).toLocaleDateString("it-IT");
@@ -112,15 +114,57 @@ const profiles=(()=>{
     catch { return {medals:saved.badges,history:[]}; }
   }
   async function restorePeakDate(){
-    if(rating.reached) return;
-    const floor=ladder()[rankAt(rating.peak)].floor;
+    if(rating.reached && rating.currentReached) return;
     try {
-      const first=(await matchArchive.stats()).find(g=>g.mode==="online" && g.rating && (!floor || g.rating.before<floor) && g.rating.after>=floor);
-      if(first && !rating.reached) {
-        rating.reached=first.endedAt??first.id+first.duration;
-        localStorage.setItem(eloKey,JSON.stringify(rating));
-      }
-    } catch { /* Older installations may have only the saved rating. */ }
+      const {history}=await collection();
+      const entered=([,before,after])=>rankAt(before)!==rankAt(after);
+      const initial=history.at(-1)?.[0];
+      const best=history.findLast(row=>entered(row) && rankAt(row[2])===rankAt(rating.peak));
+      const current=history.find(row=>entered(row) && rankAt(row[2])===rankAt(rating.elo));
+      rating.reached ||= best?.[0] || (!rankAt(rating.peak) && initial);
+      rating.currentReached ||= current?.[0] || (!rankAt(rating.elo) && initial);
+      localStorage.setItem(eloKey,JSON.stringify(rating));
+    } catch { /* Old profiles may not have a dated history. */ }
+  }
+  function rankToken(profile,best,expanded=false){
+    const elo=best?Math.max(profile.elo||0,profile.peak||0):profile.elo||0;
+    const index=rankAt(elo), name=ladder()[index].name;
+    const heading=best?"Record":"Attuale";
+    const date=best?profile.reached:profile.currentReached;
+    const stamp=date?day(date):index?"Data non disponibile":"Rango iniziale";
+    const item=document.createElement("span");
+    item.className="rank-token"+(best?" peak-token":"");
+    item.dataset.tip=heading+" · "+name+"\n"+elo+" ELO"+(profile.compact?"":"\n"+stamp);
+    item.setAttribute("aria-label",item.dataset.tip);
+    item.append(portrait(art.length+index));
+    if(expanded){
+      const text=document.createElement("span");
+      const title=document.createElement("small"), rank=document.createElement("b");
+      title.textContent=heading;
+      rank.textContent=name;
+      text.append(title,rank,elo+" ELO");
+      if(best) text.append(document.createElement("br"),stamp);
+      item.append(text);
+    }
+    return item;
+  }
+  function ranks(profile){
+    const pair=document.createElement("span");
+    pair.className="rank-pair";
+    pair.append(rankToken(profile,false),rankToken(profile,true));
+    return pair;
+  }
+  function seatProfile(node,person){
+    const key=JSON.stringify(person||null);
+    if(node.dataset.profile===key) return;
+    node.dataset.profile=key;
+    node.replaceChildren();
+    if(!person){node.textContent="Libero";return;}
+    const face=document.createElement("span"), name=document.createElement("span");
+    face.className="seat-face";
+    show(face,person);
+    name.textContent=person.name;
+    node.append(face,name,ranks(person));
   }
   function banner(parent,profile){
     const peak=Math.max(profile.elo,profile.peak||0);
@@ -148,7 +192,7 @@ const profiles=(()=>{
       return;
     }
     function page(offset){
-      const slice=rows.slice(offset,offset+6);
+      const slice=rows.slice(offset,offset+5);
       list.replaceChildren();
       for(const [stamp,before,after] of slice){
         const row=document.createElement("div"), delta=document.createElement("b");
@@ -157,6 +201,11 @@ const profiles=(()=>{
         const score=document.createElement("span");
         score.textContent=before+" → "+after;
         row.append(day(stamp),score,delta);
+        if(rankAt(before)!==rankAt(after)){
+          const change=document.createElement("small");
+          change.textContent=ladder()[rankAt(before)].name+" → "+ladder()[rankAt(after)].name;
+          row.append(change);
+        }
         row.dataset.tip=ladder()[rankAt(after)].name+" · "+after+" ELO";
         list.append(row);
       }
@@ -167,18 +216,18 @@ const profiles=(()=>{
         points.map(([x,y])=>'<circle fill="currentColor" cx="'+x+'" cy="'+y+'" r="3"/>').join("")+'</svg>';
       chart.dataset.tip="Dal duello più vecchio al più recente della pagina";
       newer.disabled=!offset;
-      older.disabled=offset+6>=rows.length && !more;
+      older.disabled=offset+5>=rows.length && !more;
       $("#history-page").textContent=(offset+1)+" – "+(offset+slice.length);
-      newer.onclick=()=>page(offset-6);
+      newer.onclick=()=>page(offset-5);
       older.onclick=async()=>{
-        if(offset+6>=rows.length && more){
+        if(offset+5>=rows.length && more){
           older.disabled=true;
           const result=await load(rows.length);
           if(!result) return;
           rows.push(...result.history);
           more=result.more;
         }
-        if(offset+6<rows.length) page(offset+6);
+        if(offset+5<rows.length) page(offset+5);
       };
     }
     page(0);
@@ -211,9 +260,9 @@ const profiles=(()=>{
     status.textContent="";
     $(".collection-body").hidden=false;
     $("#inspected-best").hidden=false;
-    banner($("#inspected-best"),data);
-    $("#inspected-current").textContent=ladder()[rankAt(data.elo)].name+" · "+data.elo+" ELO";
-    $("#inspected-current").dataset.tip=rankProgress(data.elo);
+    show($("#inspected-avatar"),data);
+    $("#inspected-best").replaceChildren(rankToken(data,true,true));
+    $("#inspected-current").replaceChildren(rankToken(data,false,true));
     $("#collection-total").textContent=data.medals.length;
     const medals=$("#collection-medals");
     medals.replaceChildren();
@@ -241,17 +290,10 @@ const profiles=(()=>{
       const stats=local?rating:game.mode==="online" && p.elo!=null?p:null;
       const open=stats?()=>inspect(p.name,profile,local?null:p.index):null;
       bindProfile(panel,open);
-      let slot=panel.querySelector(".best-banner");
-      if(stats){
-        const label=panel.querySelector(".identity-row small");
-        label.textContent=ladder()[rankAt(stats.elo)].name+" · "+stats.elo+" ELO";
-        label.dataset.tip=rankProgress(stats.elo);
-        if(!slot){
-          slot=document.createElement("div");
-          panel.querySelector(".identity-row").after(slot);
-        }
-        banner(slot,stats);
-      }else slot?.remove();
+      const identity=panel.querySelector(".identity-row");
+      identity.querySelector("small").hidden=!!stats;
+      panel.querySelector(".rank-pair")?.remove();
+      if(stats) identity.after(ranks(stats));
       if(game.winner===i){
         show($("#winner-avatar"),profile);
         bindProfile($("#winner-avatar"),open);
@@ -362,7 +404,7 @@ const profiles=(()=>{
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});
-  return {render,badge,rankPortrait:i=>portrait(art.length+i),onlineCollection,collectionFrom,restorePeakDate,current:()=>({...saved,...rating}),rating:()=>rating,updateRating,resetBadges(){
+  return {render,badge,ranks,seatProfile,rankPortrait:i=>portrait(art.length+i),onlineCollection,collectionFrom,restorePeakDate,current:()=>({...saved,...rating}),rating:()=>rating,updateRating,resetBadges(){
     rating={elo:0,peak:0};
     localStorage.removeItem(eloKey);
     saved.badges=[];

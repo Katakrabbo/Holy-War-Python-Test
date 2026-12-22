@@ -153,7 +153,15 @@ const staging = (() => {
       element("strong",info,room.roomName);
       element("small",info,room.passwordProtected ? "Con password" : "Accesso libero");
       const people = element("div",row,room.members+" / "+room.maxMembers+" partecipanti");
-      element("small",people,room.names.join(", "));
+      const scores=String(room.playerRanks||"").split("|");
+      room.names.forEach((name,i)=>{
+        const line=element("div",people,"","listed-player");
+        element("span",line,name);
+        if(/^\d+,\d+$/.test(scores[i])){
+          const [elo,peak]=scores[i].split(",").map(Number);
+          line.append(profiles.ranks({elo,peak,compact:true}));
+        }
+      });
       const full = room.members>=room.maxMembers;
       element("span",row,full ? "Completa" : ({started:"In partita",deck_select:"Scelta mazzi"})[room.phase] || "In attesa","room-phase");
       const watch = ["started","deck_select"].includes(room.phase);
@@ -177,6 +185,18 @@ const staging = (() => {
     const local = people.find(p=>p.is_local);
     $("#room-status").hidden = !status.message || ["Ruoli aggiornati.","Ogni giocatore scelga il proprio mazzo.","Mazzo confermato."].includes(status.message);
     const waiting = people.filter(p=>!p.role).map(p=>p.name);
+    const standing=$("#waiting-profiles");
+    const unseated=people.filter(p=>!p.role || p.role==="spectator");
+    const key=JSON.stringify(unseated);
+    if(standing.dataset.key!==key){
+      standing.dataset.key=key;
+      standing.replaceChildren();
+      for(const player of unseated){
+        const card=element("div",standing,"","waiting-person");
+        profiles.seatProfile(card,player);
+        element("small",card,player.role==="spectator"?"Spettatore":player.is_host?"Host":"In attesa");
+      }
+    }
     $("#proceed-room").disabled = !assigned;
     $$("#room-progress li").forEach((item,i)=>item.classList.toggle("current",i===(choosing?1:status.playing?2:0)));
     for (const seat of $$("[data-room-role]")) {
@@ -186,6 +206,7 @@ const staging = (() => {
       const watch = role==="spectator";
       seat.setAttribute("aria-pressed",String(mine));
       seat.disabled = status.phase!=="waiting" || mine || (watch ? !seated || ["player1","player2"].includes(status.player_role) : !!occupant);
+      if(!watch) profiles.seatProfile($("#role-"+role),occupant);
       const badge = seat.querySelector("small") || element("small",seat);
       badge.textContent = watch ? (mine ? "Stai osservando" : seated ? "" : "Disponibile dopo i due giocatori") :
         [mine && "Tu",occupant?.is_host && "Host",!occupant ? "Siediti qui" : choosing ? (occupant.ready ? "Pronto" : "Sceglie il mazzo") : ""].filter(Boolean).join(" · ");
@@ -194,7 +215,7 @@ const staging = (() => {
     if (choosing && previousPhase!==status.phase) updateCover($("#online-player-deck"));
     $("#confirm-online-deck").disabled = !decks.length;
     $("#confirm-online-deck").textContent = local?.ready ? "Aggiorna conferma" : "Conferma mazzo";
-    $("#room-guidance").textContent = choosing ?
+    $("#room-guidance").textContent = status.phase==="authenticating" ? "Connessione con l'host..." : choosing ?
       (!$("#start-online-match").disabled ? (status.is_host ? "Entrambi pronti. Puoi avviare il duello." : "In attesa dell’avvio da parte dell’host.") :
         status.player_role==="spectator" ? "I giocatori stanno scegliendo i mazzi." :
         local?.ready ? "Mazzo confermato. Se lo cambi, conferma di nuovo." : "Scegli e conferma il tuo mazzo. La scelta resta privata.") :

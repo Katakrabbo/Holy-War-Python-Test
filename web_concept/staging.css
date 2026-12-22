@@ -98,3 +98,44 @@ html body #deck-picker .deck-row[aria-pressed=true] {outline:2px solid var(--foi
 #host-error,#join-error {color:#ffb5a5}
 #host-error:empty,#join-error:empty {display:none}
 .reveal-seal {height:118px;--foil:#efd192}
+
+/* The left seal is the current rank. The gold rim marks the personal best. */
+.rank-pair,.listed-player,.waiting-person,#role-player1,#role-player2,.rank-token {
+  display:flex;align-items:center;justify-content:center;gap:10px;
+}
+.rank-token {cursor:help;flex:none;line-height:1.28}
+.rank-token .portrait {width:34px;flex:none}
+.peak-token .portrait {outline:1px solid var(--gold-2);outline-offset:2px}
+.rank-pair {flex:none}
+.listed-player {justify-content:space-between;margin-top:8px;gap:14px}
+.listed-player .portrait {width:24px}
+#waiting-profiles {display:flex;flex-wrap:wrap;gap:12px}
+#waiting-profiles:not(:empty) {padding:8px 0}
+.waiting-person {gap:12px;padding:4px 14px;border-left:2px solid var(--trim);overflow-wrap:anywhere}
+.waiting-person small {color:var(--muted)}
+.seat-face {width:58px;flex:none}
+.waiting-person .seat-face {width:42px}
+.waiting-person .portrait {max-width:100%}
+#role-player1,#role-player2 {gap:20px;max-width:100%;padding:5px 0}
+#online-room-dialog .role-slot .profile-badge,.waiting-person .profile-badge {font-size:11px;color:white}
+.waiting-person .profile-badge {font-size:9px}
+:is(.avatar,.seat-face,#inspected-avatar) .badge-row:not(:empty) {margin-top:-18%;position:relative;gap:0;z-index:1}
+:is(.avatar,.seat-face,#inspected-avatar) .badge-row .profile-badge {flex:none;box-shadow:0 2px 3px #0009}
+#inspected-avatar {flex:none}
+#inspected-avatar .profile-badge {font-size:15px}
+.player-panel.inspectable {cursor:context-menu}
+.player-panel .avatar {width:50px}
+.player-panel .rank-pair {border-top:1px solid var(--line);margin-top:8px;padding:7px 0 2px;gap:20px}
+.player-panel .rank-token .portrait {width:32px}
+#player-details {width:min(960px,94vw);overflow:auto}
+#player-details .inspected-header {margin:10px 0 20px;gap:20px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto}
+#inspected-name {overflow-wrap:anywhere}
+#inspected-current,#inspected-best {min-width:190px;border-left:1px solid var(--line);padding-left:22px;font-size:14px}
+.inspected-header .rank-token {justify-content:start;gap:15px;font-variant-numeric:tabular-nums}
+.inspected-header .rank-token :is(small,b) {display:block}
+.inspected-header .rank-token b {font-size:18px;color:var(--metal)}
+.inspected-header .rank-token small {text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+#player-details .rank-token .portrait {width:50px}
+#elo-games div {display:grid;grid-template-columns:1fr auto 60px;row-gap:2px}
+#elo-games small {grid-column:1/-1;color:var(--metal)}
+#stat-hint {white-space:pre-line}

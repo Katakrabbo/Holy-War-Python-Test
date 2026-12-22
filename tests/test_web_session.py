@@ -252,7 +252,7 @@ def test_multiplayer_transport_reassembles_large_private_snapshots() -> None:
     sender.bridge = bridge  # type: ignore[assignment]
     receiver.role = "guest"
     sender.lobby_id = receiver.lobby_id = "lobby"
-    receiver.peer_id = "host"
+    receiver.owner_id = "host"
     receiver.members = ["host", "guest"]
     snapshot = sender_session.snapshot(viewer_idx=1)
     snapshot["game"]["logs"] = ["x" * 5000]

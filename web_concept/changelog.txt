@@ -1,8 +1,1 @@
-Aggiornamenti obbligatori
-Quando esce una nuova versione, il gioco ti chiede di installarla prima di iniziare una partita. Al termine si riapre automaticamente.
-
-Gioco offline
-Se GitHub non risponde puoi giocare in locale, a meno che il gioco abbia già rilevato una versione più recente.
-
-Changelog
-Apri questo link accanto alla versione per leggere le novità anche senza connessione.
+Fixxato scheda profilo giocatore e stabilizzato matchmaking online

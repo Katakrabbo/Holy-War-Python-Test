@@ -21,10 +21,13 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
     private const string RoomNameAttribute = "ROOM_NAME";
     private const string PasswordAttribute = "HAS_PASSWORD";
     private const string PhaseAttribute = "ROOM_PHASE";
+    private const string PlayerRanksAttribute = "PLAYER_RANKS";
     private const string PlayerNamesAttribute = "PLAYER_NAMES";
 
     private readonly string? _settingsPath;
     private readonly ConcurrentDictionary<string, byte> _members = new(StringComparer.Ordinal);
+    // A P2P request can precede the EOS membership notification.
+    private readonly ConcurrentDictionary<string, string> _pendingConnections = new(StringComparer.Ordinal);
     private readonly BlockingCollection<Action> _sdkActions = new();
     private readonly CancellationTokenSource _tickCancellation = new();
     private readonly Thread _sdkThread;
@@ -248,6 +251,7 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
             roomName = ReadOptionalString(payload, "roomName") ?? "Stanza Holy War",
             passwordProtected = ReadOptionalBool(payload, "passwordProtected"),
             phase = "waiting",
+            playerRanks = ReadOptionalString(payload, "playerRanks") ?? "",
             playerNames = ReadOptionalString(payload, "playerNames") ?? "",
         }));
         await UpdateLobbyAttributesAsync(attributesDocument.RootElement, cancellationToken);
@@ -281,6 +285,7 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
             AddPublicAttribute(modification, RoomNameAttribute, ReadOptionalString(payload, "roomName") ?? "Stanza Holy War");
             AddPublicAttribute(modification, PasswordAttribute, ReadOptionalBool(payload, "passwordProtected"));
             AddPublicAttribute(modification, PhaseAttribute, ReadOptionalString(payload, "phase") ?? "waiting");
+            AddPublicAttribute(modification, PlayerRanksAttribute, ReadOptionalString(payload, "playerRanks") ?? "");
             AddPublicAttribute(modification, PlayerNamesAttribute, ReadOptionalString(payload, "playerNames") ?? "");
         }, cancellationToken);
 
@@ -353,6 +358,7 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
                             roomName = ReadLobbyString(details, RoomNameAttribute) ?? "Stanza Holy War",
                             passwordProtected = ReadLobbyBool(details, PasswordAttribute),
                             phase = ReadLobbyString(details, PhaseAttribute) ?? "waiting",
+                            playerRanks = ReadLobbyString(details, PlayerRanksAttribute) ?? "",
                             playerNames = (ReadLobbyString(details, PlayerNamesAttribute) ?? "")
                                 .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                             members = checked((int)(info.Value.MaxMembers - info.Value.AvailableSlots)),
@@ -430,7 +436,7 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
         _lobbyId = result.LobbyId ?? lobbyId;
         await InvokeOnSdkThreadAsync(RefreshLobbyMembers, cancellationToken);
         await RaiseLobbyUpdatedAsync();
-        return new { lobbyId = _lobbyId, ownerId = _ownerId, maxMembers = 2 };
+        return new { lobbyId = _lobbyId, ownerId = _ownerId, maxMembers = 7 };
     }
 
     private async Task<object> LeaveLobbyAsync(CancellationToken cancellationToken)
@@ -448,6 +454,7 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
         if (result != Result.Success) throw EosFailure("uscita dalla lobby", result);
         _lobbyId = null;
         _ownerId = null;
+        _pendingConnections.Clear();
         _members.Clear();
         _members[_localUserId!.ToString()] = 0;
         return new { left = true };
@@ -504,6 +511,8 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
                     if (info.CurrentStatus is LobbyMemberStatus.Joined or LobbyMemberStatus.Promoted)
                     {
                         _members[targetId] = 0;
+                        if (_pendingConnections.TryRemove(targetId, out var room) && room == lobbyId)
+                            AcceptMember(targetId);
                     }
                     else
                     {
@@ -532,23 +541,28 @@ internal sealed class EosMultiplayerProvider : IMultiplayerProvider
             (ref OnIncomingConnectionRequestInfo info) =>
             {
                 var remoteId = info.RemoteUserId?.ToString();
-                if (remoteId is null || !_members.ContainsKey(remoteId)) return;
-                if (info.SocketId?.SocketName != SocketName) return;
-
-                var acceptOptions = new AcceptConnectionOptions
-                {
-                    LocalUserId = _localUserId!,
-                    RemoteUserId = info.RemoteUserId,
-                    SocketId = _socketId,
-                };
-                var result = _p2p.AcceptConnection(ref acceptOptions);
-                _ = RaiseEventAsync("peer_connection_request", new
-                {
-                    remoteUserId = remoteId,
-                    accepted = result == Result.Success,
-                    result = result.ToString(),
-                });
+                if (remoteId is null || _lobbyId is null || info.SocketId?.SocketName != SocketName) return;
+                if (_members.ContainsKey(remoteId)) AcceptMember(remoteId);
+                else if (_pendingConnections.Count < 16) _pendingConnections[remoteId] = _lobbyId;
             });
+    }
+
+    private void AcceptMember(string remoteId)
+    {
+        if (!_members.ContainsKey(remoteId) || _p2p is null) return;
+        var options = new AcceptConnectionOptions
+        {
+            LocalUserId = _localUserId!,
+            RemoteUserId = ProductUserId.FromString(remoteId),
+            SocketId = _socketId,
+        };
+        var result = _p2p.AcceptConnection(ref options);
+        _ = RaiseEventAsync("peer_connection_request", new
+        {
+            remoteUserId = remoteId,
+            accepted = result == Result.Success,
+            result = result.ToString(),
+        });
     }
 
     private void RunSdkThread()

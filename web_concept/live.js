@@ -1991,8 +1991,7 @@ function renderRoom(status) {
   const p1 = named("player1");
   const p2 = named("player2");
   const spectators = participants.filter(player => player.role === "spectator");
-  $("#role-player1").textContent = p1?.name || "Libero";
-  $("#role-player2").textContent = p2?.name || "Libero";
+
   $("#role-spectator").textContent = `${spectators.length} / 5${spectators.length ? ` · ${spectators.map(p => p.name).join(", ")}` : ""}`;
   $$('[data-room-role]').forEach(button => button.classList.toggle("selected", button.dataset.roomRole === status.player_role));
   const choosingDeck = status.phase === "deck_select" && ["player1", "player2"].includes(status.player_role);
@@ -2023,7 +2022,7 @@ async function pollOnline() {
   try {
     const status = await api("/api/multiplayer/status");
     if (generation !== roomGeneration) return;
-    if (status.phase === "rejected" || status.phase === "return_browser") {
+    if (["rejected","return_browser","error"].includes(status.phase)) {
       const message = status.message;
       if ($("#rematch-dialog").open) $("#rematch-dialog").close();
       if ($("#surrender-dialog").open) $("#surrender-dialog").close();
@@ -2034,8 +2033,8 @@ async function pollOnline() {
       for (const id of ["player-details","deck-picker","pause-dialog","coin-toss-dialog","result-dialog"]) $("#"+id).close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       if (!$("#online-browser-dialog").open) $("#online-browser-dialog").showModal();
-      $("#browser-status").textContent = message;
       await refreshRooms();
+      $("#browser-status").textContent = message;
       return;
     }
     renderRoom(status);
@@ -2085,7 +2084,8 @@ async function refreshRooms() {
 
 async function joinSelectedRoom(password = "") {
   const room = ui.joinTarget;
-  if (!room) return;
+  if (!room || ui.joining || ui.hosting) return;
+  ui.joining=true;
   try {
     const status = await api("/api/multiplayer/join", { ...onlineProfile(), ...await profiles.onlineCollection(), lobby_id: room.lobbyId, room_name: room.roomName, password_protected: room.passwordProtected, password });
     if ($("#join-password-dialog").open) $("#join-password-dialog").close();
@@ -2096,10 +2096,11 @@ async function joinSelectedRoom(password = "") {
       $("#browser-status").textContent = error.message;
       ui.browserTimer = setTimeout(refreshRooms, 5000);
     }
-  }
+  } finally { ui.joining=false; }
 }
 
 function beginJoinRoom(room) {
+  if(ui.joining) return;
   clearTimeout(ui.browserTimer);
   ui.joinTarget = room;
   if (room.passwordProtected) {
@@ -2139,6 +2140,8 @@ $("#open-host-room").addEventListener("click", () => { $("#host-error").textCont
 $("#cancel-host-room").addEventListener("click", () => $("#host-room-dialog").close());
 $("#host-room-form").addEventListener("submit", async event => {
   event.preventDefault();
+  if(ui.hosting || ui.joining) return;
+  ui.hosting=true;
   clearTimeout(ui.browserTimer);
   try {
     const status = await api("/api/multiplayer/host", { ...onlineProfile(), ...await profiles.onlineCollection(), room_name: $("#room-name").value, password: $("#room-password").value });
@@ -2146,7 +2149,7 @@ $("#host-room-form").addEventListener("submit", async event => {
   } catch (error) {
     $("#host-error").textContent = error.message;
     ui.browserTimer = setTimeout(refreshRooms, 5000);
-  }
+  } finally { ui.hosting=false; }
 });
 $("#join-password-form").addEventListener("submit", event => { event.preventDefault(); joinSelectedRoom($("#join-room-password").value); });
 $("#cancel-join-room").addEventListener("click", () => $("#join-password-dialog").close());
@@ -2322,7 +2325,7 @@ document.addEventListener("keydown", event => {
     $("#chain-pass-button").click();
     return;
   }
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || document.querySelector("canvas[aria-label='Holy War']")) return;
   if (ui.placement) { event.preventDefault(); clearInteractionState(); return; }
   if (ui.targeting) { event.preventDefault(); cancelTargeting(); return; }
   if (!$("#card-context-menu").hidden) { event.preventDefault(); $("#card-context-menu").hidden = true; return; }
@@ -2336,7 +2339,7 @@ async function boot() {
     ]);
     ui.config = config;
     ui.options = options;
-    profiles.restorePeakDate();
+    await profiles.restorePeakDate();
     if (!config.decks.some(deck => deck.id === ui.options.default_deck)) {
       ui.options.default_deck = config.defaults.player_deck;
     }
@@ -2354,8 +2357,19 @@ async function boot() {
     } else {
       hideGameScreen();
     }
+    await window.splashDone;
     if (online.connected) { renderRoom(online); pollOnline(); }
-    else $("#main-menu-dialog").showModal();
+    else {
+      const menu=$("#main-menu-dialog");
+      menu.showModal();
+      if(window.splashDone){
+        menu.animate([{opacity:0},{opacity:1}],{duration:280});
+        $("#citadel").animate([{opacity:0},{opacity:1}],{duration:380});
+        menu.querySelectorAll(".main-menu-actions button").forEach((button,i)=>
+          button.animate([{opacity:0,translate:"0 7px"},{opacity:1,translate:"0 0"}],
+            {duration:185,delay:35+i*17,fill:"backwards",easing:"ease-out"}));
+      }
+    }
   } catch (error) {
     setMessage("Avvia l'interfaccia con: python -m holywar.web", true);
     $("#end-turn-button").disabled = true;

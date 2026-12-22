@@ -125,6 +125,12 @@ def test_player_collection_on_demand_with_reversed_seats():
     for service in (host, guest):
         service.room_action({"action": "select_deck", "deck": deck})
     host.room_action({"action": "start"})
+    with pytest.raises(ValueError):
+        host.room_action({"action": "start"})
+    watcher = client("watcher", peers)
+    watcher.join({"lobby_id": host.lobby_id, "player_name": "Watcher"})
+    assert watcher.player_role == "spectator" and watcher.snapshot()["game"]["spectator"]
+    watcher.leave()
     for service in (host, guest):
         players = service.snapshot()["game"]["players"]
         assert [(p["elo"], p["peak"]) for p in sorted(players, key=lambda p:p["index"])] == [(130,230),(410,601)]
@@ -141,3 +147,57 @@ def test_player_collection_on_demand_with_reversed_seats():
     guest.leave()
     with pytest.raises(ValueError):
         host.player_profile({"seat": 0})
+
+
+@pytest.mark.parametrize("recovery", ["membership", "timer"])
+def test_unseated_host_recovers_missing_hello_and_keeps_guest_seat(recovery):
+    peers = {}
+    host, guest = client("host", peers), client("guest", peers)
+    host.host({"room_name": "New", "player_name": "Host", "elo": 130, "peak": 250,
+               "badges": [1, 2, 3], "avatar": 4, "currentReached": 1700000000000})
+    # Delay the transport until after the first packet.
+    del peers["host"]
+    assert guest.join({"lobby_id": host.lobby_id, "player_name": "Guest"})["phase"] == "authenticating"
+    hello = guest._hello
+    peers["host"] = host
+    if recovery == "membership":
+        host._handle_bridge_event({"type": "lobby_updated", "payload": {"members": ["guest", "host"]}})
+    else:
+        guest._hello_sent -= 3
+    status = guest.status()
+    assert status["phase"] == "waiting" and guest._hello is None
+    profile = next(p for p in status["participants"] if p["is_host"])
+    assert profile["role"] is None and profile["badges"] == [1, 2, 3]
+    assert profile["currentReached"] == 1700000000000 and profile["avatar"] == 4
+    assert (profile["elo"], profile["peak"]) == (130, 250)
+    assert host._last_listing["playerRanks"] == "130,250|0,0"
+    guest.room_action({"action": "select_role", "role": "player1"})
+    host._handle_message("guest", hello)
+    assert guest.status()["player_role"] == "player1"
+    with pytest.raises(ValueError):
+        host.room_action({"action": "select_role", "role": "player1"})
+    host.room_action({"action": "select_role", "role": "player2"})
+    host.room_action({"action": "proceed"})
+    assert guest.phase == "deck_select"
+
+
+def test_join_timeout_password_and_unconfirmed_members():
+    peers = {}
+    guest = client("guest", peers)
+    guest.join({"lobby_id": "mine"})
+    guest._hello_start -= 21
+    assert guest.status()["phase"] == "rejected"
+    guest.leave()
+    host = client("host", peers)
+    host.host({"room_name": "New", "player_name": "Host", "password": "test"})
+    guest.join({"lobby_id": host.lobby_id, "player_name": "Guest", "password": "wrong"})
+    host.members.append("guest")
+    host.room_action({"action": "select_role", "role": "player2"})
+    assert guest.phase == "rejected" and not guest.profiles
+    guest.leave()
+    guest.join({"lobby_id": host.lobby_id, "player_name": "Guest", "password": "test"})
+    assert guest.phase == "waiting"
+    guest._handle_message("third", {"kind": "room_state", "room": {"phase": "playing", "participants": [{"id":"guest"}]}})
+    assert guest.phase == "waiting"
+    host.leave()
+    assert guest.phase == "return_browser"

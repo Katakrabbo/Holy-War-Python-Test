@@ -43,15 +43,22 @@ function describeStat(node,card,key) {
   node.dataset.tip=lines.join("\n");
 }
 
-let hintOwner;
+let hintOwner, rankTimer;
 function hideHint(){
+  clearTimeout(rankTimer);
   statHint.hidden=true;
   hintOwner=null;
 }
-function hoverHint(event){
+function hoverHint(event,ready=false){
   const node=event.target.closest?.("[data-tip]");
   if(!node?.dataset.tip || document.documentElement.dataset.tooltips==="off" || ui.drag) return hideHint();
   if(node===hintOwner && !statHint.hidden) return;
+  if(!ready && node.matches(".player-panel .rank-token") && event.type!=="focusin"){
+    hideHint();
+    hintOwner=node;
+    rankTimer=setTimeout(()=>{if(node.isConnected && node===hintOwner) hoverHint(event,true);},1000);
+    return;
+  }
   hintOwner=node;
   // A modal lives in the browser top layer. Its hints need the same parent.
   (node.closest("dialog[open]") || document.body).append(statHint);
@@ -65,6 +72,9 @@ function hoverHint(event){
     Math.min(innerHeight-statHint.offsetHeight-8,y+18))+"px";
 }
 document.addEventListener("pointerover",hoverHint);
+document.addEventListener("pointermove",event=>{
+  if(statHint.hidden && hintOwner?.contains(event.target)) hoverHint(event);
+});
 document.addEventListener("focusin",event=>{
   if(event.target.matches(":focus-visible")) hoverHint(event);
 });
