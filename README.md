@@ -124,10 +124,10 @@ Il motore usa nomi/variabili in inglese e testi output in italiano.
 
 Questa opzione prepara anche PyInstaller, il kit .NET 8 locale in `.tools\dotnet` e Inno Setup 6 tramite WinGet. Potrebbe apparire una richiesta di autorizzazione di Windows. Se WinGet manca, installa [Inno Setup 6](https://jrsoftware.org/isdl.php) manualmente.
 
-Il pacchetto completo include il multiplayer Epic Online Services. I file seguenti sono esclusi da Git e richiedono l’accesso al progetto Epic. Se il BAT li segnala come mancanti puoi già lavorare sul gioco locale.
+Il setup include il bridge EOS e il runtime, con un client EOS pubblico dedicato per il login automatico tramite Device ID. Per compilare il bridge serve il kit Epic.
 
 1. Scarica l’SDK EOS C# per Windows dal portale Epic e scompattalo in `multiplayer\eos-sdk`. Controlla la presenza di `SDK\Source` e `SDK\Bin\EOSSDK-Win64-Shipping.dll` dentro quella cartella.
-2. Configura il client con il comando seguente. Lo script crea `multiplayer\eos.settings.json`. Usa le credenziali del client destinato alla distribuzione. Il file viene incluso nella build. Non pubblicarlo nel repository.
+2. Configura il client con il comando seguente. Lo script crea `multiplayer\eos.settings.json`. Questa configurazione resta sul PC di sviluppo. Non pubblicarla.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configure_eos.ps1"
@@ -148,3 +148,43 @@ Lo script aggiorna gli strumenti, esegue i test, rigenera `build` e `dist\HolyWa
 Usa `-SkipPyInstaller` solo per ricreare il setup da una build già aggiornata. Questa opzione riutilizza anche le vecchie copie di codice, grafica e carte dentro `dist\HolyWar`.
 
 L’app si installa in `%LOCALAPPDATA%\Programs\Holy War`. Se non parte, consulta `%APPDATA%\HolyWar\startup_error.log`. Le nuove build conservano i profili alla disinstallazione. Esporta i mazzi prima di disinstallare una versione precedente.
+## Pubblicare Holy War su GitHub
+
+Prima della prima release configura il [client EOS pubblico](multiplayer/README.md#online-automatico-con-device-id). Il suo Client Secret viene distribuito nel setup ed e leggibile dai giocatori. Le credenziali di sviluppo restano separate.
+
+Il ciclo di test parte da **0.0.1**. Il tag storico v0.4.3 resta riservato.
+Dopo git add, verifica le modifiche con git diff --cached e avvia il controllo prima del commit e del push su main.
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\check_release.py --git-only
+```
+
+Il controllo cerca valori EOS locali e alcuni formati di dati sensibili. Non sostituisce la revisione manuale. Se cambiano Python, .NET o i file del gioco, verifica ogni variazione in scripts/public_files.txt prima di aggiornare la lista.
+Dalla radice del progetto avvia il comando seguente con Git Credential Manager
+configurato per un account che possa pubblicare release.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\publish_release.ps1"
+```
+
+Inserisci il numero senza v. Per la prima pubblicazione usa 0.0.1, poi ad esempio 0.0.2.
+Lo script controlla il commit remoto e il tag, esegue
+test e build e carica il setup in bozza. Pubblica solo dopo la verifica SHA-256.
+In caso di errore di upload controlla le bozze su GitHub prima di riprovare.
+La versione scelta viene scritta nel pacchetto. La copia di sviluppo resta alla versione base.
+
+La prima installazione richiede il setup scaricato da GitHub Releases.
+Il desktop Windows installato controlla la release stabile Latest a ogni avvio.
+Se il download termina e supera il controllo SHA-256, il setup parte alla chiusura
+normale della finestra. Attendi che finisca prima di riaprire il gioco.
+Senza rete o se esci troppo presto il gioco riprova al prossimo avvio.
+Diagnostica in `%APPDATA%\HolyWar\updates\error.log`.
+Il controllo si affida a GitHub e ai permessi di pubblicazione del repository.
+Le build precedenti prive di aggiornamento automatico richiedono il nuovo setup.
+
+### Licenze di prova da implementare
+
+Prevedere chiavi individuali consegnate dall'autore, attivazione al primo avvio,
+elenco delle attivazioni, revoca e reset anche in blocco a fine test.
+Valutare un servizio gestito per controllare lo stato delle chiavi e definire
+un periodo di tolleranza offline. Per ora il gioco rimane ad accesso libero.

@@ -2,7 +2,7 @@
 #define AppPublisher "Holy War Team"
 #define AppExeName "HolyWar.exe"
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.0.1"
 #endif
 
 [Setup]
@@ -30,7 +30,7 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "desktopicon"; Description: "Crea un collegamento sul desktop"; GroupDescription: "Collegamenti aggiuntivi:"
 
 [Files]
-Source: "..\dist\HolyWar\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\HolyWar\*"; Excludes: "eos.settings.json,*.pdb,*.log,*.key,*.pem,*.pfx,.env*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "vendor\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsWebView2Installed
 
 [Icons]

@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.2.0",
+    [string]$Version = "0.0.1",
     [switch]$SkipPyInstaller,
     [switch]$SkipTests
 )
@@ -125,17 +125,12 @@ elseif (-not (Test-Path -LiteralPath (Join-Path $Root "dist\HolyWar\HolyWar.exe"
 
 $EosSdkSource = Join-Path $Root "multiplayer\eos-sdk\SDK\Source"
 $EosNativeDll = Join-Path $Root "multiplayer\eos-sdk\SDK\Bin\EOSSDK-Win64-Shipping.dll"
-$EosSettings = Join-Path $Root "multiplayer\eos.settings.json"
 if (-not (Test-Path -LiteralPath $EosSdkSource)) {
     throw "SDK EOS C# non trovato. Estrai l'archivio con scripts\configure_eos.ps1."
 }
 if (-not (Test-Path -LiteralPath $EosNativeDll)) {
     throw "DLL nativa EOS x64 non trovata: $EosNativeDll"
 }
-if (-not (Test-Path -LiteralPath $EosSettings)) {
-    throw "Credenziali EOS non configurate. Crea multiplayer\eos.settings.json."
-}
-
 $LocalDotnetExe = Join-Path $Root ".tools\dotnet\dotnet.exe"
 $DotnetCommand = Get-Command dotnet -ErrorAction SilentlyContinue
 $DotnetExe = if (Test-Path -LiteralPath $LocalDotnetExe) {
@@ -159,17 +154,20 @@ if (Test-Path -LiteralPath $BridgeOutput) {
     Remove-Item -LiteralPath $BridgeOutput -Recurse -Force
 }
 Write-Host "Pubblicazione del multiplayer EOS self-contained..."
+& $DotnetExe clean $BridgeProject --configuration Release --runtime win-x64 -p:Platform=x64 -p:SelfContained=true
+if ($LASTEXITCODE -ne 0) { throw 'Pulizia del bridge fallita.' }
 & $DotnetExe publish $BridgeProject `
     --configuration Release `
     --runtime win-x64 `
     --self-contained true `
     -p:Platform=x64 `
+    -p:DebugType=None -p:DebugSymbols=false -p:CopyOutputSymbolsToPublishDirectory=false `
     -p:PublishSingleFile=false `
     --output $BridgeOutput
 if ($LASTEXITCODE -ne 0) {
     throw "Pubblicazione del bridge EOS non riuscita (codice $LASTEXITCODE)."
 }
-Copy-Item -LiteralPath $EosSettings -Destination (Join-Path $BridgeOutput "eos.settings.json") -Force
+
 
 $PackagedBridge = Join-Path $BridgeOutput "HolyWar.Multiplayer.Bridge.exe"
 $PackagedEosDll = Join-Path $BridgeOutput "EOSSDK-Win64-Shipping.dll"
@@ -250,6 +248,10 @@ if ((Get-Item -LiteralPath $WebViewBootstrapper).Length -lt 1MB) {
     throw "Il bootstrapper WebView2 scaricato non e valido: $WebViewBootstrapper"
 }
 
+$Signature = Get-AuthenticodeSignature -LiteralPath $WebViewBootstrapper
+if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') {
+    throw 'Firma WebView2 non valida.'
+}
 $VersionFile = Join-Path $Root "dist\HolyWar\_internal\web_concept\version.txt"
 Set-Content -LiteralPath $VersionFile -Value $Version -Encoding ascii
 
@@ -265,6 +267,8 @@ if (-not $InnoCandidates -or $InnoCandidates.Count -eq 0) {
     throw "ISCC.exe non trovato. Installa Inno Setup 6."
 }
 
+& $PythonExe "$PSScriptRoot\check_release.py" --prepare
+if ($LASTEXITCODE -ne 0) { throw 'Controllo privacy fallito. Setup bloccato.' }
 $IsccExe = $InnoCandidates[0]
 & $IsccExe "/DAppVersion=$Version" "installer\HolyWar.iss"
 if ($LASTEXITCODE -ne 0) {

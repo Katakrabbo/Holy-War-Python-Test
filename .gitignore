@@ -47,3 +47,13 @@ multiplayer/EOS-SDK-*.zip
 Thumbs.db
 .vscode/
 .idea/
+
+# Configurazioni e credenziali locali
+eos.settings.json
+.env
+.env.*
+*.pem
+*.pfx
+*.key
+*.p12
+eos.public.json

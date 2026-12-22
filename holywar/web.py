@@ -2080,6 +2080,13 @@ def _run() -> None:
             multiplayer.close()
         return
 
+    updater = None
+    if server and getattr(sys, "frozen", False) and not args.smoke_window:
+        from holywar.updates import DesktopUpdater
+
+        updater = DesktopUpdater(static_dir / "version.txt", appdata_dir())
+        updater.start()
+
     server_thread: threading.Thread | None = None
     if server is not None:
         server_thread = threading.Thread(target=server.serve_forever, name="holywar-local-server", daemon=True)
@@ -2093,6 +2100,8 @@ def _run() -> None:
         if server_thread is not None:
             server_thread.join(timeout=5)
         multiplayer.close()
+    if updater:
+        updater.install_on_exit()
 
 
 def main() -> None:

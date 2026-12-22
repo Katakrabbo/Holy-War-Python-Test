@@ -15,6 +15,20 @@ Il multiplayer usa un host autorevole: il motore Python dell'host valida i coman
 - bridge e runtime .NET inclusi nell'installer Windows;
 - provider simulato ancora disponibile per i test offline.
 
+## Online automatico con Device ID
+
+Nel [Developer Portal Epic](https://dev.epicgames.com/portal/) seleziona il prodotto usato in sviluppo. In Product Settings > Clients crea una policy dedicata con User required e i soli permessi necessari per lobby e P2P. Crea un nuovo client di gioco associato alla policy. Non usare Trusted Server. Controlla che il deployment sia accessibile ai tester.
+
+Sul PC di build, dopo aver configurato lo sviluppo, esegui dalla radice del progetto
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\public_eos.py
+```
+
+Inserisci i dati del nuovo client solo nel terminale. Lo script riusa gli identificativi di prodotto, sandbox e deployment. Il setup distribuisce i cinque campi di `multiplayer/eos.public.json`, incluso il segreto del client pubblico, leggibile da chiunque scarichi la release. Il file resta escluso dal codice su Git. Verifica la policy nel portale prima di ogni pubblicazione. Il controllo locale non vede i permessi Epic.
+
+Ricompila il setup completo. Il gioco usa il Device ID senza login Epic manuale. Anche in sviluppo il nuovo eos.public.json ha precedenza sulla configurazione locale precedente. HOLYWAR_EOS_SETTINGS resta un override esplicito. Senza client pubblico si possono creare build locali di sviluppo, ma la pubblicazione viene bloccata.
+
 ## Prova fra due PC
 
 Installa lo stesso `HolyWar-Setup-<version>.exe` su entrambi i computer. Sul primo scegli

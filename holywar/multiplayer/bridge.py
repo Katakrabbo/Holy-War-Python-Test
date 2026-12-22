@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from holywar.app_paths import local_appdata_dir
+
 
 class BridgeError(RuntimeError):
     pass
@@ -40,12 +42,16 @@ def discover_bridge() -> tuple[list[str], Path]:
         )
 
     settings_candidates = [Path(settings_override)] if settings_override else [
-        executable.parent / "eos.settings.json",
-        source_root / "multiplayer" / "eos.settings.json",
+        local_appdata_dir() / "multiplayer" / "eos.settings.json",
     ]
+    if not settings_override and not getattr(sys, "frozen", False):
+        settings_candidates.insert(0, source_root / "multiplayer" / "eos.public.json")
+        settings_candidates.append(source_root / "multiplayer" / "eos.settings.json")
+    if not settings_override and getattr(sys, "frozen", False):
+        settings_candidates.insert(0, installed_root / "multiplayer" / "eos.public.json")
     settings = next((path for path in settings_candidates if path.is_file()), None)
     if settings is None:
-        raise BridgeError("Configurazione EOS non trovata (eos.settings.json).")
+        raise BridgeError("Online non configurato su questo PC. Contatta chi gestisce il gioco.")
     return [str(executable), "--provider", "eos", "--settings", str(settings)], settings
 
 
