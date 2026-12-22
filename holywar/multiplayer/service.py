@@ -10,7 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 from holywar.data.deck_builder import available_religions, get_runtime_premade, validate_deck_cards
-from holywar.multiplayer.rating import rating_change
+from holywar.multiplayer.rating import LADDER, rating_change
 from holywar.multiplayer.bridge import BridgeClient, BridgeError
 
 
@@ -19,6 +19,8 @@ PLAYER_ROLES = {"player1": 0, "player2": 1}
 
 @dataclass
 class _PendingReply:
+    peer: str
+    profile: bool
     event: threading.Event = field(default_factory=threading.Event)
     result: dict[str, Any] | None = None
 
@@ -30,6 +32,7 @@ class MultiplayerService:
 
     def __init__(self, session: Any) -> None:
         self.match_ratings = [0, 0]
+        self.finished_at: int | None = None
         self.session = session
         self.lock = threading.RLock()
         self.bridge: BridgeClient | None = None
@@ -78,14 +81,58 @@ class MultiplayerService:
     @staticmethod
     def _cosmetics(payload: dict[str, Any]) -> dict[str, Any]:
         rating = payload.get("elo", 0)
+        rating = rating if type(rating) is int and rating >= 0 else 0
+        peak = payload.get("peak")
+        reached = payload.get("reached")
         avatar = payload.get("avatar")
         badges = payload.get("badges")
         ids = badges if isinstance(badges, list) else []
         return {
-            "elo": rating if type(rating) is int and rating >= 0 else 0,
+            "elo": rating,
+            "peak": max(peak, rating) if type(peak) is int else rating,
+            "reached": reached if type(reached) is int and 0 < reached < 8640000000000000 else None,
             "avatar": avatar if type(avatar) is int and 0 <= avatar < 33 else 0,
             "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 31))[:3],
         }
+
+    @staticmethod
+    def _collection(payload: dict[str, Any]) -> dict:
+        medals = payload.get("medals")
+        history = payload.get("history")
+        return {
+            "medals": list(dict.fromkeys(i for i in medals if type(i) is int and 0 <= i < 31))
+            if isinstance(medals, list) else [],
+            "history": [row for row in history if isinstance(row, list) and len(row) == 3
+                        and all(type(v) is int and v >= 0 for v in row) and row[0] < 8640000000000000]
+            if isinstance(history, list) else [],
+        }
+
+    def update_profile(self, payload: dict) -> dict:
+        with self.lock:
+            if self.active and payload.get("lobby_id") == self.lobby_id:
+                self.local_profile.update(self._collection(payload))
+                self.local_profile.update(self._cosmetics(payload))
+            return {"ok": True}
+
+    def _profile_page(self, offset: int) -> dict:
+        # Keep each answer well below the transport fragment limit.
+        data = self.local_profile
+        history = data.get("history", [])
+        rows = history[offset:offset+100]
+        return {"ok": True, **self._cosmetics(data), "medals": data.get("medals", []),
+                "history": rows, "more": offset+len(rows) < len(history)}
+
+    def player_profile(self, payload: dict) -> dict:
+        seat, offset = payload.get("seat"), payload.get("offset", 0)
+        if type(seat) is not int or seat not in (0, 1) or type(offset) is not int or offset < 0:
+            raise ValueError("Profilo non valido.")
+        with self.lock:
+            peer = next((uid for uid, p in self.profiles.items() if PLAYER_ROLES.get(p.get("role")) == seat), None)
+            if not self.active or not peer or self.phase not in {"playing", "rematch"}:
+                raise ValueError("Giocatore non disponibile.")
+            if peer == self.user_id:
+                return self._profile_page(offset)
+        return self._remote_call("profile_request", {"offset": offset}, peer)
 
     @classmethod
     def _profile(cls, payload: dict[str, Any]) -> dict[str, Any]:
@@ -132,7 +179,7 @@ class MultiplayerService:
             self.role, self.player_role, self.phase = "host", None, "waiting"
             self.message = "Stanza creata. Scegli un ruolo quando entra un altro giocatore."
             self.members = [self.user_id] if self.user_id else []
-            self.local_profile, self.room_name = profile, room_name
+            self.local_profile, self.room_name = {**profile, **self._collection(payload)}, room_name
             self._password, self.password_protected = password, bool(password)
             self.remote_snapshot = None
             self.rematch_votes.clear()
@@ -165,7 +212,7 @@ class MultiplayerService:
                 self.owner_id = str(joined.get("ownerId") or "")
                 self.role, self.player_role, self.phase = "guest", None, "authenticating"
                 self.message = "Accesso alla stanza in corso..."
-                self.local_profile = profile
+                self.local_profile = {**profile, **self._collection(payload)}
                 self.room_name = str(payload.get("room_name") or "")
                 self.password_protected = bool(payload.get("password_protected"))
                 self.remote_snapshot = None
@@ -176,6 +223,8 @@ class MultiplayerService:
                     self.members = [str(item) for item in bridge_status.get("members", [])]
                 if not self.owner_id:
                     raise BridgeError("EOS non ha comunicato il proprietario della stanza.")
+                if self.owner_id not in self.members:
+                    self.members.append(self.owner_id)
                 self._send_message({"kind": "hello", "profile": profile, "password": str(payload.get("password") or "")}, self.owner_id)
             except Exception:
                 # The SDK may have joined before a later step failed.
@@ -351,7 +400,13 @@ class MultiplayerService:
             last = self._snapshot_for_role("player1").get("game") or {}
             for p in last.get("players", []):
                 if "rating" in p:
-                    self.profiles[players[p["index"]]]["elo"] = p["rating"]["after"]
+                    profile = self.profiles[players[p["index"]]]
+                    profile["elo"] = p["rating"]["after"]
+                    if profile["elo"] > profile.get("peak", 0):
+                        if any(profile.get("peak", 0) < r["floor"] <= profile["elo"] for r in LADDER):
+                            profile["reached"] = self.finished_at or int(time.time()*1000)
+                        profile["peak"] = profile["elo"]
+        self.finished_at = None
         self.match_ratings = [self._cosmetics(p)["elo"] for p in (first, second)]
         self.session.new_game({
             "mode": "online",
@@ -418,12 +473,14 @@ class MultiplayerService:
         return self._remote_call("request", {"operation": operation, "payload": payload}, self.owner_id)
 
     def _remote_call(self, kind: str, message: dict[str, Any], owner: str) -> dict[str, Any]:
-        request_id, pending = uuid4().hex, _PendingReply()
+        request_id, pending = uuid4().hex, _PendingReply(owner, kind == "profile_request")
         with self.lock:
             self._pending[request_id] = pending
         try:
             self._send_message({"kind": kind, "request_id": request_id, **message}, owner)
-            if not pending.event.wait(45):
+            if not pending.event.wait(6 if pending.profile else 45):
+                if pending.profile:
+                    raise BridgeError("Il profilo non ha risposto in tempo.")
                 raise BridgeError("L'host non ha risposto. Controlla la connessione.")
             return pending.result or {"ok": False, "message": "Risposta multiplayer vuota."}
         finally:
@@ -446,6 +503,7 @@ class MultiplayerService:
         winner = self.session.engine.state.winner if self.session.engine else None
         if winner is not None:
             with self.lock:
+                self.finished_at = self.finished_at or int(time.time()*1000)
                 self.phase, self.message = "rematch", "Partita terminata. Scegli se giocare il rematch."
                 self.rematch_votes.clear()
         self._broadcast_state()
@@ -635,10 +693,20 @@ class MultiplayerService:
                 result = {"ok": False, "message": str(exc)}
             self._send_message({"kind": "response", "request_id": request_id, "result": result}, sender)
             return
-        if kind == "response" and self.role == "guest":
+        if kind == "profile_request" and sender in self.profiles and self.player_role in PLAYER_ROLES:
+            offset = message.get("offset")
+            if self.phase in {"playing", "rematch"} and type(offset) is int and offset >= 0:
+                self._send_message({"kind": "profile_response", "request_id": message.get("request_id"),
+                                    "result": self._profile_page(offset)}, sender)
+            return
+        if kind == "profile_response" or (kind == "response" and self.role == "guest"):
             pending = self._pending.get(str(message.get("request_id") or ""))
             result = message.get("result")
-            if pending is not None and isinstance(result, dict):
+            if (pending is not None and pending.peer == sender and isinstance(result, dict)
+                    and pending.profile == (kind == "profile_response")):
+                if kind == "profile_response":
+                    result = {"ok": True, **self._cosmetics(result), **self._collection(result),
+                              "more": bool(result.get("more") and result.get("history"))}
                 pending.result = result
                 if isinstance(result.get("game"), dict):
                     self.remote_snapshot = result

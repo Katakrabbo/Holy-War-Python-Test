@@ -29,7 +29,9 @@ const profiles=(()=>{
   try { Object.assign(rating,JSON.parse(localStorage.getItem(eloKey))); } catch {}
   function updateRating(result){
     if(!result) return;
-    rating={elo:result.after,peak:Math.max(rating.peak,result.before,result.after)};
+    const peak=Math.max(rating.peak,result.before,result.after);
+    const reached=rankAt(peak)>rankAt(rating.peak) || (!rating.reached && !rankAt(peak))?Date.now():rating.reached;
+    rating={elo:result.after,peak,reached};
     localStorage.setItem(eloKey,JSON.stringify(rating));
   }
   // Each division has its own palette, engraving and inset jewel.
@@ -82,9 +84,9 @@ const profiles=(()=>{
     const node=document.createElement("span");
     node.className="profile-badge";
     node.style.setProperty("--hue",String(id*137%360));
-      node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪♠♣♥♦✶✹✴☄⚑"][id];
-      node.title=milestones([])[id]?.name||"";
-    node.setAttribute("aria-label",node.title);
+    node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪♠♣♥♦✶✹✴☄⚑"][id];
+    node.dataset.tip=milestones([])[id]?.name||"";
+    node.setAttribute("aria-label",node.dataset.tip);
     return node;
   }
   function show(node,profile){
@@ -94,19 +96,180 @@ const profiles=(()=>{
     row.append(...profile.badges.filter(i=>i<31).map(badge));
     node.append(row);
   }
+  const day=stamp=>new Date(stamp).toLocaleDateString("it-IT");
+  function collectionFrom(games){
+    const online=games.filter(g=>g.mode==="online" && g.rating).sort((a,b)=>b.id-a.id);
+    return {
+      medals:milestones(games).filter(m=>m.earned).map(m=>m.id),
+      history:online.map(g=>[g.endedAt??g.id+g.duration,g.rating.before,g.rating.after])
+    };
+  }
+  async function collection(){
+    return collectionFrom(await matchArchive.stats());
+  }
+  async function onlineCollection(){
+    try { return await collection(); }
+    catch { return {medals:saved.badges,history:[]}; }
+  }
+  async function restorePeakDate(){
+    if(rating.reached) return;
+    const floor=ladder()[rankAt(rating.peak)].floor;
+    try {
+      const first=(await matchArchive.stats()).find(g=>g.mode==="online" && g.rating && (!floor || g.rating.before<floor) && g.rating.after>=floor);
+      if(first && !rating.reached) {
+        rating.reached=first.endedAt??first.id+first.duration;
+        localStorage.setItem(eloKey,JSON.stringify(rating));
+      }
+    } catch { /* Older installations may have only the saved rating. */ }
+  }
+  function banner(parent,profile){
+    const peak=Math.max(profile.elo,profile.peak||0);
+    const index=rankAt(peak), name=ladder()[index].name;
+    const reached=profile.reached?"Raggiunto il "+day(profile.reached):index?"Data non disponibile":"Rango iniziale";
+    parent.className="best-banner";
+    parent.dataset.tip=["Rango massimo · "+name,reached,"Record · "+peak+" ELO"].join("\n");
+    parent.setAttribute("aria-label",parent.dataset.tip);
+    const text=document.createElement("span"), rank=document.createElement("strong");
+    text.textContent="Rango massimo";
+    rank.textContent=name;
+    text.append(rank);
+    parent.replaceChildren(portrait(art.length+index),text);
+  }
+  const details=$("#player-details");
+  let inspection=0;
+  details.addEventListener("close",()=>inspection++);
+  function drawHistory(rows,more,load){
+    const chart=$("#elo-plot"), list=$("#elo-games");
+    const newer=$("#history-newer"), older=$("#history-older");
+    $(".history-paging").hidden=!rows.length;
+    if(!rows.length){
+      chart.textContent="Nessun duello classificato.";
+      list.replaceChildren();
+      return;
+    }
+    function page(offset){
+      const slice=rows.slice(offset,offset+6);
+      list.replaceChildren();
+      for(const [stamp,before,after] of slice){
+        const row=document.createElement("div"), delta=document.createElement("b");
+        delta.textContent=signed(after-before);
+        delta.className=after>=before?"gain":"loss";
+        const score=document.createElement("span");
+        score.textContent=before+" → "+after;
+        row.append(day(stamp),score,delta);
+        row.dataset.tip=ladder()[rankAt(after)].name+" · "+after+" ELO";
+        list.append(row);
+      }
+      const series=[slice.at(-1)[1],...slice.map(r=>r[2]).reverse()];
+      const low=Math.min(...series), spread=Math.max(1,Math.max(...series)-low);
+      const points=series.map((n,i)=>[6+i*348/(series.length-1),70-(n-low)*61/spread]);
+      chart.innerHTML='<svg viewBox="0 0 360 78" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="2" points="'+points.join(" ")+'"/>'+
+        points.map(([x,y])=>'<circle fill="currentColor" cx="'+x+'" cy="'+y+'" r="3"/>').join("")+'</svg>';
+      chart.dataset.tip="Dal duello più vecchio al più recente della pagina";
+      newer.disabled=!offset;
+      older.disabled=offset+6>=rows.length && !more;
+      $("#history-page").textContent=(offset+1)+" – "+(offset+slice.length);
+      newer.onclick=()=>page(offset-6);
+      older.onclick=async()=>{
+        if(offset+6>=rows.length && more){
+          older.disabled=true;
+          const result=await load(rows.length);
+          if(!result) return;
+          rows.push(...result.history);
+          more=result.more;
+        }
+        if(offset+6<rows.length) page(offset+6);
+      };
+    }
+    page(0);
+  }
+  async function inspect(name,profile,seat){
+    const ticket=++inspection;
+    $("#inspected-name").textContent=name;
+    show($("#inspected-avatar"),profile);
+    const status=$("#inspect-status");
+    status.textContent="Caricamento profilo…";
+    $(".collection-body").hidden=true;
+    $("#inspected-current").textContent="";
+    $("#inspected-best").replaceChildren();
+    $("#inspected-best").hidden=true;
+    delete $("#inspected-current").dataset.tip;
+    details.showModal();
+    async function load(offset){
+      try{
+        const data=seat==null ? {...profile,...rating,...await collection()} :
+          await api("/api/multiplayer/profile",{seat,offset});
+        if(ticket!==inspection) return;
+        if(!data.ok && seat!=null) throw new Error();
+        return data;
+      }catch{
+        if(ticket===inspection) status.textContent="Profilo non disponibile. Riprova tra poco.";
+      }
+    }
+    const data=await load(0);
+    if(!data) return;
+    status.textContent="";
+    $(".collection-body").hidden=false;
+    $("#inspected-best").hidden=false;
+    banner($("#inspected-best"),data);
+    $("#inspected-current").textContent=ladder()[rankAt(data.elo)].name+" · "+data.elo+" ELO";
+    $("#inspected-current").dataset.tip=rankProgress(data.elo);
+    $("#collection-total").textContent=data.medals.length;
+    const medals=$("#collection-medals");
+    medals.replaceChildren();
+    if(!data.medals.length) medals.textContent="Nessuna medaglia ottenuta.";
+    for(const id of data.medals){
+      const row=document.createElement("div"), icon=badge(id);
+      row.append(icon,icon.dataset.tip);
+      medals.append(row);
+    }
+    drawHistory(data.history,data.more,load);
+  }
+  function bindProfile(node,open){
+    node.oncontextmenu=open?event=>{event.preventDefault();open();}:null;
+    if(open) node.dataset.tip="Tasto destro · Medaglie e storico ELO";
+    else delete node.dataset.tip;
+  }
   function render(game){
     for(const [i,p] of game.players.entries()){
       const religion=art.findIndex(a=>a[0]===p.religion);
       const profile=game.mode==="online" ? {avatar:p.avatar??14,badges:p.badges||[]} :
         p.index===0?saved:{avatar:religion<0 || religion===14?14:religion+1,badges:[]};
-      show($(i?".opponent-summary .avatar":".own-summary .avatar"),profile);
-      if(game.winner===i) show($("#winner-avatar"),profile);
+      const panel=$(i?".opponent-summary":".own-summary");
+      show(panel.querySelector(".avatar"),profile);
+      const local=game.mode==="online" ? !game.spectator && p.index===game.viewer_index : p.index===0;
+      const stats=local?rating:game.mode==="online" && p.elo!=null?p:null;
+      const open=stats?()=>inspect(p.name,profile,local?null:p.index):null;
+      bindProfile(panel,open);
+      let slot=panel.querySelector(".best-banner");
+      if(stats){
+        const label=panel.querySelector(".identity-row small");
+        label.textContent=ladder()[rankAt(stats.elo)].name+" · "+stats.elo+" ELO";
+        label.dataset.tip=rankProgress(stats.elo);
+        if(!slot){
+          slot=document.createElement("div");
+          panel.querySelector(".identity-row").after(slot);
+        }
+        banner(slot,stats);
+      }else slot?.remove();
+      if(game.winner===i){
+        show($("#winner-avatar"),profile);
+        bindProfile($("#winner-avatar"),open);
+      }
     }
   }
   const dialog=$("#profile-dialog");
   let draft;
+  const mine=()=>inspect(ui.options.username,draft);
+  $("#my-collection").onclick=mine;
+  bindProfile($("#profile-preview"),mine);
+  for(const id of ["profile-best","profile-elo","rank-distance"]){
+    $("#"+id).oncontextmenu=event=>{event.preventDefault();mine();};
+  }
   function refresh(){
     show($("#profile-preview"),draft);
+    banner($("#profile-best"),rating);
+    $("#profile-elo").dataset.tip=rankProgress(rating.elo);
     $("#profile-elo").textContent=rating.elo+" ELO · "+ladder()[rankAt(rating.elo)].name;
     $("#rank-distance").textContent=rankProgress(rating.elo);
     $("#badge-count").textContent=draft.badges.length+" / 3";
@@ -122,7 +285,7 @@ const profiles=(()=>{
   art.forEach(([religion,name],i)=>{
     const b=document.createElement("button");
     b.type="button";
-    b.title=religion+" · "+name;
+    b.dataset.tip=religion+" · "+name;
     b.append(portrait(i));
     b.onclick=()=>{draft.avatar=i;refresh();};
     $("#avatar-picker").append(b);
@@ -144,7 +307,7 @@ const profiles=(()=>{
         const b=document.createElement("button"), id=art.length+i;
         b.type="button";
         b.disabled=rating.peak<r.floor;
-        b.title=insignia[i][0]+" · "+r.name+" · "+(b.disabled?"Richiede "+r.floor+" ELO":"Sbloccato");
+        b.dataset.tip=insignia[i][0]+" · "+r.name+" · "+(b.disabled?"Richiede "+r.floor+" ELO":"Sbloccato");
         b.append(portrait(id),r.name);
         if(b.disabled) b.append(document.createElement("br"),r.floor+" ELO");
         b.onclick=()=>{draft.avatar=id;refresh();};
@@ -157,9 +320,9 @@ const profiles=(()=>{
         b.type="button";
         b.value=m.id;
         b.dataset.locked=String(!m.earned);
-        b.title=m.name+(m.earned?"":" · Richiede "+m.floor+" ELO");
+        b.dataset.tip=m.name+(m.earned?"":" · Richiede "+m.floor+" ELO");
         const symbol=badge(m.id);
-        symbol.title=b.title;
+        symbol.dataset.tip=b.dataset.tip;
         b.append(symbol);
         b.onclick=()=>{
           if(draft.badges.includes(m.id)) draft.badges=draft.badges.filter(i=>i!==m.id);
@@ -187,7 +350,7 @@ const profiles=(()=>{
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});
-  return {render,badge,rankPortrait:i=>portrait(art.length+i),current:()=>({...saved,elo:rating.elo}),rating:()=>rating,updateRating,resetBadges(){
+  return {render,badge,rankPortrait:i=>portrait(art.length+i),onlineCollection,collectionFrom,restorePeakDate,current:()=>({...saved,...rating}),rating:()=>rating,updateRating,resetBadges(){
     rating={elo:0,peak:0};
     localStorage.removeItem(eloKey);
     saved.badges=[];

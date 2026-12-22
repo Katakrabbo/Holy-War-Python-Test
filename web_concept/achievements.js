@@ -97,27 +97,31 @@ function displayMilestones(games) {
   const grid = document.createElement("div");
   grid.className = "medal-grid";
   for (const medal of medals) {
-    if(medal.id===26){
-      const heading=document.createElement("h2");
-      heading.textContent="Solo online";
-      heading.style.gridColumn="1/-1";
-      grid.append(heading);
-    }
     const item = document.createElement("section");
     item.className = medal.earned ? "earned" : "";
     const title = document.createElement("h3"), desc = document.createElement("p"), bar = document.createElement("progress");
     const count = document.createElement("small");
-    title.textContent = medalName(medal);
+    title.textContent = medal.name;
+    const grade=medal.rank && medal.tiers.length>1 ? ranks[medal.rank]||"Diamante" : "";
+    if(medal.onlineOnly){
+      item.classList.add("online-only");
+      const mode=document.createElement("small");
+      mode.textContent="PvP";
+      mode.dataset.tip="Solo online";
+      title.append(mode);
+    }
     const star=document.createElement("span");
     star.className="rank-star grade-"+medal.rank;
     star.textContent=medal.rank?"★ ":"☆ ";
     title.prepend(star);
     if(medal.earned) title.prepend(profiles.badge(medal.id));
-    if(medal.tiers.length>1) item.title=medal.tiers.map((n,i)=>(ranks[i+1]||"Diamante")+" · "+(medal.id===29?ladder()[n-1].name:medal.tiers.length===5?"< "+[25,20,15,10,5][i]:n)).join(" / ");
+    if(medal.tiers.length>1) item.dataset.tip=medal.tiers.map((n,i)=>(ranks[i+1]||"Diamante")+" · "+(medal.id===29?ladder()[n-1].name:medal.tiers.length===5?"< "+[25,20,15,10,5][i]:n)).join(" / ");
     desc.textContent = medal.description;
+    bar.setAttribute("aria-label",medal.name);
     bar.max = medal.target;
     bar.value = medal.value;
-    count.textContent = medal.earned ? "Medaglia ottenuta" : medal.progress || medal.value+" / "+medal.target;
+    count.textContent = medal.earned ? (grade||"Ottenuta") : medal.progress || medal.value+" / "+medal.target;
+    if(grade) star.dataset.tip=medalName(medal);
     item.append(title,desc,bar,count);
     grid.append(item);
   }

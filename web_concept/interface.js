@@ -40,18 +40,40 @@ function describeStat(node,card,key) {
   node.classList.add("modified-stat");
   node.dataset.sign = Math.sign(card[key]-base);
   node.setAttribute("aria-label",lines.join(", "));
-  node.onmouseenter = () => {
-    statHint.textContent = lines.join("\n");
-    statHint.hidden = false;
-    const rect = node.getBoundingClientRect();
-    statHint.style.left = Math.max(6,Math.min(innerWidth-statHint.offsetWidth-8,rect.left))+"px";
-    statHint.style.top = Math.max(6,rect.top > statHint.offsetHeight+12 ?
-      rect.top-statHint.offsetHeight-8 : rect.bottom+8)+"px";
-  };
-  node.onmouseleave = () => statHint.hidden = true;
+  node.dataset.tip=lines.join("\n");
 }
-document.addEventListener("dragstart",()=>statHint.hidden=true);
-document.addEventListener("scroll",()=>statHint.hidden=true,true);
+
+let hintOwner;
+function hideHint(){
+  statHint.hidden=true;
+  hintOwner=null;
+}
+function hoverHint(event){
+  const node=event.target.closest?.("[data-tip]");
+  if(!node?.dataset.tip || document.documentElement.dataset.tooltips==="off" || ui.drag) return hideHint();
+  if(node===hintOwner && !statHint.hidden) return;
+  hintOwner=node;
+  // A modal lives in the browser top layer. Its hints need the same parent.
+  (node.closest("dialog[open]") || document.body).append(statHint);
+  statHint.textContent=node.dataset.tip;
+  statHint.hidden=false;
+  const rect=node.getBoundingClientRect();
+  const x=event.type==="focusin"?rect.left:event.clientX;
+  const y=event.type==="focusin"?rect.top:event.clientY;
+  statHint.style.left=Math.max(8,Math.min(innerWidth-statHint.offsetWidth-10,x+12))+"px";
+  statHint.style.top=Math.max(8,y>statHint.offsetHeight+18?y-statHint.offsetHeight-12:
+    Math.min(innerHeight-statHint.offsetHeight-8,y+18))+"px";
+}
+document.addEventListener("pointerover",hoverHint);
+document.addEventListener("focusin",event=>{
+  if(event.target.matches(":focus-visible")) hoverHint(event);
+});
+document.addEventListener("pointerout",event=>{
+  if(!hintOwner?.contains(event.relatedTarget)) hideHint();
+});
+for(const event of ["pointerdown","dragstart","scroll","focusout","close","keydown"])
+  document.addEventListener(event,hideHint,true);
+window.addEventListener("blur",hideHint);
 
 function showOutcome(game) {
   if (game.winner != null && !$("#coaching").hidden) return window.practiceMenu(game);

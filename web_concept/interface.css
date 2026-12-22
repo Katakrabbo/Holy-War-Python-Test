@@ -249,3 +249,59 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
  #help-dialog nav {max-height:none;min-height:0;overflow:auto}
  #help-dialog article {overflow:auto;scrollbar-width:thin;padding-right:14px;scrollbar-color:var(--line) transparent}
 }
+
+/* Player record and collection */
+.best-banner[hidden] {display:none}
+.best-banner {display:flex;align-items:center;gap:8px;padding:5px 9px;margin:8px 0 0;background:linear-gradient(105deg,color-mix(in srgb,var(--trim) 16%,var(--shade)),var(--shade));border:1px solid var(--line);border-left:2px solid var(--trim);border-radius:5px;cursor:help;color:var(--muted);font-size:11px;line-height:1.2}
+.best-banner .portrait {width:32px;flex:none}
+.best-banner strong {display:block;color:var(--gold-2);font-size:14px}
+#profile-best,#inspected-best {font-size:13px}
+#profile-best .portrait,#inspected-best .portrait {width:43px}
+#profile-best strong,#inspected-best strong {font-size:18px}
+#profile-best,#my-collection {width:100%;margin-top:10px}
+#profile-form #my-collection {min-height:32px;padding:7px 10px}
+.player-panel[data-tip] .identity-row,#profile-preview {cursor:context-menu}
+.player-panel .identity-row>div:last-child {min-width:0}
+.player-panel .identity-row h2 {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.player-panel .identity-row small {letter-spacing:.02em;line-height:1.25}
+#player-details {width:min(820px,94vw);max-height:90dvh;padding:24px;color:var(--paper);border:1px solid var(--trim);border-radius:12px;background:linear-gradient(150deg,var(--panel),var(--depth))}
+#player-details .dialog-heading {margin-bottom:10px}
+#player-details h2 {font-size:28px;margin:0;color:var(--gold-2)}
+#player-details h3 {margin:0 0 12px;color:var(--metal);font-size:20px}
+.inspected-header {display:flex;align-items:center;gap:18px}
+#inspected-avatar {width:72px}
+#inspected-best {margin:0 0 0 auto;min-width:190px}
+.collection-body:not([hidden]) {display:grid;grid-template-columns:1fr 1.15fr;gap:16px}
+.collection-body section {background:var(--shade);padding:14px 16px;border:1px solid var(--line);border-radius:8px;min-width:0}
+#collection-medals {max-height:min(350px,48vh);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#collection-medals div,#elo-games div {display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px}
+#elo-games div {justify-content:space-between;font-variant-numeric:tabular-nums}
+#elo-games b {min-width:40px;text-align:right}
+#elo-games .gain {color:#81dbb6}
+#elo-games .loss {color:#ff9799}
+#elo-plot {color:var(--gold-2)}
+#elo-plot svg {display:block;width:100%;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--trim) 10%,transparent))}
+.history-paging:not([hidden]) {display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:12px}
+.history-paging .button {font-size:13px;padding:6px;min-height:30px}
+#stat-hint {inset:auto;max-width:min(330px,90vw);border-left:3px solid var(--gold-2);background:linear-gradient(118deg,var(--panel),var(--depth));color:var(--paper);line-height:1.4;text-align:left;overflow-wrap:anywhere;box-shadow:0 8px 22px #0008;letter-spacing:normal}
+#stat-hint[hidden] {display:none!important}
+#stat-hint::first-line {color:var(--gold-2);font-weight:bold}
+
+/* Achievement overview */
+#achievements[open] {display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;padding:2.5vh 3vw}
+#achievements .dialog-heading {align-items:center;margin-bottom:0}
+#achievements h2 {font-size:clamp(24px,3.8vh,40px);margin:0}
+#medals {display:grid;grid-template-rows:auto 1fr;min-height:0;overflow:auto;scrollbar-width:thin}
+#medals>p {font-size:clamp(13px,1.55vh,17px);margin:1vh 0 1.5vh;color:var(--muted)}
+#medals .medal-grid {grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(5px,.8vh,10px);grid-auto-rows:auto}
+#medals section {align-content:center;padding:clamp(5px,.8vh,11px) clamp(8px,.86vw,16px);min-width:0;line-height:1.15}
+#medals h3 {font-size:clamp(15px,1.28vw,22px);margin:0}
+#medals section p {margin:.38vh 0;font-size:clamp(13px,1.03vw,17px);color:var(--paper)}
+#medals section small {font-size:clamp(12px,.92vw,15px);color:var(--muted)}
+#medals section progress {width:40%;margin-right:7px;height:7px;vertical-align:middle}
+#medals .online-only {border-left:3px solid var(--trim)}
+#medals h3 small {display:inline-block;margin-left:6px;color:var(--gold-2);font-size:11px}
+#medals .profile-badge {font-size:13px}
+@media(min-width:1500px){#medals .medal-grid {grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:1050px){#medals .medal-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:740px){#medals .medal-grid {grid-template-columns:repeat(2,minmax(0,1fr))}.collection-body:not([hidden]) {grid-template-columns:1fr}}

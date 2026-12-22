@@ -74,6 +74,10 @@ const matchArchive = (() => {
     Promise.all([access("put","games",recording),access("put","stats",stats)])
       .then(async () => {
         const games = (await access("getAll","stats")).reverse();
+        if(stats.rating && ui.lobbyId) {
+          const summary=profiles.collectionFrom(games);
+          api("/api/multiplayer/profile-update",{...profiles.current(),...summary,lobby_id:ui.lobbyId}).catch(()=>{});
+        }
         const previous = milestones(games.filter(g=>g.id!==stats.id));
         const unlocked = milestones(games).filter((m,i)=>m.rank > previous[i].rank);
         if (unlocked.length && ui.state?.match_id === game.match_id) {
@@ -170,7 +174,7 @@ const matchArchive = (() => {
     $("#main-menu-dialog").close();
     $("#achievements").showModal();
     try { displayMilestones((await access("getAll","stats")).reverse()); }
-    catch { $("#medals").textContent = "Traguardi locali non disponibili."; }
+    catch { $("#medals").textContent = "Achievement locali non disponibili."; }
   };
   $("#achievements").onclose = openMainMenu;
 
@@ -215,7 +219,7 @@ const matchArchive = (() => {
       const g=online.filter(g=>g.rating?.delta*sign>0).sort((a,b)=>sign*(b.rating.delta-a.rating.delta))[0];
       const line=node("div",sign>0?"Guadagno massimo ":"Perdita massima ",changes);
       node("b",g?signed(g.rating.delta)+" ELO":"—",line,sign>0?"win":"loss");
-      if(g) line.title=g.opponent+" · "+date(g);
+      if(g) line.dataset.tip=g.opponent+" · "+date(g);
     }
     const open=node("button","Ranks",section,"button button-primary");
     open.onclick=()=>{
@@ -311,11 +315,11 @@ const matchArchive = (() => {
         const line = node("p","",recent);
         node("b",game.won ? "Vinta" : "Persa",line,game.won ? "win" : "loss");
         line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase()+(game.rating?" · "+signed(game.rating.delta)+" ELO":""));
-        line.title=line.textContent;
+        line.dataset.tip=line.textContent;
       }
-      totals.title="Duelli IA e online, rese incluse. Tempo comprensivo delle pause. Il Peccato include solo le fonti attribuite.";
+      totals.dataset.tip="Duelli IA e online, rese incluse. Tempo comprensivo delle pause. Il Peccato include solo le fonti attribuite.";
       reset.onclick = async () => {
-        if (!confirm("Azzerare tutte le statistiche, ELO, traguardi e medaglie del profilo? Storico e replay saranno conservati.")) return;
+        if (!confirm("Azzerare tutte le statistiche, ELO, achievement e medaglie del profilo? Storico e replay saranno conservati.")) return;
         try { await access("clear","stats"); profiles.resetBadges(); await statistics(); }
         catch { pane.textContent = "Impossibile azzerare le statistiche."; }
       };
@@ -333,5 +337,5 @@ const matchArchive = (() => {
     list();
   };
   panel.onclose = () => { clearInterval(timer); openMainMenu(); };
-  return {start,record,medals:async()=>milestones(await access("getAll","stats")),stop:()=>{ recording = null; }};
+  return {start,record,stats:()=>access("getAll","stats"),medals:async()=>milestones(await access("getAll","stats")),stop:()=>{ recording = null; }};
 })();

@@ -35,7 +35,7 @@
       <div class="top-actions">
         <div class="chain-setting" role="group" aria-label="Impostazione catena">
           <span>CATENA</span>
-          <button class="chain-setting-button" id="chain-auto-button" title="Salta le rapide senza bersagli validi" type="button" aria-pressed="false">Auto</button>
+          <button class="chain-setting-button" id="chain-auto-button" data-tip="Salta le rapide senza bersagli validi" type="button" aria-pressed="false">Auto</button>
           <button class="chain-setting-button" id="chain-enable-button" type="button" aria-pressed="true">Sì</button>
           <button class="chain-setting-button" id="chain-disable-button" type="button" aria-pressed="false">No</button>
         </div>
@@ -260,7 +260,7 @@
       <button class="button button-quiet" id="menu-statistics">Statistiche</button>
       <button class="button button-quiet" id="menu-tutorial">Tutorial</button>
       <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
-      <button class="button button-quiet" id="menu-achievements">Traguardi</button>
+      <button class="button button-quiet" id="menu-achievements">Achievement</button>
       <button class="button button-quiet" id="menu-history">Storico e replay</button>
       <button class="button button-quiet" id="menu-profile">Profilo</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
@@ -275,9 +275,11 @@
       <div class="dialog-heading"><h2 id="profile-heading">Profilo</h2><button class="button" type="button" data-close-dialog>Indietro</button></div>
       <div class="profile-layout">
         <section><div id="profile-preview"></div><p id="profile-elo"></p><small id="rank-distance"></small>
+          <div id="profile-best"></div>
+          <button type="button" class="button button-quiet" id="my-collection">Medaglie e storico ELO</button>
           <label class="setup-field">Nome giocatore<input required maxlength="28" id="profile-name"></label>
           <h3>Medaglie <small id="badge-count"></small></h3>
-          <p>Esponi fino a tre medaglie ottenute con i traguardi.</p>
+          <p>Esponi fino a tre medaglie ottenute con gli achievement.</p>
           <div id="badge-picker"></div>
         </section>
         <section><h3 id="avatar-label"></h3><div class="portrait-tabs"><button type="button" class="button" id="base-tab">Religioni</button><button type="button" class="button" id="rank-tab">Ritratti di rango</button></div>
@@ -381,7 +383,7 @@
       <label class="setup-field"><span>Carattere</span><select id="pref-font"><option value="roman">Romano</option><option value="book">Libro antico</option><option value="clear">Lineare</option><option value="original">Originale</option></select></label>
       <label class="setup-field"><span>Tema dell’interfaccia</span><select id="pref-theme"><option value="bronze">Bronzo</option><option value="frost">Ghiaccio</option><option value="grove">Bosco</option><option value="original">Originale</option></select></label>
       <label class="setup-field"><span>Movimento</span><select id="pref-motion"><option value="system">Segui il sistema</option><option value="reduced">Ridotto</option></select></label>
-      <label class="setup-field"><span>Dettagli delle statistiche</span><select id="pref-tooltips"><option value="on">Al passaggio del mouse</option><option value="off">Disattivati</option></select></label>
+      <label class="setup-field"><span>Suggerimenti al passaggio del mouse</span><select id="pref-tooltips"><option value="on">Al passaggio del mouse</option><option value="off">Disattivati</option></select></label>
       <div class="scenery">
         <label class="setup-field"><span>Sfondo della home</span>
           <select id="pref-background">
@@ -651,7 +653,7 @@
         <nav id="chapters"></nav><p id="no-results" hidden>Nessun capitolo trovato.</p></div><article id="lesson"></article></div>
   </dialog>
   <dialog id="achievements" class="codex">
-    <div class="dialog-heading"><h2>Traguardi</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div class="dialog-heading"><h2>Achievement</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
     <div id="medals"></div>
   </dialog>
   <dialog id="result-dialog" aria-labelledby="outcome">
@@ -660,6 +662,18 @@
     <p id="outcome-medals"></p>
     <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
     <button class="button button-primary" id="result-home">Menu principale</button></div>
+  </dialog>
+  <dialog id="player-details" aria-labelledby="inspected-name">
+    <div class="dialog-heading"><div><small class="eyebrow">PROFILO</small><h2 id="inspected-name"></h2></div>
+      <button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div class="inspected-header"><div id="inspected-avatar"></div><strong id="inspected-current"></strong><div id="inspected-best"></div></div>
+    <p id="inspect-status" role="status"></p>
+    <div class="collection-body">
+      <section><h3>Medaglie <small id="collection-total"></small></h3><div id="collection-medals"></div></section>
+      <section><h3>Storico ELO</h3><div id="elo-plot"></div><div id="elo-games"></div>
+        <div class="history-paging"><button class="button" id="history-newer">Più recenti</button><small id="history-page"></small><button class="button" id="history-older">Precedenti</button></div>
+      </section>
+    </div>
   </dialog>
   <dialog id="rank-road" class="codex" aria-labelledby="road-title">
     <div class="dialog-heading"><div><h2 id="road-title">Ranks</h2><p></p></div><button class="button button-quiet" data-close-dialog>Indietro</button></div>

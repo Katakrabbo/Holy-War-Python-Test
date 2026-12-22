@@ -108,3 +108,36 @@ def test_guest_deck_transfer_and_rematch(monkeypatch, guest_id):
     guest.leave()
     assert host.phase == "waiting" and "guest" not in host.profiles
     assert not host.profiles["host"]["ready"]
+
+
+def test_player_collection_on_demand_with_reversed_seats():
+    peers = {}
+    host, guest = client("host", peers), client("guest", peers)
+    rows = [[1700000000000 + i, 50+i, 60+i] for i in range(110)]
+    host.host({"room_name": "New", "player_name": "Host", "elo": 410, "peak": 601,
+               "medals": [1, 2, 4, 6], "badges": [1, 2], "history": rows, "reached": 1700000001234})
+    guest.join({"lobby_id": host.lobby_id, "player_name": "Guest", "elo": 130, "peak": 230,
+                "medals": [3, 5, 5, 38], "history": [[1700000000010, 160, 130]]})
+    host.room_action({"action": "select_role", "role": "player2"})
+    guest.room_action({"action": "select_role", "role": "player1"})
+    host.room_action({"action": "proceed"})
+    deck = deck_builder.runtime_premade_decks()[0]["id"]
+    for service in (host, guest):
+        service.room_action({"action": "select_deck", "deck": deck})
+    host.room_action({"action": "start"})
+    for service in (host, guest):
+        players = service.snapshot()["game"]["players"]
+        assert [(p["elo"], p["peak"]) for p in sorted(players, key=lambda p:p["index"])] == [(130,230),(410,601)]
+        assert all("history" not in p and "medals" not in p for p in players)
+    first = guest.player_profile({"seat": 1})
+    assert first["badges"] == [1, 2] and first["medals"] == [1, 2, 4, 6]
+    assert first["history"] == rows[:100] and first["more"]
+    assert first["reached"] == 1700000001234
+    last = guest.player_profile({"seat": 1, "offset": 100})
+    assert last["history"] == rows[100:] and not last["more"]
+    assert host.player_profile({"seat": 0})["medals"] == [3, 5]
+    guest.update_profile({"lobby_id": guest.lobby_id, "medals": [3, 5, 8], "history": rows})
+    assert host.player_profile({"seat": 0})["medals"] == [3, 5, 8]
+    guest.leave()
+    with pytest.raises(ValueError):
+        host.player_profile({"seat": 0})

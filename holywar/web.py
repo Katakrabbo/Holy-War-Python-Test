@@ -1814,6 +1814,12 @@ class HolyWarRequestHandler(SimpleHTTPRequestHandler):
             if path == "/api/multiplayer/leave":
                 self._send_json(self.multiplayer.leave())
                 return
+            if path == "/api/multiplayer/profile":
+                self._send_json(self.multiplayer.player_profile(payload))
+                return
+            if path == "/api/multiplayer/profile-update":
+                self._send_json(self.multiplayer.update_profile(payload))
+                return
             if path == "/api/multiplayer/room-action":
                 self._send_json(self.multiplayer.room_action(payload))
                 return

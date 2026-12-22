@@ -34,7 +34,7 @@ function organizeChoices(list, options) {
         const tile = slots.get(slot) || document.createElement("small");
         if (!slots.has(slot)) {
           tile.textContent = "—";
-          tile.title = "Posizione " + slot + " senza bersagli validi";
+          tile.dataset.tip = "Posizione " + slot + " senza bersagli validi";
         }
         row.append(tile);
       }
@@ -68,7 +68,7 @@ function markEquipment(button,card) {
   const badge = document.createElement("span");
   badge.className = "equipment-count";
   badge.textContent = "◆ " + card.equipment.length;
-  button.title = [button.title, "Equipaggiamenti", ...card.equipment.map(e=>e.name)].filter(Boolean).join("\n");
+  button.dataset.tip = [button.dataset.tip, "Equipaggiamenti", ...card.equipment.map(e=>e.name)].filter(Boolean).join("\n");
   button.append(badge);
 }
 

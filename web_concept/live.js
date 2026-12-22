@@ -154,7 +154,7 @@ function makeUnit(card, side, token, label) {
   button.className = `game-card saint ${side === "player" ? "own-card" : "enemy-card"}`;
   if (card.can_activate && ui.state.can_act && side === "player" && !ui.state.chain.active) {
     button.classList.add("effect-ready");
-    button.title = "Effetto attivabile · Tasto destro";
+    button.dataset.tip = "Effetto attivabile · Tasto destro";
   }
   if (ui.state.can_act && side === "player" && card.attack_targets?.length && !ui.state.chain.active)
     button.classList.add("attack-ready");
@@ -189,7 +189,7 @@ function makeSupport(card, side, token, className, building = false) {
   button.className = `mini-card ${building ? "building" : "artifact"} ${className}`;
   if (card.can_activate && ui.state.can_act && side === "player" && !ui.state.chain.active) {
     button.classList.add("effect-ready");
-    button.title = "Effetto attivabile · Tasto destro";
+    button.dataset.tip = "Effetto attivabile · Tasto destro";
   }
   if (ui.state.can_act && side === "player" && card.attack_targets?.length && !ui.state.chain.active)
     button.classList.add("attack-ready");
@@ -219,7 +219,7 @@ function makeHandCard(card) {
   const responding = ui.state.chain?.active;
   const ready = ui.state.can_act && (responding ? ui.state.chain.quick_cards.includes(card.uid) : card.play_ready);
   button.classList.add(ready ? "playable" : "unavailable");
-  button.title = ready ? "Giocabile" : !ui.state.can_act ? "Attendi la priorità" :
+  button.dataset.tip = ready ? "Giocabile" : !ui.state.can_act ? "Attendi la priorità" :
     responding ? "Risposta non disponibile" : card.blocked_reason || "Requisiti mancanti";
   button.dataset.uid = card.uid;
   button.dataset.side = "player";
@@ -239,11 +239,11 @@ function updateSummary(selector, player) {
   panel.querySelector("h2").textContent = player.name;
   const label=panel.querySelector(".identity-row small");
   if(!label.dataset.original) label.dataset.original=label.textContent;
-  label.textContent=player.elo==null?label.dataset.original:ladder()[rankAt(player.elo)].name+" · "+player.elo+" ELO";
-  label.title=player.elo==null?"":rankProgress(player.elo);
+  label.textContent=label.dataset.original;
+  delete label.dataset.tip;
   const meter = panel.querySelector(".sin-meter");
   meter.dataset.religion = player.religion || "";
-  meter.title = [player.religion, "A 100 Peccato perdi la partita"].filter(Boolean).join(" · ");
+  meter.dataset.tip = [player.religion, "A 100 Peccato perdi la partita"].filter(Boolean).join(" · ");
   meter.classList.toggle("danger", player.sin >= 80);
   meter.querySelector("strong").textContent = player.sin;
   meter.querySelector("progress").value = player.sin;
@@ -425,7 +425,7 @@ function render(data) {
   const links = (ui.state.events || []).filter(e => e.seq >= ui.state.chain.start_seq);
   const caption = bar.querySelector("strong");
   caption.textContent = links.length ? "Rispondi a " + links.at(-1).name : "Puoi rispondere";
-  caption.title = links.map(e => ui.state.players.find(p=>p.index === e.actor).name + " · " + e.name).join(" → ");
+  caption.dataset.tip = links.map(e => ui.state.players.find(p=>p.index === e.actor).name + " · " + e.name).join(" → ");
   const responses = player.hand.filter(card => ui.state.chain.quick_cards.includes(card.uid));
   $("#response-cards").replaceChildren(...responses.map(card => {
     const button = document.createElement("button");
@@ -1168,7 +1168,7 @@ async function returnToMainMenu() {
     roomGeneration++;
     try { await api("/api/multiplayer/leave", {}); } catch (_) { /* navigation must still work */ }
   }
-  ["#result-dialog", "#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
+  ["#player-details", "#result-dialog", "#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
     .forEach(selector => { const dialog = $(selector); if (dialog?.open) dialog.close(); });
   ui.onlineStateKey = null;
   ui.onlinePhase = null;
@@ -1269,7 +1269,7 @@ function renderDeckStats(cards) {
     const label = i === 10 ? "10+" : String(i);
     bar.style.setProperty("--bar", (100 * n / Math.max(1, ...counts)) + "%");
     bar.innerHTML = `<b>${n}</b>${label}`;
-    bar.title = `${n} carte da ${label} Ispirazione base`;
+    bar.dataset.tip = `${n} carte da ${label} Ispirazione base`;
     bars.append(bar);
   });
   stats.append(summary, "Ispirazione base", bars);
@@ -1370,7 +1370,7 @@ function catalogueCardStats(card, quantity = null) {
   const inspiration = card.faith ?? card.cost ?? "–";
   const crosses = card.crosses || "–";
   const copies = quantity == null ? `max ${card.max_copies}` : `${quantity} ${quantity === 1 ? "copia" : "copie"} · max ${card.max_copies}`;
-  return `<span>${type}</span><span title="Fede">◈ ${faith}</span><span title="Attacco">✦ ${attack}</span><span title="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${inspiration}</span><span title="Croci">✟ ${crosses}</span><span>${copies}</span>`;
+  return `<span>${type}</span><span data-tip="Fede">◈ ${faith}</span><span data-tip="Attacco">✦ ${attack}</span><span data-tip="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${inspiration}</span><span data-tip="Croci">✟ ${crosses}</span><span>${copies}</span>`;
 }
 
 function adjustDeckCard(card, delta) {
@@ -1403,7 +1403,7 @@ function makeDeckCardRow(card, currentOnly = false) {
     const minus = document.createElement("button");
     minus.type = "button";
     minus.textContent = "−";
-    minus.title = "Rimuovi una copia";
+    minus.dataset.tip = "Rimuovi una copia";
     minus.addEventListener("click", () => adjustDeckCard(card, -1));
     actions.append(minus);
   }
@@ -1413,7 +1413,7 @@ function makeDeckCardRow(card, currentOnly = false) {
   const plus = document.createElement("button");
   plus.type = "button";
   plus.textContent = "+";
-  plus.title = "Aggiungi una copia";
+  plus.dataset.tip = "Aggiungi una copia";
   plus.disabled = qty >= card.max_copies;
   plus.addEventListener("click", () => adjustDeckCard(card, 1));
   actions.append(count, plus);
@@ -1971,12 +1971,13 @@ function openMainMenu() {
 }
 
 function renderRoom(status) {
+  ui.lobbyId=status.lobby_id;
   const previousPhase = ui.onlinePhase;
   if (previousPhase !== status.phase) $("#room-error").textContent = "";
   if (status.phase === "waiting" && previousPhase !== "waiting") {
     $("#deck-picker").close();
     if (previousPhase === "playing" || previousPhase === "rematch") {
-      for (const id of ["result-dialog","rematch-dialog","coin-toss-dialog","pause-dialog","surrender-dialog"]) $("#"+id).close();
+      for (const id of ["player-details","result-dialog","rematch-dialog","coin-toss-dialog","pause-dialog","surrender-dialog"]) $("#"+id).close();
       hideGameScreen();
       matchArchive.stop();
       ui.onlineStateKey = null;
@@ -2030,7 +2031,7 @@ async function pollOnline() {
       roomGeneration++;
       ui.onlinePhase = ui.onlineStateKey = null;
       hideGameScreen();
-      for (const id of ["deck-picker","pause-dialog","coin-toss-dialog","result-dialog"]) $("#"+id).close();
+      for (const id of ["player-details","deck-picker","pause-dialog","coin-toss-dialog","result-dialog"]) $("#"+id).close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
       if (!$("#online-browser-dialog").open) $("#online-browser-dialog").showModal();
       $("#browser-status").textContent = message;
@@ -2086,7 +2087,7 @@ async function joinSelectedRoom(password = "") {
   const room = ui.joinTarget;
   if (!room) return;
   try {
-    const status = await api("/api/multiplayer/join", { ...onlineProfile(), lobby_id: room.lobbyId, room_name: room.roomName, password_protected: room.passwordProtected, password });
+    const status = await api("/api/multiplayer/join", { ...onlineProfile(), ...await profiles.onlineCollection(), lobby_id: room.lobbyId, room_name: room.roomName, password_protected: room.passwordProtected, password });
     if ($("#join-password-dialog").open) $("#join-password-dialog").close();
     renderRoom(status); pollOnline();
   } catch (error) {
@@ -2140,7 +2141,7 @@ $("#host-room-form").addEventListener("submit", async event => {
   event.preventDefault();
   clearTimeout(ui.browserTimer);
   try {
-    const status = await api("/api/multiplayer/host", { ...onlineProfile(), room_name: $("#room-name").value, password: $("#room-password").value });
+    const status = await api("/api/multiplayer/host", { ...onlineProfile(), ...await profiles.onlineCollection(), room_name: $("#room-name").value, password: $("#room-password").value });
     $("#host-room-dialog").close(); renderRoom(status); pollOnline();
   } catch (error) {
     $("#host-error").textContent = error.message;
@@ -2335,6 +2336,7 @@ async function boot() {
     ]);
     ui.config = config;
     ui.options = options;
+    profiles.restorePeakDate();
     if (!config.decks.some(deck => deck.id === ui.options.default_deck)) {
       ui.options.default_deck = config.defaults.player_deck;
     }
