@@ -1,8 +1,12 @@
-$("#menu-play").onclick = () => {
-  const modes = $("#play-modes");
-  modes.hidden = !modes.hidden;
-  $("#menu-play").setAttribute("aria-expanded", String(!modes.hidden));
-};
+function chooseMode(open) {
+  $("#play-modes").hidden = !open;
+  $(".main-menu-actions").hidden = open;
+  $(open ? "#menu-single-player" : "#menu-play").focus();
+}
+$("#menu-play").onclick = () => chooseMode(true);
+$("#mode-back").onclick = () => chooseMode(false);
+$("#main-menu-dialog").addEventListener("cancel", () => chooseMode(false));
+$("#main-menu-dialog").addEventListener("close", () => chooseMode(false));
 
 function organizeChoices(list, options) {
   list.classList.remove("spatial");
@@ -87,26 +91,22 @@ function presentActions(previous,game) {
   if (changed) {
     for (const [zone, queue] of actionQueues) {
       clearTimeout(queue.timer);
+      zone.getAnimations().forEach(animation => animation.cancel());
       zone.hidden = true;
     }
     actionQueues.clear();
   }
-  if (!changed) {
-    const field = p => [...p.attack,...p.defense,...p.artifacts,p.building].filter(Boolean);
-    const present = new Set(game.players.flatMap(field).flatMap(c=>c.equipment||[]).map(e=>e.uid));
-    previous.players.forEach((player,i) => {
-      for (const host of field(player)) {
-        const lost = host.equipment?.filter(item=>!present.has(item.uid));
-        if (!lost?.length) continue;
-        const zone = $(i ? ".action-zone.rival" : ".action-zone.own");
-        enqueueAction(zone, {kind:"detach",type:"Maledizione",name:lost.map(c=>c.name).join(" · "),
-          actorName:host.name,uid:host.uid});
-      }
-    });
-  }
   const last = fresh ? 0 : previous?.events?.at(-1)?.seq || 0;
   const events = (game.events || []).filter(e => e.seq > last && (!e.preparation || game.preparation));
   for (const event of events) {
+    if (event.kind !== "play" || !["Benedizione","Maledizione"].includes(event.type)) {
+      if (event.kind !== "play" && !reduceMotion()) {
+        const node = $(".battlefield [data-uid='" + CSS.escape(event.uid) + "']");
+        const dy = event.actor === game.viewer_index ? -24 : 24;
+        node?.animate([{filter:"brightness(1)"},{filter:"brightness(1.7)",translate:"0 "+(event.kind==="attack"?dy:0)+"px"},{filter:"brightness(1)"}],700);
+      }
+      continue;
+    }
     const rival = event.actor !== game.viewer_index;
     const zone = $(rival ? ".action-zone.rival" : ".action-zone.own");
     enqueueAction(zone,{...event, actorName:game.players[+rival].name, chain:game.chain.active});
@@ -128,8 +128,7 @@ function nextAction(zone,queue) {
     queue.timer = null;
     return;
   }
-  const spell = ["Benedizione","Maledizione"].includes(action.type);
-  const verb = {play:spell ? "Attiva" : "Gioca", activate:"Effetto", attack:"Attacca", detach:"Equip. rimosso"}[action.kind];
+  const verb = "Attiva";
   const face = document.createElement("div");
   face.className = "card-preview " + cardTheme(action.type);
   face.innerHTML = crestFor(cardTheme(action.type));
@@ -138,12 +137,12 @@ function nextAction(zone,queue) {
   name.textContent = action.name;
   zone.replaceChildren(face,title,name);
   zone.hidden = false;
-  const source = $(".battlefield [data-uid='" + CSS.escape(action.uid) + "']");
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  zone.getAnimations().forEach(animation => animation.cancel());
+  const duration = Number(preferences.spellTime);
+  if (!reduceMotion()) {
     const direction = zone.classList.contains("rival") ? -1 : 1;
     zone.animate([{opacity:0,translate:"0 "+direction*36+"px"},{opacity:1,translate:"0 0",offset:.2},
-      {opacity:1,offset:.87},{opacity:0}],{duration:1480});
-    if (source && action.kind !== "play") source.animate([{filter:"brightness(1)"},{filter:"brightness(1.7)",translate:"0 "+(action.kind==="attack"?-direction*24:0)+"px"},{filter:"brightness(1)"}],700);
+      {opacity:1,offset:.87},{opacity:0}],{duration,fill:"forwards"});
   }
-  queue.timer = setTimeout(()=>nextAction(zone,queue),1500);
+  queue.timer = setTimeout(()=>nextAction(zone,queue),duration);
 }

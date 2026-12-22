@@ -123,6 +123,9 @@ function renderPreview(preview, card) {
   if (card.strength != null) stats.push(previewStat("Forza", card.strength, card.base_strength));
   if (card.faith != null) stats.push(previewStat("Fede", card.faith, card.base_faith));
   preview.querySelector(".preview-stats").innerHTML = stats.join("");
+  const displayed = preview.querySelectorAll(".stat-current");
+  if (card.strength != null) describeStat(displayed[0],card,"strength");
+  if (card.faith != null) describeStat(displayed[displayed.length-1],card,"faith");
 }
 
 function showCard(card, element = null) {
@@ -298,7 +301,7 @@ function captureTable() {
 }
 
 function animateTable(before) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (reduceMotion()) return;
   const after = captureTable();
   for (const [uid, {node, rect}] of after) {
     const old = before.get(uid);
@@ -333,6 +336,7 @@ function render(data) {
   const previous = ui.state;
   const oldCards = captureTable();
   ui.state = data.game;
+  statHint.hidden = true;
   matchArchive.record(ui.state);
   window.updatePractice(ui.state);
   const player = ui.state.players[0];
@@ -420,6 +424,7 @@ function render(data) {
     if (selected) showCard(selected, $(`[data-uid="${CSS.escape(ui.selectedUid)}"]`));
   }
   renderRuntimeDecision(ui.state.decision);
+  showOutcome(ui.state);
   const failed = data.ok === false && data.message?.startsWith("Errore durante la risoluzione");
   $("#retry-ai").hidden = !failed || !ui.state.ai_pending;
   clearTimeout(ui.aiTimer);
@@ -445,7 +450,7 @@ function scheduleAiStep() {
     } catch (error) {
       setMessage(error.message, true);
     }
-  }, ui.state.chain.active ? 1250 : 1750);
+  }, (ui.state.chain.active ? 1250 : 1750) * Number(preferences.speed));
 }
 
 function showEffectChoicePreview(card, selector) {
@@ -1042,7 +1047,7 @@ async function returnToMainMenu() {
   if (ui.state?.mode === "online") {
     try { await api("/api/multiplayer/leave", {}); } catch (_) { /* navigation must still work */ }
   }
-  ["#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
+  ["#result-dialog", "#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
     .forEach(selector => { const dialog = $(selector); if (dialog?.open) dialog.close(); });
   ui.onlineStateKey = null;
   ui.onlinePhase = null;
@@ -1866,7 +1871,7 @@ async function pollOnline() {
         showGameScreen();
         render(data);
       }
-      if (status.rematch_required && status.rematch_vote == null && !$("#rematch-dialog").open) {
+      if (status.rematch_required && status.rematch_vote == null && !$("#rematch-dialog").open && !$("#result-dialog").open) {
         $("#rematch-dialog").showModal();
       } else if ((!status.rematch_required || status.rematch_vote != null) && $("#rematch-dialog").open) {
         $("#rematch-dialog").close();
@@ -2053,6 +2058,7 @@ function openOptions(returnTo = "main") {
   $("#options-dialog").showModal();
 }
 function closeOptions() {
+  applyAppearance(preferences);
   $("#options-dialog").close();
   if (ui.optionsReturnTo === "online") {
     $("#online-browser-dialog").showModal();
@@ -2073,6 +2079,7 @@ $("#options-form").addEventListener("submit", async event => {
       chain_auto: $("#option-default-chain").value === "auto",
       chain_enabled: $("#option-default-chain").value !== "off"
     });
+    saveAppearance();
     setMessage(ui.options.message);
     closeOptions();
   } catch (error) { setMessage(error.message, true); }

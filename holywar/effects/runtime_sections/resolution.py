@@ -48,9 +48,9 @@ class RuntimeResolutionMixin:
             target_equipped_by_card_types: list[str] | None = None,
         ) -> bool: ...
         _scripts: dict[str, Any]
-        _bindings: dict[int, Any]
-        _subscribed_engines: set[int]
-        _temp_faith: dict[int, Any]
+        _bindings: Any
+        _subscribed_engines: Any
+        _temp_faith: Any
 
         # Methods from RuntimeEffectsMixin
         def _eval_condition_node(self, ctx: RuleEventContext, owner_idx: int, node: dict[str, Any]) -> bool: ...
@@ -762,7 +762,7 @@ class RuntimeResolutionMixin:
         script = self._scripts.get(_norm(engine.state.instances[source_uid].effect_name))
         if not script or not script.triggered_effects:
             return
-        eng_key = id(engine)
+        eng_key = engine
         by_source = self._bindings.setdefault(eng_key, {})
         previous_bindings = by_source.pop(source_uid, [])
         if previous_bindings:
@@ -921,7 +921,7 @@ class RuntimeResolutionMixin:
 
     # This method is responsible for unbinding the triggers associated with a card when it leaves the field. It retrieves the bindings for the specified source UID and unsubscribes from all the events that were previously subscribed to for that card. This ensures that once a card is no longer on the field, its triggers will not activate and cause unintended interactions during gameplay. The method also handles any exceptions that may occur during unsubscription to ensure that the game continues to function smoothly even if there are issues with the bindings.
     def on_leave_unbind_triggers(self, engine: GameEngine, owner_idx: int, source_uid: str) -> None:
-        eng_key = id(engine)
+        eng_key = engine
         by_source = self._bindings.get(eng_key, {})
         bindings = by_source.pop(source_uid, [])
         if not bindings:
@@ -948,7 +948,7 @@ class RuntimeResolutionMixin:
             self.on_leave_unbind_triggers(ctx.engine, owner_idx, source_uid)
 
         # Remove any temporary buffs applied by this source card. This is necessary to ensure that when a card leaves the field, any effects it granted to other cards are properly removed, maintaining the integrity of the game state and preventing unintended interactions from lingering buffs.
-        eng_key = id(ctx.engine)
+        eng_key = ctx.engine
         source_buffs = self._temp_faith.get(eng_key, {}).pop(source_uid, [])
         for target_uid, amount, marker in source_buffs:
             if target_uid not in ctx.engine.state.instances:
@@ -956,7 +956,7 @@ class RuntimeResolutionMixin:
             inst = ctx.engine.state.instances[target_uid]
             if marker in inst.blessed:
                 inst.blessed.remove(marker)
-            inst.current_faith = max(0, (inst.current_faith or 0) - amount)
+                inst.current_faith = max(0, (inst.current_faith or 0) - amount)
 
     # This method checks if a given UID corresponds to a card that is currently on the field for either player. It iterates through the attack, defense, artifacts, and building zones of both players to see if the UID is present. If it finds the UID in any of those zones, it returns True, indicating that the card is on the field. If it does not find the UID after checking all relevant zones for both players, it returns False.
     def _is_uid_on_field(self, engine: GameEngine, uid: str) -> bool:

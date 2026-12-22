@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="duel.css">
   <link rel="stylesheet" href="table.css">
   <link rel="stylesheet" href="comfort.css">
+  <link rel="stylesheet" href="interface.css">
 </head>
 
 <body>
@@ -243,21 +244,22 @@
   </div>
 
   <dialog id="main-menu-dialog" class="main-menu-dialog">
-    <p class="eyebrow">&#10022; &nbsp; GIOCO DI CARTE &nbsp; &#10022;</p>
     <h2>HOLY WAR</h2>
-    <div class="main-menu-actions">
-      <button class="button button-primary" id="menu-play" aria-expanded="false" aria-controls="play-modes">Gioca</button>
       <div id="play-modes" hidden>
         <button class="button button-quiet" id="menu-single-player" type="button">Giocatore singolo</button>
         <button class="button button-quiet" id="menu-local-multiplayer" type="button">Duello locale</button>
         <button class="button button-quiet" id="menu-online-multiplayer" type="button">Duello online</button>
+        <button class="button button-quiet" id="mode-back">← Indietro</button>
       </div>
+    <div class="main-menu-actions">
+      <button class="button button-primary" id="menu-play" aria-controls="play-modes">Gioca</button>
       <button class="button button-quiet" id="menu-deck-editor" type="button">Deck Editor</button>
       <button class="button button-quiet" id="menu-catalogue" type="button">Catalogo</button>
       <button class="button button-quiet" id="menu-test-field" type="button">Campo di prova</button>
       <button class="button button-quiet" id="menu-statistics">Statistiche</button>
       <button class="button button-quiet" id="menu-tutorial">Tutorial</button>
       <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
+      <button class="button button-quiet" id="menu-achievements">Traguardi</button>
       <button class="button button-quiet" id="menu-history">Storico e replay</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
@@ -321,10 +323,21 @@
 
   <dialog id="options-dialog">
     <form id="options-form">
-      <p class="eyebrow">IMPOSTAZIONI</p><h2>Profilo e partita</h2>
+      <p class="eyebrow">HOLY WAR</p><h2>Impostazioni</h2>
+      <div class="preferences">
+      <section><h3>Profilo e duello</h3>
       <label class="setup-field"><span>Nome utente</span><input id="option-username" maxlength="28" required></label>
       <label class="setup-field"><span>Mazzo predefinito</span><select id="option-default-deck"></select></label>
       <label class="setup-field"><span>Catena predefinita</span><select id="option-default-chain"><option value="auto">Auto · Filtra le risposte senza bersagli</option><option value="on">Chiedi se rispondere</option><option value="off">Passa automaticamente</option></select></label>
+      <label class="setup-field"><span>Ritmo avversario IA</span><select id="pref-speed"><option value="1">Normale</option><option value="0.6">Rapido</option><option value="1.6">Rilassato</option></select></label>
+      <label class="setup-field"><span>Durata delle attivazioni</span><select id="pref-spellTime"><option value="900">Breve</option><option value="1500">Normale</option><option value="2600">Lunga</option></select></label></section>
+      <section><h3>Aspetto e accessibilità</h3>
+      <label class="setup-field"><span>Carattere</span><select id="pref-font"><option value="roman">Romano</option><option value="book">Libro antico</option><option value="clear">Lineare</option><option value="original">Originale</option></select></label>
+      <label class="setup-field"><span>Stile dei pulsanti</span><select id="pref-theme"><option value="bronze">Bronzo</option><option value="frost">Ghiaccio</option><option value="grove">Bosco</option><option value="original">Originale</option></select></label>
+      <label class="setup-field"><span>Movimento</span><select id="pref-motion"><option value="system">Segui il sistema</option><option value="reduced">Ridotto</option></select></label>
+      <label class="setup-field"><span>Dettagli delle statistiche</span><select id="pref-tooltips"><option value="on">Al passaggio del mouse</option><option value="off">Disattivati</option></select></label>
+      <button type="button" class="button button-quiet" id="restore-look">Ripristina aspetto e ritmo</button>
+      </section></div>
       <div class="confirm-actions"><button class="button button-quiet" id="cancel-options" type="button">Annulla</button><button class="button button-primary" type="submit">Salva</button></div>
     </form>
   </dialog>
@@ -563,9 +576,23 @@
     <div class="book-layout"><div class="book-index"><input id="book-search" aria-label="Cerca nella guida" type="search" placeholder="Cerca una regola…">
         <nav id="chapters"></nav><p id="no-results" hidden>Nessun capitolo trovato.</p></div><article id="lesson"></article></div>
   </dialog>
+  <dialog id="achievements" class="codex">
+    <div class="dialog-heading"><h2>Traguardi</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div id="medals"></div>
+  </dialog>
+  <dialog id="result-dialog" aria-labelledby="outcome">
+    <p class="eyebrow" id="outcome-mode"></p><h2 id="outcome"></h2>
+    <p id="outcome-reason"></p><div id="outcome-score"></div>
+    <p id="outcome-medals"></p>
+    <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
+    <button class="button button-primary" id="result-home">Menu principale</button></div>
+  </dialog>
   <dialog id="statistics" class="codex">
     <div class="dialog-heading"><h2>Statistiche</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
     <div id="records"></div>
+    <dialog id="record-card"><button class="button button-quiet" data-close-dialog>Chiudi</button>
+      <div class="card-preview"><span class="preview-type"></span><div class="preview-symbol"></div><h2></h2><div class="preview-stats"></div></div><p></p>
+    </dialog>
   </dialog>
   <dialog id="archive" class="codex">
     <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2>Storico e replay</h2></div>
@@ -704,10 +731,12 @@
 
   <script src="card_faces.js"></script>
   <script src="live.js"></script>
+  <script src="interface.js"></script>
   <script src="comfort.js"></script>
   <script src="demonstrations.js"></script>
   <script src="academy.js"></script>
   <script src="catalogue.js"></script>
+  <script src="achievements.js"></script>
   <script src="archive.js"></script>
 </body>
 

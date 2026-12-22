@@ -243,6 +243,7 @@ class RuntimeEffectsResourcesMixin:
                 if inst is None:
                     continue
                 inst.current_faith = int(inst.current_faith or 0) + amount
+                engine.note_change(t_uid, "faith", amount, source_uid)
             engine.state.flags.pop(flag_name, None)
             return True
         if action == "decrease_faith_from_flag":
@@ -263,6 +264,7 @@ class RuntimeEffectsResourcesMixin:
                     continue
                 current = int(inst.current_faith or 0)
                 inst.current_faith = current - amount
+                engine.note_change(t_uid, "faith", -amount, source_uid)
                 if _norm(inst.definition.card_type) in {"santo", "token"} and int(inst.current_faith or 0) <= 0:
                     engine.destroy_saint_by_uid(inst.owner, t_uid, cause="effect")
             engine.state.flags.pop(flag_name, None)

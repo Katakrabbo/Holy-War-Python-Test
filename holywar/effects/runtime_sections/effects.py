@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 import json
 from pathlib import Path
 
@@ -45,7 +45,7 @@ class RuntimeEffectsMixin(
 ):
     """Target resolution, zone moves and low-level effect execution helpers."""
     if TYPE_CHECKING:
-        _temp_faith: ClassVar[dict[int, dict[str, list[tuple[str, int, str]]]]]
+        _temp_faith: Any
         _scripts: dict[str, Any]
 
         def get_script(self, card_name: str) -> CardScript | None: ...
@@ -92,7 +92,12 @@ class RuntimeEffectsMixin(
         def get_provides_player_counter(self, card_name: str) -> bool: ...
         def get_is_pyramid(self, card_name: str) -> bool: ...
 
-    def _apply_effect(
+    def _apply_effect(self, engine: GameEngine, owner_idx: int, source_uid: str,
+                      targets: list[str], effect: EffectSpec) -> None:
+        with engine.credit_effect(owner_idx):
+            self._resolve_effect_action(engine, owner_idx, source_uid, targets, effect)
+
+    def _resolve_effect_action(
         self,
         engine: GameEngine,
         owner_idx: int,

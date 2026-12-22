@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 import json
 from pathlib import Path
 
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 class RuntimeEffectsCombatMixin:
     if TYPE_CHECKING:
-        _temp_faith: ClassVar[dict[int, dict[str, list[tuple[str, int, str]]]]]
+        _temp_faith: Any
         def _resolve_player_scope(self, owner_idx: int, scope: str | None) -> int: ...
         def _resolve_owner_scope(self, owner_idx: int, owner_key: str | None) -> int: ...
         def _get_zone_cards(self, engine: GameEngine, owner_idx: int, zone_name: str) -> list[str]: ...
@@ -75,9 +75,11 @@ class RuntimeEffectsCombatMixin:
                     if _norm(effect.duration) in {"until_source_leaves", "while_source_on_field", "source_bound"}:
                         marker = f"runtime_faith:{source_uid}:{int(effect.amount)}"
                         inst.blessed.append(marker)
-                        ek = id(engine)
+                        ek = engine
                         by_source = self._temp_faith.setdefault(ek, {}).setdefault(source_uid, [])
                         by_source.append((t_uid, int(effect.amount), marker))
+                    else:
+                        engine.note_change(t_uid, "faith", effect.amount, source_uid)
                 return True
             if action == "increase_faith_equal_to_base":
                 for t_uid in targets:
@@ -88,10 +90,12 @@ class RuntimeEffectsCombatMixin:
                     if base_faith <= 0:
                         continue
                     inst.current_faith = (inst.current_faith or 0) + base_faith
+                    engine.note_change(t_uid, "faith", base_faith, source_uid)
                 return True
             if action == "increase_strength":
                 for t_uid in targets:
                     engine.state.instances[t_uid].blessed.append(f"buff_str:{int(effect.amount)}")
+                    engine.note_change(t_uid, "strength", int(effect.amount), source_uid)
                 return True
             if action == "increase_strength_equal_to_target_base_faith":
                 for t_uid in targets:
@@ -102,6 +106,7 @@ class RuntimeEffectsCombatMixin:
                     if bonus <= 0:
                         continue
                     inst.blessed.append(f"buff_str:{bonus}")
+                    engine.note_change(t_uid, "strength", bonus, source_uid)
                 return True
             if action == "increase_source_stats_from_zone_count_div":
                 source_inst = engine.state.instances.get(source_uid)
@@ -119,7 +124,9 @@ class RuntimeEffectsCombatMixin:
                 if bonus <= 0:
                     return True
                 source_inst.current_faith = int(source_inst.current_faith or 0) + int(bonus)
+                engine.note_change(source_uid, "faith", bonus, source_uid)
                 source_inst.blessed.append(f"buff_str:{int(bonus)}")
+                engine.note_change(source_uid, "strength", int(bonus), source_uid)
                 return True
             if action == "grant_attack_barrier":
                 charges = max(1, int(effect.amount or 1))
@@ -275,6 +282,7 @@ class RuntimeEffectsCombatMixin:
                     return True
                 for t_uid in targets:
                     engine.state.instances[t_uid].blessed.append(f"buff_str:{-amount}")
+                    engine.note_change(t_uid, "strength", -amount, source_uid)
                 return True
             if action == "halve_strength_rounded_down":
                 for t_uid in targets:
@@ -286,6 +294,7 @@ class RuntimeEffectsCombatMixin:
                     delta = current_strength - reduced
                     if delta > 0:
                         inst.blessed.append(f"buff_str:{-delta}")
+                        engine.note_change(t_uid, "strength", -delta, source_uid)
                 return True
             if action == "halve_target_base_faith_rounded_down":
                 for t_uid in targets:
@@ -317,7 +326,7 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
-                attacker_inst.current_faith = max(0, (attacker_inst.current_faith or 0) - dmg)
+                engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
                     f"{attacker_inst.definition.name} subisce {dmg} danni di ritorsione (Fede {before}->{after})."
@@ -347,7 +356,7 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
-                attacker_inst.current_faith = max(0, (attacker_inst.current_faith or 0) - dmg)
+                engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
                     f"{attacker_inst.definition.name} subisce {dmg} danni di ritorsione (Fede {before}->{after})."
@@ -385,7 +394,7 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
-                attacker_inst.current_faith = max(0, (attacker_inst.current_faith or 0) - dmg)
+                engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
                     f"{attacker_inst.definition.name} subisce {dmg} danni di ritorsione (Fede {before}->{after})."
@@ -721,6 +730,7 @@ class RuntimeEffectsCombatMixin:
                     if base_faith is None:
                         continue
 
+                    engine.note_change(t_uid, "faith", base_faith - inst.current_faith, source_uid)
                     inst.current_faith = base_faith
 
                     engine._emit_event(
@@ -736,6 +746,7 @@ class RuntimeEffectsCombatMixin:
                     inst = engine.state.instances.get(t_uid)
                     if inst is None:
                         continue
+                    engine.note_change(t_uid, "faith", value - (inst.current_faith or 0), source_uid)
                     inst.current_faith = value
                     if value <= 0 and _norm(inst.definition.card_type) in {"santo", "token"}:
                         engine.destroy_saint_by_uid(inst.owner, t_uid, cause="effect")
@@ -985,6 +996,7 @@ class RuntimeEffectsCombatMixin:
                     inst = engine.state.instances[t_uid]
                     current = engine.get_effective_strength(t_uid)
                     inst.blessed.append(f"buff_str:{current}")
+                    engine.note_change(t_uid, "strength", current, source_uid)
                 return True
             if action == "add_player_counter":
                 amount = max(0, int(effect.amount))
@@ -1023,7 +1035,7 @@ class RuntimeEffectsCombatMixin:
                         dmg = engine._apply_damage_mitigation(inst.owner, dmg, target_uid=t_uid)
                     if dmg <= 0:
                         continue
-                    inst.current_faith = max(0, (inst.current_faith or 0) - dmg)
+                    engine.take_damage(t_uid, dmg)
                     if (inst.current_faith or 0) <= 0 and _norm(inst.definition.card_type) in {"santo", "token"}:
                         engine.destroy_saint_by_uid(inst.owner, t_uid, cause="effect")
                 return True

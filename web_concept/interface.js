@@ -1,0 +1,91 @@
+const preferenceDefaults = {font:"roman",theme:"bronze",motion:"system",speed:"1",spellTime:"1500",tooltips:"on"};
+const preferences = {...preferenceDefaults};
+const appearanceKey = "holywar.appearance.v1";
+function applyAppearance(values) {
+  for (const key of Object.keys(preferenceDefaults)) {
+    const control = $("#pref-"+key);
+    control.value = values[key];
+    if (!control.value) control.value = preferenceDefaults[key];
+    document.documentElement.dataset[key] = control.value;
+  }
+}
+function readAppearance() {
+  return Object.fromEntries(Object.keys(preferenceDefaults).map(key=>[key,$("#pref-"+key).value]));
+}
+try { applyAppearance(JSON.parse(localStorage.getItem(appearanceKey)) || preferenceDefaults); }
+catch { applyAppearance(preferenceDefaults); }
+Object.assign(preferences,readAppearance());
+$("#options-form").addEventListener("change",()=>applyAppearance(readAppearance()));
+$("#restore-look").onclick = () => applyAppearance(preferenceDefaults);
+function saveAppearance() {
+  const chosen = readAppearance();
+  localStorage.setItem(appearanceKey,JSON.stringify(chosen));
+  Object.assign(preferences,chosen);
+}
+function reduceMotion() {
+  return preferences.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+const statHint = document.createElement("div");
+statHint.id = "stat-hint";
+statHint.hidden = true;
+statHint.setAttribute("role","tooltip");
+document.body.append(statHint);
+function describeStat(node,card,key) {
+  const entries = card.modifiers?.[key];
+  if (!node || !entries?.length || preferences.tooltips === "off") return;
+  const base = card["base_"+key];
+  const lines = [(key === "strength" ? "ATK" : "Fede")+"  "+base+" → "+card[key]];
+  for (const [source,amount] of entries) lines.push((amount>0?"+":"")+amount+"   "+source);
+  node.classList.add("modified-stat");
+  node.dataset.sign = Math.sign(card[key]-base);
+  node.setAttribute("aria-label",lines.join(", "));
+  node.onmouseenter = () => {
+    statHint.textContent = lines.join("\n");
+    statHint.hidden = false;
+    const rect = node.getBoundingClientRect();
+    statHint.style.left = Math.max(6,Math.min(innerWidth-statHint.offsetWidth-8,rect.left))+"px";
+    statHint.style.top = Math.max(6,rect.top > statHint.offsetHeight+12 ?
+      rect.top-statHint.offsetHeight-8 : rect.bottom+8)+"px";
+  };
+  node.onmouseleave = () => statHint.hidden = true;
+}
+document.addEventListener("dragstart",()=>statHint.hidden=true);
+document.addEventListener("scroll",()=>statHint.hidden=true,true);
+
+function showOutcome(game) {
+  const dialog = $("#result-dialog");
+  if (game.winner == null) {
+    if (dialog.open) dialog.close();
+    return;
+  }
+  if (dialog.dataset.match === game.match_id) return;
+  dialog.dataset.match = game.match_id;
+  const winner = game.players[game.winner], loser = game.players[1-game.winner];
+  const shared = game.mode === "local" || game.spectator;
+  const resigned = game.surrendered != null;
+  dialog.dataset.result = shared ? "shared" : game.winner ? "loss" : "win";
+  $("#outcome-mode").textContent = "Turno " + game.turn + "  ·  " + (resigned ? "Resa" : "Fine del duello");
+  $("#outcome").textContent = shared ? "Vince "+winner.name : game.winner ? "Sconfitta" : "Vittoria";
+  const special = game.logs.findLast(line=>line.includes("vince il duello per effetto carta"));
+  $("#outcome-reason").textContent = resigned ? loser.name+" si è arreso." :
+    special || (loser.sin >= 100 ? loser.name+" ha raggiunto "+loser.sin+" Peccato." :
+    game.logs.findLast(line=>line.includes("ha esaurito")) || game.logs.at(-1) || "Duello concluso.");
+  $("#outcome-score").replaceChildren(...[winner,loser].map((p,i)=>{
+    const row = document.createElement("section");
+    const role = document.createElement("small"), name = document.createElement("strong"), score = document.createElement("span");
+    role.textContent = i ? (resigned ? "Resa" : "Sconfitta") : "Vittoria";
+    name.textContent = p.name;
+    score.textContent = p.sin+" Peccato";
+    row.append(role,name,score);
+    return row;
+  }));
+  $("#outcome-medals").textContent = "";
+  $("#result-home").hidden = game.mode === "online";
+  $("#result-dialog [data-close-dialog]").textContent = game.mode === "online" ? "Continua" : "Vedi campo";
+  dialog.showModal();
+}
+$("#result-home").onclick = () => {
+  $("#result-dialog").close();
+  returnToMainMenu();
+};

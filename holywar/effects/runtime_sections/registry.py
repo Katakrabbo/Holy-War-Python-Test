@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from weakref import WeakKeyDictionary, WeakSet
+
 from typing import TYPE_CHECKING, Any, Callable
 import json
 from pathlib import Path
@@ -41,9 +43,10 @@ class RuntimeRegistryMixin:
     # The constructor initializes the runtime registry by setting up empty dictionaries for storing card scripts, bindings, subscribed engines, and temporary faith values. It then calls two bootstrap methods: one to load card scripts from a JSON file (if it exists) and another to load card scripts from individual script files. This setup allows the registry to be populated with card scripts that define the behavior of cards in the game, which can then be accessed and utilized during gameplay.
     def __init__(self) -> None:
         self._scripts: dict[str, CardScript] = {}
-        self._bindings: dict[int, dict[str, list[tuple[str, Callable[[RuleEventContext], None]]]]] = {}
-        self._subscribed_engines: set[int] = set()
-        self._temp_faith: dict[int, dict[str, list[tuple[str, int, str]]]] = {}
+        # Match identity must not outlive the engine or alias a reused object id.
+        self._bindings = WeakKeyDictionary()
+        self._subscribed_engines = WeakSet()
+        self._temp_faith = WeakKeyDictionary()
         self._bootstrap_from_cards_json()
         self._bootstrap_from_script_files()
 
@@ -462,10 +465,9 @@ class RuntimeRegistryMixin:
     # This method tracks the subscription of the game engine to prevent duplicate bindings for card scripts. It uses a set to keep track of the IDs of engines that have already been subscribed. If the engine's ID is already in the set, it means that the engine has already been subscribed, and the method returns without doing anything. If the engine's ID is not in the set, it adds the ID to the set, indicating that the engine is now subscribed. This mechanism helps to ensure that event handlers for card scripts are not registered multiple times for the same engine, which could lead to unintended behavior during gameplay.
     def _ensure_leave_subscription(self, engine: "GameEngine") -> None:
         """Subscribe once to the lifecycle event that removes field effects."""
-        engine_id = id(engine)
-        if engine_id in self._subscribed_engines:
+        if engine in self._subscribed_engines:
             return
-        self._subscribed_engines.add(engine_id)
+        self._subscribed_engines.add(engine)
         engine.rules_api(0).subscribe("on_this_card_leaves_field", self._on_source_leaves_field)
 
     # This method checks if a given card name has a corresponding card script that has been migrated to the registry. It normalizes the card name and checks if it exists in the `_scripts` dictionary. If the normalized card name is found in the registry, it returns True, indicating that the card has been migrated; otherwise, it returns False. This method can be used to verify whether a card's script has been properly registered in the new format during the migration process.
@@ -785,18 +787,19 @@ class RuntimeRegistryMixin:
 
                 new_bonus += int(rule.get("self_bonus", 0) or 0)
 
+            aura_details = [(inst.definition.name, new_bonus)] if new_bonus else []
             # Add contextual faith auras sourced from cards on the field (e.g. dynamic building effects).
             new_bonus += self.get_context_bonus_amount(
                 engine,
                 owner_idx,
-                context="faith",
+                context="faith", details=aura_details,
                 amount_mode="flat",
                 target_uid=uid,
             )
             new_bonus += self.get_context_bonus_amount(
                 engine,
                 owner_idx,
-                context="faith",
+                context="faith", details=aura_details,
                 amount_mode="per_count_div_floor",
                 target_uid=uid,
             )
@@ -808,6 +811,7 @@ class RuntimeRegistryMixin:
                 inst.current_faith = max(0, current_faith + delta)
 
             if new_bonus:
+                engine.stat_changes.setdefault(uid, {})["aura"] = aura_details
                 inst.blessed.append(f"conditional_faith_bonus:{new_bonus}")
 
     # This method checks if a given card is considered a pyramid based on its card script. It looks up the `CardScript` for the specified card name and returns the value of the `is_pyramid` property as a boolean. If the script is not found, it defaults to False. This information can be used to determine if a card has special interactions or properties associated with being a pyramid, which can influence strategic decisions during gameplay.
@@ -892,6 +896,7 @@ class RuntimeRegistryMixin:
         context: str,
         amount_mode: str = "flat",
         target_uid: str | None = None,
+        details=None,
     ) -> int:
         player = engine.state.players[owner_idx]
         field_uids = [uid for uid in player.attack + player.defense + player.artifacts if uid]
@@ -900,6 +905,7 @@ class RuntimeRegistryMixin:
 
         # Calculate bonuses
         grouped: dict[str, int] = {}
+        sources = {}
         for source_uid in field_uids:
             source_inst = engine.state.instances.get(source_uid)
             if source_inst is None:
@@ -947,9 +953,16 @@ class RuntimeRegistryMixin:
                 group = str(rule.get("group", "")).strip() or f"{source_uid}:{idx}"
                 stacking = _norm(str(rule.get("stacking", "max")))
                 if stacking == "sum":
+                    if details is not None:
+                        sources.setdefault(group, []).append((source_inst.definition.name, amount))
                     grouped[group] = int(grouped.get(group, 0)) + amount
                 else:
+                    if details is not None and amount > grouped.get(group, 0):
+                        sources[group] = [(source_inst.definition.name, amount)]
                     grouped[group] = max(int(grouped.get(group, 0)), amount)
+        if details is not None:
+            for entries in sources.values():
+                details.extend(entries)
         return int(sum(grouped.values()))
 
     # This method retrieves the divisor for incoming damage from enemy saints for a given card name from the card script. It looks up the `CardScript` for the specified card name and returns the value of the `incoming_damage_from_enemy_saints_divisor` property as an integer. If the script is not found or if the property is not set, it defaults to 1. This information can be used to determine if a card has a specific mechanic that reduces incoming damage from enemy saints by dividing it by a certain amount during gameplay, which can influence how players strategize around that card.

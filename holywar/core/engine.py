@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 import re
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -56,6 +57,10 @@ class GameEngine:
         # Public presentation data, separate from rule flags and private choices.
         self.table_events = []
         self.sin_inflicted = [0, 0]
+        self.effect_controller = None
+        self.stat_changes = {}
+        self.damage_taken = {}
+        self.surrendered = None
         self.cards_played = [{}, {}]
         self.rng = random.Random(seed)
         self.choose_battle_survival_from_graveyard: Optional[
@@ -104,6 +109,8 @@ class GameEngine:
             return
         inst = self.state.instances[uid]
 
+        self.stat_changes.pop(uid, None)
+        self.damage_taken.pop(uid, None)
         # Restore the printed Faith value when the card leaves the field.
         inst.current_faith = inst.definition.faith if inst.definition.faith is not None else None
 
@@ -376,7 +383,46 @@ class GameEngine:
 
 
     # Computes the final combat strength of a card after all bonuses and penalties.
-    def get_effective_strength(self, uid: str) -> int:
+    @contextmanager
+    def credit_effect(self, controller: int):
+        """Keep attribution scoped to the current effect, including nested triggers."""
+        previous = self.effect_controller
+        self.effect_controller = controller
+        try:
+            yield
+        finally:
+            self.effect_controller = previous
+
+    def note_change(self, uid: str, stat: str, amount: int, source_uid: str) -> None:
+        source = self.state.instances.get(source_uid)
+        if amount and source:
+            changes = self.stat_changes.setdefault(uid, {}).setdefault(stat, [])
+            changes.append((source.definition.name, int(amount)))
+
+    def take_damage(self, uid: str, amount: int) -> None:
+        card = self.state.instances[uid]
+        before = card.current_faith or 0
+        card.current_faith = max(0, before - amount)
+        self.damage_taken[uid] = self.damage_taken.get(uid, 0) + before - card.current_faith
+
+    def faith_details(self, uid: str) -> list[tuple[str, int]]:
+        card = self.state.instances[uid]
+        details = list(self.stat_changes.get(uid, {}).get("faith", []))
+        for tag in card.blessed:
+            if tag.startswith("runtime_faith:"):
+                _, source, amount = tag.split(":")
+                if source in self.state.instances:
+                    details.append((self.state.instances[source].definition.name, int(amount)))
+            elif tag.startswith("conditional_faith_bonus:"):
+                details.extend(self.stat_changes.get(uid, {}).get("aura", [(card.definition.name, int(tag.split(":")[1]))]))
+        if self.damage_taken.get(uid):
+            details.append(("Danni ricevuti", -self.damage_taken[uid]))
+        remainder = (card.current_faith or 0) - (card.definition.faith or 0) - sum(n for _, n in details)
+        if remainder:
+            details.append(("Altri effetti", remainder))
+        return details
+
+    def get_effective_strength(self, uid: str, details=None) -> int:
         inst = self.state.instances[uid]
         owner = int(inst.owner)
         board_owner = self._find_board_owner_of_uid(uid)
@@ -390,6 +436,11 @@ class GameEngine:
                     strength += int(tag.split(":", 1)[1])
                 except ValueError:
                     pass
+        if details is not None:
+            details.extend(self.stat_changes.get(uid, {}).get("strength", []))
+            remaining = strength - (inst.definition.strength or 0) - sum(n for _, n in details)
+            if remaining:
+                details.append(("Altri effetti", remaining))
         zone = self._locate_uid_zone(owner, uid)
         # Apply any auras from friendly artifacts that grant strength to saints, if the card is currently on the field as a saint or token. This iterates through the owner's artifacts and checks for any that grant strength to friendly saints, applying the bonus if the current card is not excluded by the artifact's specific rules. This allows for dynamic strength bonuses from artifacts that can affect multiple saints on the field, while also respecting any exclusions defined by the artifact.
         if _norm(inst.definition.card_type) in {"santo", "token"} and zone in {"attack", "defense"}:
@@ -408,6 +459,8 @@ class GameEngine:
                     }
                     if _norm(inst.definition.name) not in excluded:
                         strength += int(aura)
+                        if details is not None:
+                            details.append((self.state.instances[a_uid].definition.name, int(aura)))
         # Apply any card-specific rules that grant strength bonuses based on the current game state, such as controlling certain artifacts or having specific cards in certain zones, if the card is on the field as a saint or token. This iterates through any defined strength bonus rules for the card and checks the conditions of each rule against the current game state, applying the bonus if the conditions are met. This allows for complex conditional strength bonuses that can depend on various factors in the game state, providing depth and strategic considerations for card interactions.
         for rule in runtime_cards.get_strength_bonus_rules(inst.effect_name):
             artifact_name = str(rule.get("artifact_name", "")).strip()
@@ -461,20 +514,23 @@ class GameEngine:
             required_name = str(rule.get("if_card_name", "")).strip()
             if required_name and _norm(inst.definition.name) != _norm(required_name):
                 continue
-            strength += int(rule.get("self_bonus", 0) or 0)
+            bonus = int(rule.get("self_bonus", 0) or 0)
+            strength += bonus
+            if details is not None and bonus:
+                details.append((artifact_name or inst.definition.name, bonus))
         # Context strength bonuses (e.g. Hun-Came counted bonuses) apply only to saints/tokens on the field.
         if _norm(inst.definition.card_type) in {"santo", "token"} and zone in {"attack", "defense"}:
             strength += runtime_cards.get_context_bonus_amount(
                 self,
                 owner,
-                context="strength",
+                context="strength", details=details,
                 amount_mode="flat",
                 target_uid=uid,
             )
             strength += runtime_cards.get_context_bonus_amount(
                 self,
                 owner,
-                context="strength",
+                context="strength", details=details,
                 amount_mode="per_count_div_floor",
                 target_uid=uid,
             )
@@ -487,6 +543,10 @@ class GameEngine:
                 )
                 if enemy_mod:
                     strength += int(enemy_mod)
+                    if details is not None:
+                        details.append((self.state.instances[a_uid].definition.name, int(enemy_mod)))
+        if details is not None and strength < 0:
+            details.append(("Limite minimo", -strength))
         return max(0, strength)
 
     # Adds Sin to a player and refreshes any derived runtime flags.
@@ -761,7 +821,8 @@ class GameEngine:
         else:
             target_desc = f"bersaglio {target_slot + 1}"
         self.state.log(f"{player.name} dichiara attacco con {attacker_name} ({target_desc}).")
-        result = combat_ops.attack(self, player_idx, from_slot, target_slot)
+        with self.credit_effect(player_idx):
+            result = combat_ops.attack(self, player_idx, from_slot, target_slot)
         if result.ok:
             self.state.log(f"Attacco di {attacker_name}: {result.message}")
         else:

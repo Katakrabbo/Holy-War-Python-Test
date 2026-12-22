@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import pytest
+
 from holywar.web import WebGameSession
+from holywar.effects.runtime import EffectSpec, runtime_cards
 
 
 def duel(hand):
@@ -71,3 +74,65 @@ def test_hidden_preparation_events_do_not_reveal_cards():
     engine.record_table_action("play", 0, engine.state.players[0].hand[0])
     assert session.snapshot(viewer_idx=1)["game"]["events"] == []
     assert session.snapshot(viewer_idx=0)["game"]["events"][0]["name"] == "Preghiera"
+
+
+@pytest.mark.parametrize("method", ["direct", "battle", "effect"])
+def test_winning_sin_is_credited_in_full(method):
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    session.start_test_game({
+        "initial_draw": False,
+        "players": [
+            {"deck": ["Sif"], "attack": ["Pietra Levigata"]},
+            {"deck": ["Sif"], "attack": [] if method == "direct" else ["Pietra Levigata"]},
+        ],
+    })
+    engine = session.engine
+    engine.gain_sin(1, 95, source=0)
+    if method == "effect":
+        source, target = (p.attack[0] for p in engine.state.players)
+        runtime_cards._apply_effect(engine, 0, source, [target], EffectSpec(action="decrease_faith", amount=6))
+        engine.check_win_conditions()
+    else:
+        response = session.action({"type": "attack", "source": "a1", "target": "a1" if method == "battle" else None})
+        assert response["ok"]
+    assert engine.state.winner == 0
+    assert engine.state.players[1].sin == 101
+    for viewer in (0, 1):
+        assert session.snapshot(viewer_idx=viewer)["game"]["totals"][0]["sin"] == 101
+
+
+def test_repeated_faith_effects_damage_and_source_removal():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    session.start_test_game({
+        "initial_draw": False,
+        "players": [
+            {"deck": ["Sif"], "attack": ["Albero Sacro"], "artifacts": ["Radici", "Corteccia"]},
+            {"deck": ["Muninn"]},
+        ],
+    })
+    engine = session.engine
+    player = engine.state.players[0]
+    target = player.attack[0]
+    roots, bark = player.artifacts[:2]
+    # Radici already fired once at the beginning of the test turn.
+    assert engine.faith_details(target) == [("Radici", 2)]
+    runtime_cards._apply_effect(engine, 0, roots, [target], EffectSpec(action="increase_faith", amount=2))
+    runtime_cards._apply_effect(engine, 0, bark, [target],
+                                EffectSpec(action="increase_faith", amount=5, duration="until_source_leaves"))
+    engine.take_damage(target, 4)
+    engine.take_damage(target, 6)
+    card = session._card(target)
+    assert card["modifiers"]["faith"] == [
+        ("Radici", 2), ("Radici", 2), ("Corteccia", 5), ("Danni ricevuti", -10)
+    ]
+    assert card["faith"] == card["base_faith"] - 1
+    runtime_cards._move_uid_to_zone(engine, bark, "relicario", 0)
+    assert session._card(target)["faith"] == card["faith"] - 5
+    assert ("Corteccia", 5) not in session._card(target)["modifiers"]["faith"]
+
+
+def test_surrender_is_distinct_from_normal_end():
+    session = duel(["Sif"])
+    result = session.action({"type": "surrender"})["game"]
+    assert result["surrendered"] == 0
+    assert result["winner"] == 1

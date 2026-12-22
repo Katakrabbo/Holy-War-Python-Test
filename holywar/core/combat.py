@@ -183,13 +183,14 @@ def apply_fiamma_primordiale_after_attack(
     if burn <= 0 or (attacker.current_faith or 0) <= 0:
         return
     before = attacker.current_faith or 0
-    attacker.current_faith = max(0, (attacker.current_faith or 0) - burn)
+    engine.take_damage(attacker_uid, burn)
     after = attacker.current_faith or 0
     engine.state.log(
         f"{attacker.definition.name} subisce {burn} danni da {building_inst.definition.name} (post-combattimento) (Fede {before}->{after})."
     )
     if (attacker.current_faith or 0) <= 0:
-        engine.destroy_saint_by_uid(engine.state.instances[attacker_uid].owner, attacker_uid, cause="effect")
+        with engine.credit_effect(defender_idx):
+            engine.destroy_saint_by_uid(engine.state.instances[attacker_uid].owner, attacker_uid, cause="effect")
         remove_sin = runtime_cards.get_retaliation_reduce_sin_on_kill(building_inst.effect_name)
         if remove_sin > 0:
             engine.reduce_sin(defender_idx, int(remove_sin))
@@ -329,7 +330,7 @@ def resolve_targeted_attack(
 
     # Apply the damage to the defender's current faith, ensuring that it does not go below zero, and emit the appropriate events for dealing and receiving damage. This updates the defender's current faith based on the damage dealt, and also logs the attack and its effects in the game state for transparency and record-keeping.
     before_def = def_faith
-    defender.current_faith = max(0, def_faith - damage)
+    engine.take_damage(defender_uid, damage)
     engine._emit_event(
         "on_this_card_deals_damage",
         player_idx,
@@ -383,9 +384,10 @@ def resolve_targeted_attack(
         if forced_uid not in (engine.state.players[owner_idx].attack + engine.state.players[owner_idx].defense):
             continue
         faith_val = max(0, engine.state.instances[forced_uid].definition.faith or 0)
-        engine.destroy_saint_by_uid(engine.state.instances[forced_uid].owner, forced_uid, cause="effect")
-        engine.gain_sin(0, faith_val)
-        engine.gain_sin(1, faith_val)
+        with engine.credit_effect(1 - owner_idx):
+            engine.destroy_saint_by_uid(engine.state.instances[forced_uid].owner, forced_uid, cause="effect")
+        engine.gain_sin(0, faith_val, source=1 - owner_idx)
+        engine.gain_sin(1, faith_val, source=1 - owner_idx)
 
     engine.check_win_conditions()
     return ActionResult(True, f"Danno inflitto: {damage}.")

@@ -34,6 +34,7 @@ const matchArchive = (() => {
     if (!player) return;
     for (const card of [...player.attack,...player.defense]) {
       if (!card || card.hidden) continue;
+      recording.gear = Math.max(recording.gear || 0,card.equipment?.length || 0);
       for (const stat of ["strength","faith"]) {
         if (card[stat] != null && card[stat] > (recording.peaks[stat]?.value ?? -Infinity))
           recording.peaks[stat] = {name:card.name,value:card[stat]};
@@ -57,9 +58,17 @@ const matchArchive = (() => {
     const stats = {
       id:recording.id, mode:game.mode, duration:Math.max(0,Date.now()-recording.id),
       won:game.players[game.winner]?.index === seat, opponent:game.players.find(p=>p.index!==seat).name,
-      peaks:recording.peaks, ...game.totals?.[seat]
+      peaks:recording.peaks, gear:recording.gear || 0, religion:player.religion, finalSin:player.sin,
+      resigned:game.surrendered != null, ...game.totals?.[seat]
     };
     Promise.all([access("put","games",recording),access("put","stats",stats)])
+      .then(async () => {
+        const games = (await access("getAll","stats")).reverse();
+        const previous = milestones(games.filter(g=>g.id!==stats.id));
+        const unlocked = milestones(games).filter((m,i)=>m.earned && !previous[i].earned);
+        if (unlocked.length && $("#result-dialog").dataset.match === game.match_id)
+          $("#outcome-medals").textContent = "✦ " + unlocked.map(m=>m.name).join("  ·  ");
+      })
       .catch(() => setMessage("Salvataggio locale incompleto.",true));
     recording = null;
   }
@@ -145,11 +154,42 @@ const matchArchive = (() => {
       }
     } catch { pane.textContent = "Archivio non disponibile. Controlla le autorizzazioni per i dati locali."; }
   }
+  $("#menu-achievements").onclick = async () => {
+    $("#main-menu-dialog").close();
+    $("#achievements").showModal();
+    try { displayMilestones((await access("getAll","stats")).reverse()); }
+    catch { $("#medals").textContent = "Traguardi locali non disponibili."; }
+  };
+  $("#achievements").onclose = openMainMenu;
+
+  function recordCard(parent,card,label,value) {
+    const item = node("button","",parent,"record-item");
+    const theme = cardTheme(card.card_type);
+    const seal = node("span","",item,"record-seal "+theme);
+    seal.innerHTML = crestFor(theme);
+    const text = node("span","",item);
+    node("small",label,text);
+    node("strong",card.name,text);
+    node("b",value,item);
+    item.onclick = () => {
+      const dialog = $("#record-card");
+      renderPreview(dialog.querySelector(".card-preview"),{...card,type:card.card_type,cost:card.faith});
+      dialog.querySelector("p").textContent = card.effect_text;
+      dialog.showModal();
+    };
+  }
   async function statistics() {
     const pane = $("#records");
     pane.replaceChildren();
     try {
       const games = (await access("getAll","stats")).reverse();
+      const definitions = new Map();
+      if (games.length) {
+        try {
+          const data = await api("/api/test-editor");
+          for (const card of data.cards) definitions.set(card.name,card);
+        } catch { /* Stats remain readable when the catalogue is unavailable. */ }
+      }
       const wins = games.filter(g=>g.won).length;
       const seconds = Math.floor(games.reduce((sum,g)=>sum+g.duration,0)/1000);
       const minutes = Math.floor(seconds/60);
@@ -165,15 +205,21 @@ const matchArchive = (() => {
         ["Peccato inflitto",games.reduce((sum,g)=>sum+(g.sin||0),0)]
       ];
       for (const [label,value] of summary) node("strong",String(value),node("div",label,totals));
+      const reset = node("button","Azzera statistiche",pane,"button button-danger");
+      reset.disabled = !games.length;
       const columns = node("div","",pane,"record-columns");
       const best = node("section","",columns);
       node("h3","Primati sul campo",best);
-      for (const [stat,label] of [["strength","Attacco"],["faith","Fede"]]) {
+      for (const [stat,label] of [["strength","✦ Attacco"],["faith","◈ Fede"]]) {
         const peak = games.map(g=>g.peaks[stat]).filter(Boolean).sort((a,b)=>b.value-a.value)[0];
-        node("p",label+"  ·  "+(peak ? peak.name+"  "+peak.value : "—"),best);
+        if (peak) recordCard(best,definitions.get(peak.name)||{name:peak.name,card_type:"Santo"},label,peak.value);
+        else node("p",label+"  ·  Nessun primato",best);
       }
-      node("h3","Carte più giocate",best);
-      for (const [name,count] of [...cards].sort((a,b)=>b[1]-a[1]).slice(0,5)) node("p",name+"  × "+count,best);
+      const popular = node("section","",columns);
+      node("h3","Carte più giocate",popular);
+      if (!cards.size) node("p","Concludi un duello per iniziare la classifica.",popular);
+      [...cards].sort((a,b)=>b[1]-a[1]).slice(0,5).forEach(([name,count],index)=>
+        recordCard(popular,definitions.get(name)||{name,card_type:"Carta"},"N° "+(index+1),"×"+count));
       const recent = node("section","",columns);
       node("h3","Ultime 10 partite",recent);
       for (const game of games.slice(0,10)) {
@@ -182,8 +228,8 @@ const matchArchive = (() => {
         line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase());
       }
       node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. In locale segui il giocatore 1. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
-      if (games.length) node("button","Azzera statistiche",pane,"button button-danger").onclick = async () => {
-        if (!confirm("Eliminare le statistiche? Storico e replay saranno conservati.")) return;
+      reset.onclick = async () => {
+        if (!confirm("Azzerare statistiche e traguardi? Storico e replay saranno conservati.")) return;
         try { await access("clear","stats"); await statistics(); }
         catch { pane.textContent = "Impossibile azzerare le statistiche."; }
       };

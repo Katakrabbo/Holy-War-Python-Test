@@ -303,7 +303,10 @@ def destroy_saint_by_uid(
                     break
         sin_gain = _apply_sin_reduction_auras(engine, sin_receiver_idx, sin_gain)
         source = engine.state.instances.get(by_whom or source_uid_dbg)
-        engine.gain_sin(sin_receiver_idx, sin_gain, source=source.owner if source else None)
+        controller = engine.effect_controller
+        if controller is None and source is not None:
+            controller = source.owner
+        engine.gain_sin(sin_receiver_idx, sin_gain, source=controller)
         engine.state.log(
             f"{inst.definition.name} viene distrutto: {engine.state.players[sin_receiver_idx].name} guadagna {sin_gain} Peccato."
         )

@@ -696,9 +696,10 @@ class WebGameSession:
             if kind in {"santo", "token", "artefatto", "edificio"} and not slots:
                 blocked_reason = "Nessuno spazio disponibile."
             play_ready = not blocked_reason
+        strength_details = []
         if definition.card_type.strip().lower() in {"santo", "token"}:
             try:
-                strength = self.engine.get_effective_strength(uid)
+                strength = self.engine.get_effective_strength(uid, details=strength_details)
             except Exception:
                 strength = definition.strength
         else:
@@ -711,6 +712,7 @@ class WebGameSession:
             "placements": slots,
             "placement_side": placement_side,
             "blocked_reason": blocked_reason,
+            "modifiers": {"strength": strength_details, "faith": self.engine.faith_details(uid)},
             "faith": inst.current_faith,
             "base_faith": definition.faith,
             "strength": strength,
@@ -1461,6 +1463,7 @@ class WebGameSession:
                 "phase": runtime_state.get("phase", state.phase),
                 "preparation": state.phase == "preparation",
                 "winner": relative_winner,
+                "surrendered": self.engine.surrendered,
                 "spectator": spectator,
                 "can_act": not spectator and not self.coin_toss_pending and state.winner is None and (
                     self.chain_active and self.chain_priority_idx == viewer_idx
@@ -1562,6 +1565,7 @@ class WebGameSession:
                     surrendering_idx = state.active_player
                 else:
                     surrendering_idx = 0
+                self.engine.surrendered = surrendering_idx
                 state.winner = 1 - surrendering_idx
                 state.log(
                     f"{state.players[surrendering_idx].name} si arrende. "

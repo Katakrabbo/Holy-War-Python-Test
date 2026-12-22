@@ -41,6 +41,7 @@ function fillCardFace(button, card, inHand = false) {
     const stat = document.createElement("span");
     stat.setAttribute("aria-label", label + " " + value);
     stat.textContent = symbol + " " + value;
+    describeStat(stat,card,label === "Forza" ? "strength" : "faith");
     footer.append(stat);
   }
   if (!footer.childElementCount) footer.textContent = card.expansion || card.type;
