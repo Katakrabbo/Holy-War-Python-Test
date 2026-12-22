@@ -111,7 +111,8 @@ function mountDemonstration(container, chapter, training) {
       ]
     }
   ];
-  const {zones,pieces,frames} = scenes[chapter];
+  const {zones,pieces,frames} = chapter===11+workshops.length ? scenes[11] :
+    chapter<11 ? scenes[chapter] : workshopScene(chapter-11);
   container.innerHTML = `<div class="demo-field">
     ${zones.map(name=>`<div class="demo-zone"><small>${name}</small><strong></strong></div>`).join("")}
     </div><div class="demo-control">
@@ -129,6 +130,10 @@ function mountDemonstration(container, chapter, training) {
     const el = document.createElement("div");
     el.className = "demo-piece";
     el.innerHTML = `<span aria-hidden="true">${["✦","◈","✧"][i]}</span><b>${name}</b><small>${stat}</small>`;
+    if(chapter>=11 && chapter<11+workshops.length){
+      const types=["blessing","saint","blessing","artifact","saint","blessing","saint","building","blessing","saint","saint","curse","curse","saint","saint","building","saint","artifact"];
+      el.querySelector("span").innerHTML=crestFor(types[chapter-11]);
+    }
     field.append(el);
     return el;
   });
@@ -151,8 +156,10 @@ function mountDemonstration(container, chapter, training) {
     const moving = next ? places.findIndex((from,i) => from >= 0 && next[i] >= 0 && next[i] !== from) : -1;
     const destination = moving < 0 ? -1 : next[moving];
     columns.forEach((column,i) => column.classList.toggle("destination", i === destination));
+    const sequence=chapter>=11 && chapter<11+workshops.length;
     prompt.hidden = moving < 0;
     prompt.textContent = moving < 0 ? "" : "Trascina " + pieces[moving].split("|")[0] + " verso “" + zones[destination] + "” oppure seleziona la zona illuminata.";
+    if(sequence && moving>=0) prompt.textContent="Seleziona il passaggio illuminato per seguire la risoluzione.";
     cards.forEach((card,i) => {
       card.classList.toggle("movable", i === moving);
       card.draggable = i === moving;

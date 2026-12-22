@@ -32,36 +32,32 @@ const profiles=(()=>{
     rating={elo:result.after,peak:Math.max(rating.peak,result.before,result.after)};
     localStorage.setItem(eloKey,JSON.stringify(rating));
   }
-  // One engraved silhouette per division, in ladder order.
-  const metals=[
-    ["#733319","#ffa563"],["#344968","#e0eeff"],["#874509","#ffdf6e"],
-    ["#16665e","#adffea"],["#173997","#72e7ff"],["#53208d","#f0abff"],["#963256","#fff4b1"]
-  ];
-  const seals=[
-    "M50 20 73 43 65 67 50 80 35 67 27 43Z M30 44 50 33 70 44 50 65Z M42 48 47 51 M58 48 53 51 M50 23V32",
-    "M27 58V42Q50 9 73 42V58L57 74V49L70 42 50 45 30 42 43 49V74Z M50 19V41 M50 54V79",
-    "M31 46 20 39 15 23 37 37 50 27 63 37 85 23 80 39 69 46 64 66 50 79 36 66Z M35 48 46 53 36 55 M65 48 54 53 64 55 M50 33V43 M44 65H56",
-    "M18 72 33 37 56 24 68 31 82 48 62 43 58 57 37 73 45 53Z M53 35H61L56 39Z M23 64 32 48",
-    "M50 23 67 43 83 29 75 54 60 62 50 79 40 62 25 54 17 29 33 43Z M34 46 46 51 M66 46 54 51 M50 32V62 M21 43 32 51 M79 43 68 51",
-    "M25 35 38 44 50 21 62 44 75 35 69 60 50 77 31 60Z M34 51H66 M42 59 50 69 58 59 M50 36V44",
-    "M25 21 43 39H57L75 21 69 49 75 69 59 62 50 80 41 62 25 69 31 49Z M35 46 45 51 39 53Z M65 46 55 51 61 53Z M46 65H54",
-    "M50 17 62 35 76 31 70 52 50 77 30 52 24 31 38 35Z M32 45Q50 29 68 45Q50 61 32 45Z M50 39V51 M50 56V66 M25 53V64 M75 53V64",
-    "M50 16 56 33 74 26 67 44 84 50 67 56 74 74 56 67 50 84 44 67 26 74 33 56 16 50 33 44 26 26 44 33Z M50 34 64 50 50 66 36 50Z M50 43V57",
-    "M63 21A30 30 0 1 0 80 57Q41 71 63 21Z M32 36 43 49 35 47 M67 32 70 39 77 42 70 45 67 52 64 45 57 42 64 39Z",
-    "M50 21 64 41 83 31 78 46 63 54 76 52 68 63 57 65 50 80 43 65 32 63 24 52 37 54 22 46 17 31 36 41Z M50 34 58 47 50 62 42 47Z",
-    "M50 32 60 49 83 28 78 49 64 58 74 57 63 69 54 65 50 82 46 65 37 69 26 57 36 58 22 49 17 28 40 49Z M33 26Q50 13 67 26Q50 35 33 26Z M50 45V58",
-    "M17 49 37 35 30 22 56 33 77 24 68 42 81 53 58 51 50 62 72 59 54 75 27 70 38 52Z M42 41 54 45 45 48Z",
-    "M50 17 72 34 78 57 50 82 22 57 28 34Z M28 34 42 39 50 17 58 39 72 34 M22 57 42 39 50 82 58 39 78 57 M36 54 43 57 M64 54 57 57",
-    "M50 17 62 35 77 28 72 56 60 73 50 81 40 73 28 56 23 28 38 35Z M28 42 50 52 72 42 M34 50 45 55 36 57Z M66 50 55 55 64 57Z M50 28 56 38 50 45 44 38Z M50 58V73",
-    "M50 20Q27 40 50 65Q73 40 50 20Z M50 65Q19 63 19 34Q37 35 50 65Q63 35 81 34Q81 63 50 65Z M22 58Q50 68 78 58Q50 88 22 58Z M50 34V49",
-    "M50 15 62 36 83 29 69 52 75 67 56 62 50 83 44 62 25 67 31 52 17 29 38 36Z M28 47Q50 25 72 47Q50 69 28 47Z M50 37 56 47 50 57 44 47Z",
-    "M50 14 57 34 75 25 66 43 86 50 66 57 75 75 57 66 50 86 43 66 25 75 34 57 14 50 34 43 25 25 43 34Z M24 50Q50 22 76 50Q50 78 24 50Z M50 36 59 50 50 64 41 50Z M50 45V55"
+  // Each division has its own palette, engraving and inset jewel.
+  const insignia=[
+    ["Braciere","#671e1b","#ff9866","M24 50H76L64 63H36Z M46 63V71L32 78H68L54 71V63 M40 44Q31 34 47 17Q45 30 55 31L59 24Q70 38 59 44Z"],
+    ["Incudine","#663526","#ffbf79","M18 37H79L72 48H60L56 60L67 72H32L43 60L39 49Q25 48 18 37Z M36 32V26H67V32 M50 16V22 M27 21L31 26 M73 21L69 26"],
+    ["Forgia celeste","#80293b","#ffda91","M31 70L66 25 77 19 75 32 37 75Z M69 70L34 25 23 19 25 32 63 75Z M24 56L45 73 M76 56L55 73 M49 34L42 22 50 14 58 22Z"],
+    ["Faro","#283156","#afcaff","M33 73L42 41H58L67 73Z M36 41H64L60 27H40Z M34 27L50 16 66 27Z M27 78Q39 72 50 78T73 78 M31 33L16 28 M69 33L84 28 M50 53V61"],
+    ["Sestante","#20445d","#8deeff","M27 29L69 72 M73 29L31 72 M20 58Q50 91 80 58L50 21Z M29 57Q50 75 71 57 M46 24A5 5 0 1 1 54 24 M50 59V69"],
+    ["Astrolabio","#534568","#f4e3ff","M22 50A28 28 0 1 0 78 50A28 28 0 1 0 22 50 M50 22Q20 50 50 78Q80 50 50 22 M22 50Q50 32 78 50Q50 68 22 50 M24 76L76 24 M17 35L25 32 M75 68L83 65"],
+    ["Chiave del sole","#845010","#ffdc51","M35 41A13 13 0 1 1 48 54L30 73 20 64 26 58 32 62 37 56 32 52 41 45Z M49 34L56 27 63 34 56 41Z M56 14V19 M72 21L77 17 M73 34H83 M68 48L75 55"],
+    ["Arpa votiva","#873d19","#ffbc36","M25 25Q32 17 42 27Q52 36 73 22Q57 44 66 67L71 74H33L39 65Q13 49 25 25Z M34 32V50L40 58V35 M48 39V61 M56 37V61 M37 66H64"],
+    ["Scarabeo reale","#734023","#fff19c","M36 40Q50 23 64 40L68 55Q65 71 50 78Q35 71 32 55Z M34 46H66 M50 46V77 M31 43L20 36 26 26 M69 43L80 36 74 26 M29 52H17 M71 52H83 M30 61L22 69 M70 61L78 69 M42 23A8 8 0 1 0 58 23A8 8 0 1 0 42 23"],
+    ["Nautilo","#13506a","#65ffdf","M78 52Q76 18 44 22C13 26 15 73 46 77C80 80 83 42 58 36C32 31 30 63 49 62Q64 61 54 48L48 51 M34 27L41 40 M21 47L36 48 M29 66L41 58 M51 76L50 63 M72 66L61 59"],
+    ["Medusa astrale","#235866","#b2ffc3","M20 48Q24 19 50 19Q76 19 80 48Q65 56 50 48Q35 56 20 48Z M36 48Q32 32 50 19Q68 32 64 48 M31 56Q24 61 35 71 M44 54Q36 67 47 81 M56 54Q64 67 53 81 M69 56Q76 61 65 71"],
+    ["Veliero delle nebbie","#155779","#ccfffa","M19 58H81L68 71H32Z M49 57V16L25 51H49 M56 24L75 50H56Z M27 78Q39 72 50 78T73 78 M49 16H63L57 21"],
+    ["Prisma","#16388b","#66cfff","M50 20 78 69H22Z M50 39 61 60H39Z M14 41L36 48 65 46 83 35 M65 51L85 47 M67 55L84 60 M40 76H60"],
+    ["Colibrì di ghiaccio","#353693","#90f3ff","M17 19L49 40 68 34 85 43 66 44 55 58 32 77 40 56 25 47 46 48Z M23 29L48 48 M50 35L65 16 62 32 M56 61L51 78 43 70"],
+    ["Cattedrale di cristallo","#392078","#c1cdff","M25 69V41L37 29V53L50 15 63 53V29L75 41V69L50 80Z M37 53L50 80 63 53 M25 41L37 53 25 69 M75 41L63 53 75 69 M50 15V70 M32 22L37 17 M68 22L63 17"],
+    ["Clessidra eterna","#531771","#eb90ff","M28 22H72V29H28Z M28 71H72V78H28Z M34 29Q33 41 50 50Q67 41 66 29 M34 71Q33 59 50 50Q67 59 66 71 M40 37H60L50 45Z M39 70L50 62 61 70 M21 43V57 M79 43V57"],
+    ["Portale dei mondi","#672353","#ffb5eb","M25 70V45A25 25 0 0 1 75 45V70H64V45A14 14 0 0 0 36 45V70Z M23 71H77 M31 77H69 M50 21V31 M30 30L39 38 M70 30L61 38 M50 41L57 51 50 62 43 51Z M17 48H25 M75 48H83"],
+    ["Oracolo dell’eclissi","#562367","#ffecac","M25 50A25 25 0 1 0 75 50A25 25 0 1 0 25 50 M33 47Q47 11 67 47Q48 32 33 47Z M50 42L61 54 50 74 39 54Z M50 12V32 M23 23L35 35 M77 23L65 35 M13 50H31 M69 50H87 M21 73L34 63 M79 73L66 63 M50 74V88"]
   ];
   function portrait(id){
     const index=id-art.length;
     const rank=ladder()[index];
-    const [religion,name,bg,fg,path]=rank && seals[index] ?
-      ["Rango",rank.name,...metals[index===17?6:Math.floor(index/3)],seals[index]] : art[id]||art[14];
+    const [religion,name,bg,fg,path]=rank && insignia[index] ?
+      [rank.name,...insignia[index]] : art[id]||art[14];
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
     svg.setAttribute("viewBox","0 0 100 100");
     svg.setAttribute("aria-label",religion+" · "+name);
@@ -72,6 +68,10 @@ const profiles=(()=>{
       '<path stroke="'+fg+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="'+fg+'" fill-opacity=".29" fill-rule="evenodd" d="'+path+'"/>';
     if(rank){
       svg.classList.add("rank-portrait");
+      svg.querySelector("path").setAttribute("stroke-width","2.5");
+      svg.insertAdjacentHTML("beforeend",Array.from({length:8+index*2},(_,n)=>
+        '<path transform="rotate('+(360*n/(8+index*2))+' 50 50)" stroke="'+fg+'" stroke-width="1.6" d="M50 4V9"/>'
+      ).join(""));
       svg.insertAdjacentHTML("beforeend", [0,90,180,270].map(angle=>
         '<path transform="rotate('+angle+' 50 50)" fill="'+fg+'" d="M50 2 54 7 50 13 46 7Z M30 10 43 7 39 10Z M70 10 57 7 61 10Z"/>'
       ).join(""));
@@ -144,7 +144,7 @@ const profiles=(()=>{
         const b=document.createElement("button"), id=art.length+i;
         b.type="button";
         b.disabled=rating.peak<r.floor;
-        b.title=r.name+" · "+(b.disabled?"Richiede "+r.floor+" ELO":"Sbloccato");
+        b.title=insignia[i][0]+" · "+r.name+" · "+(b.disabled?"Richiede "+r.floor+" ELO":"Sbloccato");
         b.append(portrait(id),r.name);
         if(b.disabled) b.append(document.createElement("br"),r.floor+" ELO");
         b.onclick=()=>{draft.avatar=id;refresh();};
@@ -187,7 +187,7 @@ const profiles=(()=>{
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});
-  return {render,badge,current:()=>({...saved,elo:rating.elo}),rating:()=>rating,updateRating,resetBadges(){
+  return {render,badge,rankPortrait:i=>portrait(art.length+i),current:()=>({...saved,elo:rating.elo}),rating:()=>rating,updateRating,resetBadges(){
     rating={elo:0,peak:0};
     localStorage.removeItem(eloKey);
     saved.badges=[];

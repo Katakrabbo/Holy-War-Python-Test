@@ -62,6 +62,11 @@
      "La riserva avversaria è appena avanzata. Puoi attaccare direttamente?", ["Sì, perché ho eliminato il primo Santo", "No, c’è ancora un Santo"], 1,
      "Controlla la formazione dopo ogni effetto. Ora prova una partita contro la CPU o crea uno scenario nel Campo di prova."]
   ];
+  const finalExam=chapters.pop();
+  chapters.push(...workshops,finalExam);
+  const lessons=fieldLessons();
+  // Retain original progress IDs when moving the final chapter.
+  const lessonId=n=>n===chapters.length-1 ? 11 : n>=11 ? n+1 : n;
   const coaching = document.createElement("section");
   coaching.id = "coaching";
   coaching.hidden = true;
@@ -71,12 +76,10 @@
   $(".inspector").prepend(coaching);
   async function practice() {
     try {
+      const exercise=lessons[index];
+      if (!exercise) return deckLab();
       const result = await api("/api/test-game", {
-        mode:"ai", initial_draw:false, active_player:0,
-        players:[
-          {name:"Allievo", hand:["Guerriero Santificato","Preghiera"],deck:["Sif"],sin:5},
-          {name:"Custode",deck:["Sif"],sin:97}
-        ]
+        mode:"ai", initial_draw:false, active_player:0, players:exercise.players
       });
       if (!result.ok) throw new Error(result.message);
       if (book.open) { launching = true; book.close(); }
@@ -84,6 +87,7 @@
       clearInteractionState();
       ui.state = null;
       ui.selectedUid = null;
+      coaching.querySelector(".eyebrow").textContent=chapters[index][0];
       coaching.hidden = false;
       render(result);
     } catch (error) {
@@ -91,12 +95,62 @@
       else setMessage(error.message, true);
     }
   }
+  // Deck-building exercises operate on an isolated draft, never the saved collection.
+  function deckLab(){
+    const build=index===1;
+    const lab=document.createElement("dialog");
+    lab.className="deck-lab";
+    lab.innerHTML='<h2></h2><p></p><div class="lab-choices"></div><p role="status"></p><div class="confirm-actions"><button class="button button-quiet">Torna ai tutorial</button><button class="button">Riprova</button></div>';
+    const heading=lab.querySelector("h2"), brief=lab.querySelector("p"), status=lab.querySelector("[role=status]");
+    const actions=lab.querySelector(".lab-choices");
+    heading.textContent=chapters[index][0];
+    brief.textContent=build?"Hai 43 carte, due Briganti e quattro Sif. Completa il mazzo con 45 carte rispettando le copie consentite.":"Conserva il mazzo originale di 45 carte. Crea una copia, aggiungi Cura alla copia e salva la modifica.";
+    let brigands=2, copies=4, cloned=false, added=false;
+    function option(label,fn){
+      const button=document.createElement("button");
+      button.className="button";
+      button.textContent=label;
+      button.onclick=fn;
+      actions.append(button);
+    }
+    function finish(){
+      mark(fields,fieldKey);
+      actions.replaceChildren();
+      status.textContent="Prova superata. "+(build?"45 carte, 3 Briganti e 5 Sif.":"Originale · 45 carte. Copia · 46 carte.");
+    }
+    if(build){
+      const adjust=(brigand)=>{
+        if(brigand?brigands===3:copies===5){
+          status.textContent="Limite raggiunto. Aggiungi l’altra carta.";
+          return;
+        }
+        if(brigand) brigands++; else copies++;
+        status.textContent=(37+brigands+copies)+" / 45 · Brigante "+brigands+" / 3 · Sif "+copies+" / 5";
+        if(brigands+copies===8) finish();
+      };
+      option("+ Brigante · 6 Croci",()=>adjust(true));
+      option("+ Sif · 3 Croci",()=>adjust(false));
+    }else{
+      option("Salva copia",()=>{cloned=true;added=false;status.textContent="Copia aperta · 45 carte";});
+      option("+ Cura",()=>{
+        if(!cloned){ status.textContent="Stai modificando l’originale. Prima creane una copia."; return; }
+        added=true;status.textContent="Copia · 46 carte · Modifiche da salvare";
+      });
+      option("Salva deck",()=>added?finish():status.textContent="Non hai ancora aggiunto Cura alla copia.");
+    }
+    const [back,retry]=lab.querySelectorAll(".confirm-actions button");
+    back.onclick=()=>lab.close();
+    retry.onclick=()=>lab.close("retry");
+    lab.onclose=()=>{lab.remove();draw();if(lab.returnValue==="retry")deckLab();};
+    book.append(lab);
+    lab.showModal();
+  }
   $("#restart-practice").onclick = practice;
   const menu = $("#practice-menu");
-  const success = game => game.winner === 0 && game.players[0].sin === 0;
+  const success = game => game.turn===1 && !game.decision && game.winner!==1 &&
+    lessons[index].goal(...game.players,game);
   window.practiceMenu = game => {
-    menu.querySelector("h2").textContent = game.winner == null ? "Prova in pausa" :
-      success(game) ? "Prova superata" : "Prova da ripetere";
+    menu.querySelector("h2").textContent = success(game) ? "Prova superata" : game.winner == null ? "Prova in pausa" : "Prova da ripetere";
     menu.querySelector("p").textContent = coaching.querySelector("p").textContent;
     if (!menu.open) menu.showModal();
   };
@@ -110,24 +164,31 @@
     ui.state = null;
     draw();
     book.showModal();
+    $("#chapters [aria-current=true]")?.scrollIntoView({block:"nearest"});
   };
   window.updatePractice = game => {
     if (coaching.hidden) return;
-    const player = game.players[0];
-    const hint = coaching.querySelector("p");
-    if (game.winner != null) {
-      if (success(game)) mark(fields, fieldKey);
-      hint.textContent = success(game) ? "Prova superata! Hai rimosso 5 Peccato e vinto con 3 danni diretti." :
-        "Prova a vincere dopo aver rimosso tutto il tuo Peccato con Preghiera.";
-    } else if (game.turn !== 1 || player.defense.some(Boolean)) {
-      hint.textContent = "Riprova e schiera il Guerriero in Attacco. Non terminare il turno.";
-    } else if (!player.attack.some(Boolean)) {
-      hint.textContent = "1 / 3 · Trascina Guerriero Santificato dalla mano in una casella Attacco. Costa 5 dei tuoi 10 punti.";
-    } else if (player.sin) {
-      hint.textContent = game.chain.active ? "2 / 3 · Seleziona Preghiera nella barra delle risposte. Rimuovi i tuoi 5 punti Peccato." :
-        "2 / 3 · Clic destro su Preghiera, poi Gioca carta. Rimuovi i tuoi 5 punti Peccato.";
+    const exercise=lessons[index];
+    const hint=coaching.querySelector("p");
+    if (success(game)) {
+      mark(fields,fieldKey);
+      hint.textContent=chapters[index][0]+" · "+(questions.has(lessonId(index))?"Capitolo completato.":"Torna alla domanda per completare il capitolo.");
+      if (game.winner==null) setTimeout(()=>{
+        if(ui.state===game && !coaching.hidden && !menu.open) window.practiceMenu(game);
+      },450);
     } else {
-      hint.textContent = "3 / 3 · Trascina il Guerriero sulla zona di attacco diretto in alto. Con 3 Forza porti il Custode da 97 a 100.";
+      const player=game.players[0];
+      if(game.winner!=null || game.turn>1){
+        hint.textContent="Riprova e completa la sequenza nel primo turno. "+exercise.hint;
+      }else if(index===0){
+        hint.textContent=!player.attack.some(Boolean)?"1 / 3 · Trascina il Guerriero su una casella di Attacco." :
+          player.sin ? "2 / 3 · Gioca Preghiera dalla barra della catena o dalla mano." :
+          "3 / 3 · Trascina il Guerriero sulla zona di attacco diretto in alto.";
+      }else if(index===9 && game.chain.active){
+        hint.textContent="Ora seleziona Preghiera nella barra delle risposte. Non passare.";
+      }else{
+        hint.textContent=exercise.hint+(game.chain.active ? " Passa con Spazio se non vuoi rispondere." : "");
+      }
     }
   };
   let launching = false;
@@ -142,8 +203,8 @@
   const questions = readProgress(key), fields = readProgress(fieldKey);
   const passed = new Set([...questions].filter(i => fields.has(i)));
   function mark(set, storageKey) {
-    set.add(index);
-    if (questions.has(index) && fields.has(index)) passed.add(index);
+    set.add(lessonId(index));
+    if (questions.has(lessonId(index)) && fields.has(lessonId(index))) passed.add(lessonId(index));
     try { localStorage.setItem(storageKey, JSON.stringify([...set])); } catch {}
   }
   let stopDemo = () => {};
@@ -152,7 +213,7 @@
     const query = search.value.toLocaleLowerCase("it").trim();
     const buttons = [...$("#chapters").children];
     buttons.forEach((button,n) => {
-      button.hidden = !chapters[n].join(" ").toLocaleLowerCase("it").includes(query);
+      button.hidden = ![...chapters[n],...fieldNotes[n]].join(" ").toLocaleLowerCase("it").includes(query);
     });
     $("#no-results").hidden = buttons.some(b => !b.hidden);
   }
@@ -165,22 +226,26 @@
   };
   function draw() {
     stopDemo();
+    book.scrollTop=0;
     const [title, intro, details, question, answers, right, reason] = chapters[index];
     $("#book-title").textContent = tutorial ? "Tutorial" : "Guida di gioco";
     $("#chapters").replaceChildren(...chapters.map(([name], n) => {
       const button = document.createElement("button");
       button.className = "button button-quiet";
-      button.textContent = (tutorial && passed.has(n) ? "✓ " : (n+1) + " · ") + name;
+      button.textContent = (tutorial && passed.has(lessonId(n)) ? "✓ " : "") + (n+1) + " · " + name;
       button.setAttribute("aria-current", n === index);
       button.onclick = () => { index = n; draw(); };
       return button;
     }));
     filterChapters();
+    const nav=$("#chapters"), selected=nav.querySelector("[aria-current=true]");
+    if(selected && book.open) selected.scrollIntoView({block:"nearest"});
     const pane = $("#lesson");
+    pane.scrollTop=0;
     pane.innerHTML = `<small class="eyebrow">${tutorial ? passed.size + " / " + chapters.length + " COMPLETATI" : "CAPITOLO " + (index + 1)}</small>
       ${tutorial ? '<progress max="' + chapters.length + '" value="' + passed.size + '"></progress>' : ""}
       <h3>${title}</h3><div id="demonstration"></div>
-      <section class="rule-text"><p>${intro}</p><p>${details}</p></section>
+      <section class="rule-text"><p>${intro}</p><p>${details}</p><aside class="rule-note"><strong>${fieldNotes[index][0]}</strong><p>${fieldNotes[index][1]}</p></aside></section>
       <section class="exercise" ${tutorial ? "" : "hidden"}><strong>${question}</strong><div id="choices"></div><p role="status"></p></section>
       <button class="button button-quiet" id="previous">Precedente</button>
       <button class="button button-primary" id="next"></button>`;
@@ -188,14 +253,19 @@
     if (tutorial) {
       const play = document.createElement("button");
       play.className = "button button-primary";
-      play.textContent = fields.has(index) ? "✓ Prova sul campo" : "Prova sul campo";
-      if (questions.has(index)) pane.querySelector("[role=status]").textContent = "✓ Risposta corretta. " + reason;
+      play.textContent = fields.has(lessonId(index)) ? "✓ Prova sul campo" : "Prova sul campo";
+      if (questions.has(lessonId(index))) pane.querySelector("[role=status]").textContent = "✓ Risposta corretta. " + reason;
       play.onclick = practice;
       pane.append(play);
+      if(lessons[index]){
+        const mission=document.createElement("p");
+        mission.textContent="Obiettivo sul campo · "+lessons[index].hint;
+        pane.insertBefore(mission,$("#previous"));
+      }
     }
     const next = $("#next");
     next.textContent = index < chapters.length-1 ? "Capitolo successivo" : "Torna al menu";
-    next.disabled = tutorial && !passed.has(index);
+    next.disabled = tutorial && !passed.has(lessonId(index));
     $("#previous").disabled = index === 0;
     $("#previous").onclick = () => { index--; draw(); };
     next.onclick = () => {
@@ -211,7 +281,7 @@
         status.textContent = (n === right ? "Esatto. " : "Riprova. ") + reason;
         if (n !== right) return;
         mark(questions, key);
-        if (!passed.has(index)) {
+        if (!passed.has(lessonId(index))) {
           status.textContent += " Ora supera la prova sul campo.";
           return;
         }
@@ -233,10 +303,11 @@
     search.value = "";
     home = fromHome;
     tutorial = training;
-    index = training ? Math.max(0, chapters.findIndex((_, n) => !passed.has(n))) : 0;
+    index = training ? Math.max(0, chapters.findIndex((_, n) => !passed.has(lessonId(n)))) : 0;
     if (home) $("#main-menu-dialog").close();
     draw();
     book.showModal();
+    $("#chapters [aria-current=true]")?.scrollIntoView({block:"nearest"});
   }
   $("#reset-lessons").onclick = () => {
     if (!confirm("Azzerare i progressi di tutte le lezioni?")) return;

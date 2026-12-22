@@ -661,6 +661,11 @@
     <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
     <button class="button button-primary" id="result-home">Menu principale</button></div>
   </dialog>
+  <dialog id="rank-road" class="codex" aria-labelledby="road-title">
+    <div class="dialog-heading"><div><h2 id="road-title">Ranks</h2><p></p></div><button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div id="rank-route"></div>
+    <p>Ogni divisione sblocca il ritratto mostrato. Ascesa avanza nei duelli online senza resa avversaria. Le date indicano il primo accesso alla divisione.</p>
+  </dialog>
   <dialog id="statistics" class="codex">
     <div class="dialog-heading"><h2>Statistiche</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
     <div id="records"></div>
@@ -743,10 +748,7 @@
     <div class="zone-browser">
       <ul class="zone-card-list" id="zone-card-list" aria-label="Carte nella zona"></ul>
       <aside class="zone-card-detail" id="zone-card-detail" aria-live="polite">
-        <span class="zone-preview-type" id="zone-preview-type">SANTO</span>
-        <h3 id="zone-preview-name">Carta</h3>
-        <div class="zone-preview-stats" id="zone-preview-stats"></div>
-        <div id="zone-preview-seal" aria-hidden="true"></div>
+        <div class="card-preview"><span class="preview-type"></span><div class="preview-symbol"></div><h2></h2><div class="preview-stats"></div></div>
         <div class="zone-preview-effect">
           <small>EFFETTO</small>
           <p id="zone-preview-effect"></p>
@@ -818,6 +820,7 @@
   <script src="interface.js"></script>
   <script src="landscapes.js"></script>
   <script src="comfort.js"></script>
+  <script src="workshops.js"></script>
   <script src="demonstrations.js"></script>
   <script src="academy.js"></script>
   <script src="catalogue.js"></script>

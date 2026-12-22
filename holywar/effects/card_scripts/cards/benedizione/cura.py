@@ -22,7 +22,7 @@ SCRIPT = {
             },
             "effect": {
                 "action": "increase_faith",
-                "amount": 7,
+                "amount": 5,
             },
         }
     ],

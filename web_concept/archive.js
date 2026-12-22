@@ -65,7 +65,7 @@ const matchArchive = (() => {
       profiles.updateRating(player.rating);
     }
     const stats = {
-      turns:game.turn, rating:recording.rating, ...game.records?.[seat],
+      endedAt:Date.now(), turns:game.turn, rating:recording.rating, ...game.records?.[seat],
       id:recording.id, mode:game.mode, duration:Math.max(0,Date.now()-recording.id),
       won:game.players[game.winner]?.index === seat, opponent:game.players.find(p=>p.index!==seat).name,
       peaks:recording.peaks, gear:recording.gear || 0, religion:player.religion, finalSin:player.sin,
@@ -191,30 +191,55 @@ const matchArchive = (() => {
     };
   }
   function showRating(pane,games){
-    const rating=profiles.rating();
-    const ranks=ladder();
+    const rating=profiles.rating(), ranks=ladder();
     const index=rankAt(rating.elo), current=ranks[index], next=ranks[index+1];
+    const online=games.filter(g=>g.mode==="online").sort((a,b)=>a.id-b.id);
+    const date=g=>new Date(g.endedAt??g.id+g.duration).toLocaleDateString("it-IT");
+    const first=floor=>online.find(g=>g.rating && g.rating.before<floor && g.rating.after>=floor);
     const section=node("section","",pane,"rating-panel");
-    const title=node("h3",current.name+" · "+rating.elo+" ELO",section);
-    title.prepend(profiles.badge(31+index));
-    const bar=node("progress","",section);
+    const overview=node("div","",section,"rank-overview");
+    overview.append(profiles.rankPortrait(index));
+    const level=node("div","",overview);
+    node("strong",current.name+" · "+rating.elo+" ELO",level);
+    const bar=node("progress","",level);
     bar.max=next?next.floor-current.floor:1;
     bar.value=next?rating.elo-current.floor:1;
-    node("p",rankProgress(rating.elo),section);
-    const rated=games.filter(g=>g.rating);
-    const record=sign=>{
-      const g=rated.filter(g=>g.rating.delta*sign>0).sort((a,b)=>sign*(b.rating.delta-a.rating.delta))[0];
-      return g?signed(g.rating.delta)+" contro "+g.opponent+" ("+new Date(g.id).toLocaleDateString("it")+")":"—";
+    node("small",rankProgress(rating.elo),level);
+    const best=ranks[rankAt(rating.peak)], entry=first(best.floor), personal=first(rating.peak);
+    const peak=node("div","",section,"rating-best");
+    node("small","Rango massimo"+(entry?" · "+date(entry):""),peak);
+    node("strong",best.name+" · "+rating.peak+" ELO",peak);
+    node("small",personal?"Record ELO · "+date(personal):rating.peak?"Data non disponibile":"Rango iniziale",peak);
+    const changes=node("div","",section,"rating-changes");
+    for(const sign of [1,-1]){
+      const g=online.filter(g=>g.rating?.delta*sign>0).sort((a,b)=>sign*(b.rating.delta-a.rating.delta))[0];
+      const line=node("div",sign>0?"Guadagno massimo ":"Perdita massima ",changes);
+      node("b",g?signed(g.rating.delta)+" ELO":"—",line,sign>0?"win":"loss");
+      if(g) line.title=g.opponent+" · "+date(g);
+    }
+    const open=node("button","Ranks",section,"button button-primary");
+    open.onclick=()=>{
+      const route=$("#rank-route");
+      route.replaceChildren();
+      $("#rank-road .dialog-heading p").textContent=current.name+" · "+rating.elo+" ELO · "+rankProgress(rating.elo);
+      const ascent=milestones(online)[29];
+      ranks.forEach((r,i)=>{
+        const reached=rating.peak>=r.floor, match=first(r.floor);
+        const row=Math.floor(i/6), col=row%2?6-i%6:i%6+1;
+        const stop=node("section","",route,reached?"reached":"locked");
+        stop.style.gridArea=(row+1)+" / "+col;
+        stop.dataset.direction=i===17?"":i%6===5?"↓":row%2?"←":"→";
+        if(i===index) stop.setAttribute("aria-current","step");
+        node("small",(i===index?"Attuale · ":"")+r.floor+" ELO",stop);
+        stop.append(profiles.rankPortrait(i));
+        node("strong",r.name,stop);
+        const tier=[0,6,12,17].indexOf(i);
+        if(tier>=0) node("small",(ascent.rank>tier?"✓ ":"☆ ")+"Ascesa · "+["Bronzo","Argento","Oro","Platino"][tier],stop,"rank-award");
+        node("small",i===0?"Inizio · 0 duelli":match?date(match)+" · "+(online.indexOf(match)+1)+" duelli":
+          reached?"Data non disponibile":"Da sbloccare",stop,"rank-date");
+      });
+      $("#rank-road").showModal();
     };
-    node("p","Massimo raggiunto · "+ranks[rankAt(rating.peak)].name+" ("+rating.peak+")   |   Guadagno · "+record(1)+"   |   Perdita · "+record(-1),section);
-    const details=node("details","",section);
-    node("summary","Scala dei ranghi · 18 divisioni",details);
-    const list=node("div","",details,"ladder-list");
-    ranks.forEach((r,i)=>{
-      const item=node("span",r.name+" · "+r.floor,list,i===index?"current":"");
-      item.prepend(profiles.badge(31+i));
-    });
-    node("p","Il risultato dipende dal divario ELO e dal Peccato inflitto e ricevuto. Le sconfitte pesano di più ai ranghi alti. La resa triplica la perdita, fino a un minimo di 0 ELO.",details);
   }
   async function statistics(mode="all") {
     const pane = $("#records");
@@ -255,12 +280,10 @@ const matchArchive = (() => {
         ["Vittorie",games.length ? (100*wins/games.length).toFixed(1)+"%" : "—"],
         ["Tempo in partita",minutes ? Math.floor(minutes/60)+" h "+minutes%60+" min" : seconds+" s"],
         ["Peccato inflitto",games.reduce((sum,g)=>sum+(g.sin||0),0)],
-        ["Massimo inflitto in un colpo",peak("hit")],["Massimo ricevuto non letale",peak("survived")],
-        ["Turni · vittoria più breve / lunga",turns(true)],["Turni · sconfitta più breve / lunga",turns(false)],
-        ["Peccato ricevuto da avversari",games.some(g=>g.received!=null)?games.reduce((n,g)=>n+(g.received||0),0):"—"]
+        ["Peccato ricevuto",games.some(g=>g.received!=null)?games.reduce((n,g)=>n+(g.received||0),0):"—"]
       ];
       for (const [label,value] of summary) node("strong",String(value),node("div",label,totals));
-      const reset = node("button","Azzera statistiche",pane,"button button-danger");
+      const reset = node("button","Azzera statistiche",tabs,"button button-danger");
       reset.disabled = !all.length;
       const columns = node("div","",pane,"record-columns");
       const best = node("section","",columns);
@@ -269,6 +292,13 @@ const matchArchive = (() => {
         const peak = games.map(g=>g.peaks[stat]).filter(Boolean).sort((a,b)=>b.value-a.value)[0];
         if (peak) recordCard(best,definitions.get(peak.name)||{name:peak.name,card_type:"Santo"},label,peak.value);
         else node("p",label+"  ·  Nessun primato",best);
+      }
+      for(const [label,value] of [
+        ["Massimo inflitto in un colpo",peak("hit")],["Massimo ricevuto non letale",peak("survived")],
+        ["Turni · vittoria più breve / lunga",turns(true)],["Turni · sconfitta più breve / lunga",turns(false)],
+      ]){
+        const row=node("div",label,best,"field-record");
+        node("b",String(value),row);
       }
       const popular = node("section","",columns);
       node("h3","Carte più giocate",popular);
@@ -281,8 +311,9 @@ const matchArchive = (() => {
         const line = node("p","",recent);
         node("b",game.won ? "Vinta" : "Persa",line,game.won ? "win" : "loss");
         line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase()+(game.rating?" · "+signed(game.rating.delta)+" ELO":""));
+        line.title=line.textContent;
       }
-      node("p","Conta i duelli conclusi su questo dispositivo da quando le statistiche sono attive. Le rese sono incluse, i duelli locali esclusi. I nuovi record partono dalle partite che li registrano. Il tempo include le pause. I primati si basano sui valori visibili a ogni aggiornamento. Il Peccato include solo le fonti attribuite.",pane);
+      totals.title="Duelli IA e online, rese incluse. Tempo comprensivo delle pause. Il Peccato include solo le fonti attribuite.";
       reset.onclick = async () => {
         if (!confirm("Azzerare tutte le statistiche, ELO, traguardi e medaglie del profilo? Storico e replay saranno conservati.")) return;
         try { await access("clear","stats"); profiles.resetBadges(); await statistics(); }

@@ -1100,12 +1100,11 @@ function zoneCards(owner, kind) {
 function showZoneDetail(card, button) {
   $$(".zone-card-entry.active").forEach(node => node.classList.remove("active"));
   button?.classList.add("active");
-  $("#zone-preview-seal").innerHTML = crestFor(cardTheme(card.type));
-  $("#zone-card-detail").scrollTop = 0;
-  $("#zone-preview-type").textContent = card.type.toUpperCase();
-  $("#zone-preview-name").textContent = card.name;
-  $("#zone-preview-effect").textContent = card.effect || "Nessun testo effetto.";
-  $("#zone-preview-stats").innerHTML = `<span>Costo <b>${card.cost ?? "–"}</b></span>${card.strength != null ? `<span>Forza <b>${card.strength}</b></span><span>Fede <b>${card.faith ?? "–"}</b></span>` : ""}`;
+  const detail=$("#zone-card-detail");
+  detail.hidden=false;
+  detail.scrollTop=0;
+  renderPreview(detail.querySelector(".card-preview"),card);
+  $("#zone-preview-effect").textContent=card.effect || "Nessun testo effetto.";
 }
 
 function openZone(zone) {
@@ -1121,7 +1120,7 @@ function openZone(zone) {
   const list = $("#zone-card-list");
   const detail = $("#zone-card-detail");
   list.replaceChildren();
-  detail.hidden = contents.length === 0;
+  detail.hidden = true;
   if (!contents.length) {
     const item = document.createElement("li");
     item.className = "empty-zone-message";
@@ -1136,8 +1135,6 @@ function openZone(zone) {
       button.innerHTML = crestFor(cardTheme(card.type)) + "<small></small><strong></strong>";
       button.querySelector("small").textContent = (index === 0 ? "In cima · " : "") + card.type;
       button.querySelector("strong").textContent = card.name;
-      button.addEventListener("mouseenter", () => showZoneDetail(card, button));
-      button.addEventListener("focus", () => showZoneDetail(card, button));
       button.addEventListener("click", () => {
         showZoneDetail(card, button);
         if (ui.targeting) {
@@ -1149,7 +1146,7 @@ function openZone(zone) {
       item.append(button);
       list.append(item);
     });
-    showZoneDetail(contents[0], list.querySelector("button"));
+
   }
   $("#zone-dialog").showModal();
   list.scrollTop = 0;

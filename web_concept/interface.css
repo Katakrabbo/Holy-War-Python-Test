@@ -80,10 +80,10 @@ dialog#options-dialog {padding:4vh 8vw;background:linear-gradient(110deg,color-m
 .record-seal.blessing {--foil:#accfff}
 .record-seal.curse {--foil:#ff99bd}
 #record-card {width:min(410px,95vw);text-align:center;padding:20px}
-#record-card .card-preview {margin:14px auto;width:205px;aspect-ratio:5/7;min-height:0;background:radial-gradient(ellipse at top,var(--pigment),var(--shade,#101729));border-color:var(--foil)}
-#record-card .preview-symbol {display:flex;flex:1;min-height:0;width:100%;background:none;border:none}
-#record-card h2 {font-size:20px;margin:6px}
-#record-card .preview-stats {display:flex;gap:8px;font-size:13px}
+:is(#record-card,#zone-card-detail) .card-preview {margin:14px auto;width:205px;aspect-ratio:5/7;min-height:0;background:radial-gradient(ellipse at top,var(--pigment),var(--shade,#101729));border-color:var(--foil)}
+:is(#record-card,#zone-card-detail) .preview-symbol {display:flex;flex:1;min-height:0;width:100%;background:none;border:none}
+:is(#record-card,#zone-card-detail) h2 {font-size:20px;margin:6px}
+:is(#record-card,#zone-card-detail) .preview-stats {display:flex;gap:8px;font-size:13px}
 #record-card p {line-height:1.5;text-align:left}
 .medal-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .medal-grid section:not(.earned) h3 {color:var(--paper,#c3d3ec)}
@@ -148,11 +148,8 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 
 .rating-panel {background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin-bottom:16px}
 .rating-panel :is(p,h3) {margin:5px 0}
-.rating-panel :is(h3,summary),.ladder-list .current,#profile-elo {color:var(--gold-2)}
-.rating-panel summary {cursor:pointer}
+#records .rating-panel strong,#profile-elo {color:var(--gold-2)}
 .rating-panel progress {width:100%;height:10px}
-.rating-panel .profile-badge {margin-right:8px}
-.ladder-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0}
 .record-tabs {display:flex;gap:8px;margin-bottom:12px}
 #badge-picker {display:flex;flex-wrap:wrap;gap:3px}
 #badge-picker button[data-locked=true] {opacity:.33;filter:grayscale(1)}
@@ -172,3 +169,83 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 #outcome-score section > small:last-child {font-size:12px;line-height:1.25;color:var(--muted);letter-spacing:0;text-transform:none}
 #rank-distance {display:block;text-align:center;color:var(--muted)}
 #profile-elo {text-align:center}
+#statistics .record-tabs .button-danger {margin-left:auto}
+#statistics .rating-panel {display:grid;grid-template-columns:2fr 1fr 1.18fr auto;align-items:center;gap:2vw;padding:12px 18px}
+.rank-overview {display:flex;align-items:center;gap:12px}
+.rank-overview .portrait {width:clamp(46px,4vw,70px)}
+.rank-overview div {flex:1}
+.rating-panel :is(strong,small,progress) {display:block}
+.rating-panel strong {font-size:clamp(16px,1.3vw,23px)}
+.rating-panel small,.rating-changes {color:var(--muted);font-size:clamp(12px,.94vw,16px)}
+.rating-changes div,.field-record {display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 0}
+#statistics .rating-panel .button {min-width:110px}
+#statistics .record-grid {grid-template-columns:repeat(6,1fr)}
+#statistics .record-grid div {padding:clamp(9px,1.4vh,18px)}
+#statistics .record-grid strong {margin-top:5px}
+#statistics .record-columns h3 {font-size:clamp(20px,1.7vw,32px)}
+.field-record {border-top:1px solid var(--line);font-size:clamp(12px,1vw,17px)}
+.field-record b {color:var(--gold-2);white-space:nowrap}
+#statistics .record-columns section:last-child p {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,.95vw,16px);margin:1vh 0}
+#rank-road[open] {display:grid;grid-template-rows:auto 1fr auto;gap:2vh}
+#rank-road p {margin:0;color:var(--muted)}
+#rank-route {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(3,1fr);gap:3.3vh 2vw}
+#rank-route section {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:10px;gap:.45vh;padding:1vh 2px;background:var(--surface);font-size:clamp(14px,1.1vw,20px)}
+#rank-route section::after {content:attr(data-direction);position:absolute;left:100%;width:2vw;font-size:1.55vw;color:var(--muted)}
+#rank-route section[data-direction="←"]::after {left:auto;right:100%}
+#rank-route section[data-direction="↓"]::after {top:100%;left:0;width:100%;line-height:3.3vh}
+#rank-route section:last-child::after {display:none}
+#rank-route .portrait {width:min(7vw,10vh);margin:auto}
+#rank-route .locked .portrait {opacity:.72}
+#rank-route .reached {border-color:var(--trim);background:linear-gradient(160deg,var(--raised),var(--surface))}
+#rank-route .reached::after,#rank-route .rank-award,#rank-route [aria-current] strong {color:var(--gold-2)}
+#rank-route [aria-current] {outline:2px solid var(--gold-2);outline-offset:3px}
+#rank-route .rank-date {color:var(--muted)}
+@media(max-height:850px){
+ #statistics .record-item {padding:3px 7px;margin-bottom:4px}
+ #statistics .record-seal {height:35px}
+ #statistics .record-grid,#statistics .record-columns {margin:9px 0}
+ #statistics .dialog-heading h2,#rank-road h2 {margin:0;font-size:30px}
+ #statistics .record-tabs {margin:6px 0}
+ #statistics .rating-panel {margin:0;padding:7px 12px}
+ #rank-road p {font-size:13px}
+}
+@media(max-width:1000px){
+ #statistics .record-grid {grid-template-columns:repeat(3,1fr)}
+ #statistics .rating-panel {grid-template-columns:2fr 1fr}
+ #rank-route .rank-date {font-size:11px}
+}
+#zone-dialog[open] {display:grid;width:min(820px,94vw);height:min(680px,88dvh);grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+#zone-dialog .zone-browser {min-height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+#zone-dialog :is(.zone-card-list,.zone-card-detail) {min-height:0;max-height:none;overflow-y:auto;scrollbar-gutter:stable}
+#zone-dialog .zone-browser:has(.zone-card-detail[hidden])::after {content:"Seleziona una carta per leggerne l’effetto";display:grid;place-items:center;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
+#zone-dialog .card-preview {flex:none;max-width:100%;margin:0 auto 12px}
+#zone-dialog .zone-card-entry.active {outline:2px solid var(--gold-2)}
+#zone-dialog .zone-card-entry:hover:not(.active) {border-color:var(--line);background:var(--raised);transform:none}
+.board :is(.game-card,.mini-card).effect-ready {outline:2px solid #6affc3;outline-offset:2px;box-shadow:0 0 12px #38ffb675,inset 0 0 13px #40ffc344!important}
+.board :is(.drop-valid,.effect-target,.attack-target),.board .empty-slot:has(.summon-pick) {outline:2px solid var(--signal,#74efec)!important;outline-offset:2px;box-shadow:inset 0 0 20px #3cdac34a,0 0 10px #43cbff60!important}
+.board .attack-target {--signal:#ff967e}
+.board .effect-target,.board .empty-slot:has(.summon-pick) {--signal:#ffda80}
+.board .empty-slot .summon-pick {box-shadow:inset 0 0 18px #ffcf6655!important;font-weight:700}
+.board .summon-pick::before {content:"✦";display:block;font-size:22px;color:var(--gold-2)}
+.board :is(.drop-hover,.effect-target:hover,.attack-target:hover,.target-selected) {outline:3px solid white!important;filter:brightness(1.25)}
+
+.board .hand-area .hand-card.playable:not(.selected) {border-color:#8bffdb;box-shadow:0 -3px 11px #52efb764,0 0 0 1px #8bffdb99}
+.board .game-card.attack-ready:not(.effect-ready) {border-bottom:4px solid #ffc567;box-shadow:0 4px 11px #fbb44670}
+.effect-selection-dialog .effect-choice:has(input:checked) {outline:2px solid #84f5c2;outline-offset:-2px;background:color-mix(in srgb,#41ca94 20%,var(--surface))}
+.effect-selection-dialog .effect-choice:has(input:disabled:not(:checked)) {opacity:.5}
+.deck-lab {width:min(580px,94vw);padding:26px;line-height:1.55}
+.deck-lab .lab-choices {display:flex;gap:8px;flex-wrap:wrap}
+.deck-lab [role=status] {min-height:3em;color:var(--gold-2)}
+#lesson .rule-note {padding:10px 14px;border-left:2px solid var(--trim);background:var(--surface);font-size:.94em}
+#lesson .rule-note p {margin:3px 0}
+#lesson .rule-text>p {margin:6px 0 12px}
+#lesson .demo-piece span svg {width:clamp(28px,5vh,50px);height:auto}
+#lesson .demo-piece {overflow-wrap:anywhere;max-width:28%}
+#lesson .demo-piece b {font-size:.9em}
+@media(min-width:900px){
+ #help-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+ #help-dialog .book-layout {width:100%;margin-bottom:0;min-height:0}
+ #help-dialog .book-index {display:flex;flex-direction:column;min-height:0}
+ #help-dialog nav {max-height:none;min-height:0;overflow:auto}
+ #help-dialog article {overflow:auto;scrollbar-width:thin;padding-right:14px;scrollbar-color:var(--line) transparent}
+}
