@@ -86,6 +86,7 @@ def remove_from_board(engine: "GameEngine", player: PlayerState, uid: str) -> No
         if back_uid is not None and player.attack[removed_attack_slot] is None:
             player.attack[removed_attack_slot] = back_uid
             player.defense[removed_attack_slot] = None
+            engine._emit_event("on_position_changed", engine.state.instances[back_uid].owner, card=back_uid, from_zone="defense", to_zone="attack")
             engine.state.log(
                 f"{engine.state.instances[back_uid].definition.name} avanza dalla difesa all'attacco."
             )
@@ -106,6 +107,7 @@ def promote_defense_frontline(engine: "GameEngine", player_idx: int) -> None:
             continue
         player.attack[i] = back_uid
         player.defense[i] = None
+        engine._emit_event("on_position_changed", player_idx, card=back_uid, from_zone="defense", to_zone="attack")
         engine.state.log(f"{inst.definition.name} avanza dalla difesa all'attacco.")
 
 # Checks if the given equipment UID is currently linked to a host card and returns the host's UID if so.
@@ -231,6 +233,23 @@ def send_to_graveyard(
 
 
 # Moves a card to the excommunicated zone while preserving leave-field effects.
+def can_excommunicate(engine: "GameEngine", uid: str) -> bool:
+    from holywar.effects.runtime import runtime_cards
+
+    inst = engine.state.instances.get(uid)
+    if inst is not None:
+        if runtime_cards.is_immune_to_action(inst.effect_name, "excommunicate_card") or runtime_cards.is_immune_to_action(
+            inst.effect_name, "excommunicate_card_no_sin"
+        ):
+            return False
+        script = runtime_cards.get_script(inst.effect_name)
+        if script and bool(script.indestructible_except_own_activation):
+            allowed_uid = str(engine.state.flags.get("_allow_indestructible_uid", "")).strip()
+            if allowed_uid != uid:
+                return False
+    return inst is not None
+
+
 def excommunicate_card(
     engine: "GameEngine",
     owner_idx: int,
@@ -238,22 +257,12 @@ def excommunicate_card(
     from_zone_override: str | None = None,
     defer_equipment_cleanup: bool = False,
 ) -> None:
-    from holywar.effects.runtime import runtime_cards
-
     board_owner_idx = find_board_owner_of_uid(engine, uid)
     if board_owner_idx is None:
         board_owner_idx = owner_idx
-    inst = engine.state.instances.get(uid)
-    if inst is not None:
-        if runtime_cards.is_immune_to_action(inst.effect_name, "excommunicate_card") or runtime_cards.is_immune_to_action(
-            inst.effect_name, "excommunicate_card_no_sin"
-        ):
-            return
-        script = runtime_cards.get_script(inst.effect_name)
-        if script and bool(script.indestructible_except_own_activation):
-            allowed_uid = str(engine.state.flags.get("_allow_indestructible_uid", "")).strip()
-            if allowed_uid != uid:
-                return
+    if not can_excommunicate(engine, uid):
+        return
+    inst = engine.state.instances[uid]
     player = engine.state.players[board_owner_idx]
     from_zone = from_zone_override or locate_uid_zone(engine, board_owner_idx, uid)
 
@@ -343,10 +352,20 @@ def remove_from_board_no_sin(engine: "GameEngine", owner_idx: int, uid: str) -> 
         engine._emit_event("on_this_card_leaves_field", owner_idx, card=uid, destination="graveyard")
 
 
+def replace_token_return(engine: "GameEngine", uid: str) -> bool:
+    """A Token cannot enter a hand. Replace a field return with effect destruction."""
+    card = engine.state.instances.get(uid)
+    if card is None or not (card.definition.is_token or _norm(card.definition.card_type) == "token"):
+        return False
+    if find_board_owner_of_uid(engine, uid) is not None:
+        engine.destroy_saint_by_uid(card.owner, uid, cause="effect", by_whom=engine.effect_source)
+    return True
+
+
 # Moves a deck card to the hand with the same hand-size constraints used elsewhere.
 def move_deck_card_to_hand(engine: "GameEngine", player_idx: int, uid: str) -> bool:
     player = engine.state.players[player_idx]
-    if uid not in player.deck:
+    if uid not in player.deck or replace_token_return(engine, uid):
         return False
     inst = engine.state.instances.get(uid)
     is_innata = inst is not None and is_innata_card_type(inst.definition.card_type)
@@ -360,7 +379,7 @@ def move_deck_card_to_hand(engine: "GameEngine", player_idx: int, uid: str) -> b
 # Moves a graveyard card to the hand if there is available space.
 def move_graveyard_card_to_hand(engine: "GameEngine", player_idx: int, uid: str) -> bool:
     player = engine.state.players[player_idx]
-    if uid not in player.graveyard:
+    if uid not in player.graveyard or replace_token_return(engine, uid):
         return False
     inst = engine.state.instances.get(uid)
     is_innata = inst is not None and is_innata_card_type(inst.definition.card_type)
@@ -373,6 +392,8 @@ def move_graveyard_card_to_hand(engine: "GameEngine", player_idx: int, uid: str)
 
 # Returns a board card to the hand and resets runtime-only state when appropriate.
 def move_board_card_to_hand(engine: "GameEngine", owner_idx: int, uid: str) -> bool:
+    if replace_token_return(engine, uid):
+        return False
     player = engine.state.players[owner_idx]
     inst = engine.state.instances.get(uid)
     is_innata = inst is not None and is_innata_card_type(inst.definition.card_type)
@@ -389,6 +410,7 @@ def move_board_card_to_hand(engine: "GameEngine", owner_idx: int, uid: str) -> b
         if back_uid is not None:
             player.attack[idx] = back_uid
             player.defense[idx] = None
+            engine._emit_event("on_position_changed", owner_idx, card=back_uid, from_zone="defense", to_zone="attack")
             engine.state.log(
                 f"{engine.state.instances[back_uid].definition.name} avanza dalla difesa all'attacco."
             )

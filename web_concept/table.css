@@ -247,3 +247,52 @@ dialog#catalogue[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);
 .board .empty-slot:has(.summon-pick) {position:relative;overflow:visible;pointer-events:auto}
 .board .empty-slot .summon-pick {position:absolute;inset:0;z-index:22;background:radial-gradient(var(--surface),var(--bg))!important;border:2px solid var(--gold)!important;box-shadow:0 0 16px var(--gold)!important;cursor:pointer;color:var(--gold-2)!important;pointer-events:auto}
 .board .empty-slot .summon-pick:is(:focus,:hover) {background:var(--surface-2)!important;outline:2px solid var(--gold-2)}
+
+.cross-rank {
+  white-space: nowrap;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+.face-seal > .cross-rank {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font: 700 .7rem/1.2 system-ui;
+  color: var(--foil);
+  text-shadow: 0 1px 3px #000;
+}
+.board .hand-card .card-rank .cross-rank {font-size: .75rem}
+.cross-rank.white-rank {
+  color: #fff !important;
+  text-shadow: 0 0 5px #ffffff80, 0 1px 2px #000;
+}
+
+.board .duel-card > .card-counters {
+  position: absolute;
+  z-index: 4;
+  top: 3px;
+  left: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+}
+.board .card-counters > .card-counter {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid #fff0ae;
+  border-radius: 12px;
+  background: linear-gradient(#ffe69a, #edb44c);
+  color: #281803;
+  box-shadow: 0 0 0 1px #492809, 0 2px 4px #000b, inset 0 0 0 2px #a7642338;
+  font: 800 13px/1 system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-shadow: none;
+}

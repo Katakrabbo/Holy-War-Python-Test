@@ -272,6 +272,13 @@ def resolve_board_uid(engine: "GameEngine", player_idx: int, source: str | None)
     player = engine.state.players[target_player_idx]
     if zone in {"attack", "defense"}:
         return getattr(player, zone)[slot]
+    if value.startswith("innate") or value.startswith("equipment"):
+        active = engine.state.flags.get("innate_active_uids",{}).get(str(target_player_idx),[])
+        for uid, inst in engine.state.instances.items():
+            if inst.owner == target_player_idx and value in ("innate"+uid.lower(),"equipment"+uid.lower()) and (
+                uid in active or any(t.startswith("equipped_to:") for t in inst.blessed)
+            ):
+                return uid
     return resolve_target_artifact_or_building(engine, target_player_idx, value)
 
 

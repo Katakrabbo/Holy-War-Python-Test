@@ -4,6 +4,7 @@ import unicodedata
 from typing import Any
 
 from holywar.core.state import TURN_INSPIRATION, hand_has_space_for_non_innata, is_innata_card_type
+from holywar.core.zones import replace_token_return
 from holywar.effects.runtime import EffectSpec, runtime_cards
 from holywar.effects.state_flags import ensure_runtime_state, refresh_player_flags, set_phase
 
@@ -212,6 +213,8 @@ def draw_cards(engine: "GameEngine", player_idx: int, amount: int) -> int:
         if not source_pool:
             break
         drawn_uid = source_pool.pop()
+        if replace_token_return(engine, drawn_uid):
+            continue
         player.hand.append(drawn_uid)
         drawn += 1
         engine.state.flags.setdefault("cards_drawn_this_turn", {"0": [], "1": []}).setdefault(str(player_idx), []).append(drawn_uid)
@@ -246,11 +249,11 @@ def draw_cards(engine: "GameEngine", player_idx: int, amount: int) -> int:
             ):
                 auto_play_succeeded = _try_auto_play_drawn_card_free(engine, player_idx, drawn_uid)
 
-        # If the drawn card has the "auto_play_on_draw" effect, attempt to auto-play it from the hand. If the card was drawn during the opponent's turn, defer the auto-play attempt until the start of the player's next turn. If the card also has the "end_turn_on_draw" effect and was successfully auto-played, mark that the turn should end immediately after drawing.
         if runtime_cards.get_auto_play_on_draw(card_name) and drawn_uid in player.hand:
-            is_controller_turn = int(player_idx) == int(engine.state.active_player)
-
-            if is_controller_turn:
+            if player_idx == engine.state.active_player or (
+                not _is_preparation_context(engine)
+                and runtime_cards.apply_rule(engine, "auto_play_out_of_turn", False, uid=drawn_uid)
+            ):
                 auto_play_succeeded = _try_auto_play_from_hand(engine, player_idx, drawn_uid)
             else:
                 runtime_state = engine.state.flags.setdefault("runtime_state", {})
@@ -276,6 +279,9 @@ def draw_cards(engine: "GameEngine", player_idx: int, amount: int) -> int:
 
         engine._emit_event("after_card_drawn_from_deck", player_idx, card=drawn_uid)
         engine._emit_event("on_opponent_draws", 1 - player_idx, card=drawn_uid, opponent=player_idx)
+
+        if runtime_state.get("request_end_turn_player") == player_idx:
+            break
 
         # Runtime choices must resolve before the next individual card is drawn.
         # Preserve the remainder so the web UI (or another frontend) can resume
@@ -303,7 +309,7 @@ def _finish_started_turn_after_draw(engine: "GameEngine", current: int, drawn: i
 
     set_phase(engine, "main")
     engine._emit_event("on_main_phase_start", current, player=current)
-    engine.state.log(f"Turno {engine.state.turn_number}: {player.name} pesca {drawn} carte e ottiene 10 Ispirazione.")
+    engine.state.log(f"Turno {engine.state.turn_number}: {player.name} pesca {drawn} carte e dispone di {player.inspiration} Ispirazione.")
     refresh_player_flags(engine)
 
 
@@ -442,7 +448,8 @@ def _run_draw_phase(engine: "GameEngine", current: int) -> int:
         context="turn_draw",
         amount_mode="flat",
     )
-    return draw_cards(engine, engine.state.active_player, 3 + bonus_draw)
+    from holywar.effects.card_scripts.operations import dispatch
+    return draw_cards(engine, engine.state.active_player, dispatch(engine, "draw_count", engine.state.active_player, 3 + bonus_draw))
 
 
 # Starts the active player's turn and advances the game into the main phase when appropriate.
@@ -527,6 +534,7 @@ def end_turn(engine: "GameEngine") -> None:
         engine._emit_event("on_battle_phase_end", current, player=current)
         runtime_state["battle_phase_started"] = False
 
+    runtime_state.pop("request_end_turn_player", None)
     set_phase(engine, "end")
 
     if not was_preparation:

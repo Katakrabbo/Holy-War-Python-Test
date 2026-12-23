@@ -61,6 +61,7 @@ class RuleEvents:
         "on_card_returned_to_relicario",
         "on_card_shuffled_into_relicario",
         "on_attack_declared",
+        "on_attack_committed",
         "on_this_card_attacks",
         "on_this_card_deals_damage",
         "on_this_card_receives_damage",

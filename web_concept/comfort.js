@@ -81,6 +81,12 @@ function showEquipment(card) {
     heading.textContent = "◆ " + (i+1) + "/" + card.equipment.length + " · " + item.name;
     effect.textContent = item.effect || "Nessun testo effetto.";
     box.append(heading,effect);
+    if(item.can_activate && ui.state.can_act && !ui.state.chain.active) {
+      const use=document.createElement("button");
+      use.textContent="Attiva "+item.name;
+      use.onclick=()=>sendAction({type:"activate", source:"equipment"+item.uid});
+      box.append(use);
+    }
   });
 }
 

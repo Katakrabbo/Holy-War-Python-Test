@@ -118,7 +118,7 @@ function previewStat(label, current, base) {
 function renderPreview(preview, card) {
   preview.className = `card-preview ${cardTheme(card.type)}`;
   preview.querySelector(".preview-symbol").innerHTML = crestFor(cardTheme(card.type));
-  preview.querySelector(".preview-type").textContent = card.type.toUpperCase();
+  preview.querySelector(".preview-type").innerHTML = cardRank(card);
   preview.querySelector("h2").textContent = card.name;
   const stats = [`<span>Costo <b>${card.cost ?? "–"}</b></span>`];
   if (card.strength != null) stats.push(previewStat("Forza", card.strength, card.base_strength));
@@ -136,7 +136,8 @@ function showCard(card, element = null) {
   element?.classList.add("selected");
   renderPreview($("#card-preview"), card);
   showEquipment(card);
-  $("#preview-effect").textContent = card.effect || "Nessun testo effetto.";
+  const markers=Object.entries(card.counters||{}).filter(([,n])=>n>0).map(([k,n])=>k+" × "+n);
+  $("#preview-effect").textContent = [markers.join(" · "),card.effect].filter(Boolean).join(" — ") || "Nessun testo effetto.";
   $(".inspector").classList.add("open");
 }
 
@@ -490,17 +491,27 @@ function showEffectChoicePreview(card, selector) {
   if (!card) return;
   const preview = $(selector);
   preview.className = `effect-choice-preview ${cardTheme(card.type)}`;
-  preview.querySelector(".effect-preview-type").textContent = `${card.type.toUpperCase()}${card.expansion ? ` · ${card.expansion}` : ""}`;
+  const rank = preview.querySelector(".effect-preview-type");
+  rank.innerHTML = cardRank(card);
+  if (card.expansion) rank.append((rank.childElementCount ? " · " : "") + card.expansion);
   preview.querySelector("h3").textContent = card.name;
   const stats = preview.querySelector(".effect-preview-stats");
   stats.replaceChildren();
-  for (const [label,value] of [["Costo",card.cost],["ATK",card.strength],["Fede",card.faith],["Croci",card.crosses]]) {
+  for (const [label,value] of [["Costo",card.cost],["ATK",card.strength],["Fede",card.faith]]) {
     if (value == null || value === "") continue;
     const field = document.createElement("span");
     field.textContent = label+" "+value;
     stats.append(field);
   }
   preview.querySelector(".effect-preview-text p").textContent = card.effect || "Nessun testo effetto.";
+}
+
+function appendSourceEffect(summary, card) {
+  if (!card?.effect) return;
+  const text = document.createElement("span");
+  text.className = "choice-source-effect";
+  text.textContent = card.name + " · " + card.effect;
+  summary.append(text);
 }
 
 function resetEffectChoicePreview(selector) {
@@ -546,6 +557,13 @@ function renderInnates(players) {
       button.innerHTML=crestFor("innate");
       button.setAttribute("aria-label","Innata di "+player.name+" · "+card.name);
       button.onclick=()=>showCard(card);
+      button.dataset.token="innate"+card.uid;
+      button.dataset.side=i?"enemy":"player";
+      if(!i && card.can_activate && ui.state.can_act) {
+        button.classList.add("effect-ready");
+        button.title="Attiva effetto con il tasto destro";
+        button.oncontextmenu=event=>openContextMenu(event,card,button);
+      }
       bar.append(button);
     }
     field.append(bar);
@@ -609,6 +627,13 @@ function renderRuntimeDecision(decision) {
   options.scrollTop = 0;
   options.classList.toggle("reveal-choice-list", decision.kind === "reveal");
   $("#confirm-runtime-decision").textContent = decision.kind === "reveal" ? "Continua" : (decision.kind === "summon_slot" ? "Evoca qui" : "Conferma");
+  const confirm = $("#confirm-runtime-decision");
+  const updateCount = () => {
+    const fixed = decision.maximum > 1 && decision.minimum === decision.maximum;
+    confirm.disabled = fixed && ui.runtimeSelectionOrder.length !== decision.maximum;
+    if (fixed) confirm.textContent = `Conferma (${ui.runtimeSelectionOrder.length}/${decision.maximum})`;
+  };
+  updateCount();
   if (decision.kind === "reveal" && decision.revealed_card) {
     const card = decision.revealed_card;
     const revealed = document.createElement("article");
@@ -635,6 +660,7 @@ function renderRuntimeDecision(decision) {
         const value = JSON.parse(input.dataset.value);
         ui.runtimeSelectionOrder = ui.runtimeSelectionOrder.filter(item => item !== value);
         if (input.checked) ui.runtimeSelectionOrder.push(value);
+        updateCount();
         if(decision.maximum>1) {
           options.querySelectorAll("input[type=checkbox]").forEach(box=>{
             box.disabled=!box.checked && ui.runtimeSelectionOrder.length>=decision.maximum;
@@ -652,7 +678,12 @@ function renderRuntimeDecision(decision) {
   }
   organizeChoices(options, decision.options);
   const firstCard = decision.options.find(option => option.card)?.card;
-  if (firstCard) showEffectChoicePreview(firstCard, "#runtime-choice-preview");
+  const source = decision.source_card;
+  const candidate = decision.revealed_card || firstCard;
+  if (source && decision.options.some(option => option.card && option.card.uid !== source.uid)) {
+    appendSourceEffect($("#runtime-decision-prompt"), source);
+  }
+  showEffectChoicePreview(candidate || source, "#runtime-choice-preview");
   $("#cancel-runtime-decision").hidden = !decision.allow_cancel;
   $("#cancel-runtime-decision").textContent = "Salta";
   if (!dialog.open) dialog.showModal();
@@ -759,6 +790,15 @@ document.addEventListener("dragstart", event => {
 });
 
 function resolveDropElement(event) {
+  if (ui.drag?.type === "attack" && ui.drag.targets.includes("direct")) {
+    const field = event.target.closest(".battlefield");
+    const line = field?.querySelector(".field-divider")?.getBoundingClientRect();
+    const enemyHalf = line && event.clientY <= line.top + line.height / 2;
+    if (enemyHalf || event.target.closest(".territory-enemy, .enemy-support, .enemy-attack-line, .enemy-defense-line, .opponent-summary")) {
+      return $("[data-direct-attack]");
+    }
+    return null;
+  }
   const exact = event.target.closest("[data-drop-target], .attack-target, [data-direct-attack]");
   if (exact) return exact;
   if (ui.drag?.type !== "attack" || !event.target.closest(".enemy-attack-line")) return null;
@@ -824,7 +864,11 @@ function startPlacement(card) {
   const targets = validPlayTargets(card);
   ui.placement = { card, targets };
   lightPlacements(card, targets);
-  setMessage("Scegli uno slot illuminato oppure trascina la carta dalla mano.");
+  const replacing = card.type === "Artefatto" && targets.some(token =>
+    ui.state.players[0].artifacts[Number(token.slice(1)) - 1]);
+  setMessage(replacing
+    ? "Scegli l’Artefatto da sostituire. Quello selezionato andrà al cimitero."
+    : "Scegli uno slot illuminato oppure trascina la carta dalla mano.");
 }
 
 document.addEventListener("click", event => {
@@ -989,7 +1033,8 @@ function openEffectSelection(card, steps, action) {
   }));
   container.scrollTop = 0;
   const firstCard = steps.flatMap(step => step.candidates).find(candidate => candidate.card)?.card;
-  if (firstCard) showEffectChoicePreview(firstCard, "#effect-choice-preview");
+  if (firstCard) appendSourceEffect($("#effect-selection-summary"), card);
+  showEffectChoicePreview(firstCard || card, "#effect-choice-preview");
   $("#confirm-effect-selection").disabled = steps.some(step => step.candidates.length < step.minimum || step.maximum < step.minimum);
   $("#effect-selection-dialog").showModal();
 }
@@ -1133,7 +1178,8 @@ function openZone(zone) {
       button.className = "zone-card-entry";
       button.type = "button";
       button.innerHTML = crestFor(cardTheme(card.type)) + "<small></small><strong></strong>";
-      button.querySelector("small").textContent = (index === 0 ? "In cima · " : "") + card.type;
+      const rank = cardRank(card);
+      button.querySelector("small").innerHTML = (index === 0 ? (rank ? "In cima · " : "In cima") : "") + rank;
       button.querySelector("strong").textContent = card.name;
       button.addEventListener("click", () => {
         showZoneDetail(card, button);
@@ -1352,25 +1398,25 @@ function showDeckCardInfo(card) {
   const info = $("#deck-card-info");
   info.replaceChildren();
   const label = document.createElement("small");
-  label.textContent = `${card.card_type} · ${card.expansion || "Neutre"}`;
+  label.innerHTML = cardRank(card);
+  label.append((label.childElementCount ? " · " : "") + (card.expansion || "Neutre"));
   const name = document.createElement("strong");
   name.textContent = card.name;
   const effect = document.createElement("p");
-  const stats = [`Croci ${card.crosses || "–"}`];
+  const stats = [];
   if (card.strength != null) stats.push(`Forza ${card.strength}`);
   if (card.faith != null) stats.push(`Fede ${card.faith}`);
-  effect.textContent = `${stats.join(" · ")} — ${card.effect_text || "Nessun testo effetto."}`;
+  effect.textContent = [stats.join(" · "), card.effect_text || "Nessun testo effetto."].filter(Boolean).join(" — ");
   info.append(label, name, effect);
 }
 
 function catalogueCardStats(card, quantity = null) {
-  const type = card.card_type || card.type || "Carta";
+  const rank = cardRank(card);
   const faith = card.faith ?? "–";
   const attack = card.strength ?? "–";
   const inspiration = card.faith ?? card.cost ?? "–";
-  const crosses = card.crosses || "–";
   const copies = quantity == null ? `max ${card.max_copies}` : `${quantity} ${quantity === 1 ? "copia" : "copie"} · max ${card.max_copies}`;
-  return `<span>${type}</span><span data-tip="Fede">◈ ${faith}</span><span data-tip="Attacco">✦ ${attack}</span><span data-tip="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${inspiration}</span><span data-tip="Croci">✟ ${crosses}</span><span>${copies}</span>`;
+  return `${rank}<span data-tip="Fede">◈ ${faith}</span><span data-tip="Attacco">✦ ${attack}</span><span data-tip="Ispirazione"><i class="inspiration-symbol" aria-hidden="true"></i> ${inspiration}</span><span>${copies}</span>`;
 }
 
 function adjustDeckCard(card, delta) {
@@ -1785,7 +1831,8 @@ function showTestPickerPreview(card) {
   const preview = $("#test-picker-preview");
   preview.replaceChildren();
   const type = document.createElement("small");
-  type.textContent = `${card.card_type} · ${card.expansion || "Neutre"} · ${card.crosses || "–"} Croci`;
+  type.innerHTML = cardRank(card);
+  type.append((type.childElementCount ? " · " : "") + (card.expansion || "Neutre"));
   const name = document.createElement("strong");
   name.textContent = card.name;
   const effect = document.createElement("p");
@@ -1941,7 +1988,7 @@ $("#test-game-dialog").addEventListener("close", () => {
   if (!ui.testStarted && !$("dialog[open]")) $("#main-menu-dialog").showModal();
 });
 
-function updateSetupMode() {
+function updateSetupMode(reset = false) {
   const mode = $("#game-mode").value;
   const versusAi = mode === "ai";
   $("#opponent-name").disabled = versusAi;
@@ -1950,7 +1997,7 @@ function updateSetupMode() {
   $("#opponent-setup").hidden = false;
   $("#online-setup").hidden = true;
   $("#start-game-button").hidden = false;
-  staging.prepare(versusAi);
+  staging.prepare(versusAi, reset);
 }
 
 function onlineProfile() {
@@ -2173,7 +2220,7 @@ $("#confirm-online-deck").addEventListener("click", () => performRoomAction({ ac
 $("#start-online-match").addEventListener("click", () => performRoomAction({ action: "start" }));
 $("#leave-room").addEventListener("click", leaveOnlineRoom);
 
-$("#game-mode").addEventListener("change", updateSetupMode);
+$("#game-mode").addEventListener("change", () => updateSetupMode(true));
 $("#setup-back-menu").addEventListener("click", () => { $("#setup-dialog").close(); openMainMenu(); });
 $("#setup-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -2186,7 +2233,7 @@ $("#setup-form").addEventListener("submit", async event => {
       player_name: $("#player-name").value,
       opponent_name: $("#opponent-name").value,
       player_deck: $("#player-deck").value,
-      opponent_deck: $("#opponent-deck").value,
+      opponent_deck: staging.opponentDeckId(),
       chain_auto: Boolean(ui.options?.chain_auto), chain_enabled: ui.options?.chain_enabled !== false
     });
     ui.selectedUid = null;
@@ -2235,7 +2282,7 @@ function openMatchSetup(mode) {
   $("#game-mode").value = mode;
   $("#player-name").value = ui.options.username;
   $("#player-deck").value = preferredDeckId();
-  updateSetupMode();
+  updateSetupMode(true);
   $("#setup-dialog").showModal();
 }
 $("#menu-single-player").addEventListener("click", () => openMatchSetup("ai"));

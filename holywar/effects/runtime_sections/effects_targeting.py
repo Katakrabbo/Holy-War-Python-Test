@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from pathlib import Path
 
 from holywar.core.state import MAX_HAND, CardInstance
+from holywar.core.zones import replace_token_return
 from holywar.data.importer import load_cards_json
 from holywar.data.models import CardDefinition
 from holywar.effects.runtime import _norm, TargetSpec, CardScript
@@ -543,6 +544,8 @@ class RuntimeEffectsTargetingMixin:
 
         # The following block handles moving the card to the hand zone. It checks if the card is already in the player's hand, and if not, it checks if there is space in the hand (not exceeding MAX_HAND). If there is space, it removes the card from all other zones and adds it to the player's hand. If the card is leaving the field, it also resets its runtime state. This ensures that the card is properly moved to the hand while respecting game rules such as hand size limits.
         if zone == "hand":
+            if replace_token_return(engine, uid):
+                return False
             if uid in player.hand:
                 return True
             if len(player.hand) >= MAX_HAND:

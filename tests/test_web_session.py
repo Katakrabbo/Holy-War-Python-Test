@@ -1099,6 +1099,12 @@ def test_chain_priority_is_paced_between_ai_and_player() -> None:
         if quick_uid in zone:
             zone.remove(quick_uid)
     opponent.hand.append(quick_uid)
+    # The AI now checks that a response has a useful legal target before committing.
+    for uid, name in (("chain-heal", "Cura"), ("chain-saint", "Seguace")):
+        definition = next(c for c in session.cards if c.name == name)
+        session.engine.state.instances[uid] = CardInstance(uid, definition, 1, definition.faith)
+    opponent.attack[0] = "chain-saint"
+    opponent.hand.append("chain-heal")
     player = session.engine.state.players[0]
     player_quick = next(
         uid for uid, instance in session.engine.state.instances.items()
@@ -1478,3 +1484,100 @@ def test_bulk_deletion_rejects_stale_selection_and_rolls_back_write_failure():
     assert session.config() == initial
     deck_builder.reset_runtime_premades()
     assert session.config() == initial
+
+
+def test_albero_sacro_pescata_e_passaggio_alla_cpu():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11, autoload=False)
+    payload = _draw_control_test_payload(mode="ai", active_player=0)
+    payload["players"][0]["deck"] = ["Albero Sacro", "Cura", "Cura"]
+    response = session.start_test_game(payload)
+    for name, slot, phase in [("Albero Sacro", "a1", "draw"), ("Token Albero", "a2", "end")]:
+        decision = response["game"]["decision"]
+        assert decision["prompt"] == "Evoca " + name
+        assert session.engine.state.flags["runtime_state"]["phase"] == phase
+        response = session.resolve_decision({"id": decision["id"], "answer": slot})
+        assert response["ok"]
+    state = session.engine.state
+    assert state.active_player == 1 and state.flags["runtime_state"]["phase"] == "main"
+    assert not response["game"].get("decision")
+    assert [state.instances[u].definition.name for u in state.players[0].attack if u] == [
+        "Albero Sacro", "Token Albero"
+    ]
+
+
+def test_micelio_confirm_displays_source_effect_only_to_chooser():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11, autoload=False)
+    payload = _draw_control_test_payload(
+        mode="local", active_player=0, player_attack=["Micelio del sottobosco", "Albero di Pietra"]
+    )
+    payload["initial_draw"] = False
+    session.start_test_game(payload)
+    engine = session.engine
+    source, tree = engine.state.players[0].attack[:2]
+    response = session._run_and_snapshot(lambda: engine.destroy_saint_by_uid(0, tree))
+    decision = response["game"]["decision"]
+    try:
+        assert decision["kind"] == "confirm"
+        assert decision["source_card"]["name"] == "Micelio del sottobosco"
+        assert decision["source_card"]["effect"] == engine.state.instances[source].definition.effect_text
+        assert session.snapshot(viewer_idx=1)["game"].get("decision") is None
+        assert session.snapshot(spectator=True)["game"].get("decision") is None
+    finally:
+        session.resolve_decision({"id": decision["id"], "answer": False})
+
+
+def test_card_counters_follow_individual_permanents():
+    from holywar.effects.card_scripts.operations import Effect
+
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11, autoload=False)
+    payload = _draw_control_test_payload(
+        mode="local", active_player=0, player_attack=["Ame no Uzume"], player_artifacts=["Campana"]
+    )
+    payload["players"][0]["building"] = ["Altare dei Sette Sigilli"]
+    payload["initial_draw"] = False
+    session.start_test_game(payload)
+    engine = session.engine
+    player = engine.state.players[0]
+    saint, bell = player.attack[0], player.artifacts[0]
+    ctx = Effect(engine, 0, saint)
+    ctx.add(saint, "Danza", 2)
+    assert session._card(bell)["counters"] == {"Segnalini": 1}
+    for _ in range(2):
+        runtime_cards._apply_effect(
+            engine, 0, bell, [bell], EffectSpec(action="add_source_counter", flag="campana_counter")
+        )
+    runtime_cards.set_player_counter(engine, 0, "sigilli", 5)
+    assert session._card(saint)["counters"] == {"Danza": 2}
+    assert session._card(bell)["counters"] == {"Segnalini": 3}
+    assert session._card(player.building)["counters"] == {"Sigilli": 5}
+    assert "counters" not in session._card(saint, hidden=True)
+    ctx.spend("Danza", 2, [saint])
+    runtime_cards.set_player_counter(engine, 0, "sigilli", 0)
+    assert session._card(saint)["counters"] == session._card(player.building)["counters"] == {}
+
+
+@pytest.mark.parametrize("second_index", [1, 2])
+def test_morena_selects_two_stones_in_one_decision(second_index):
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11, autoload=False)
+    payload = _draw_control_test_payload(mode="local", active_player=0)
+    payload["initial_draw"] = False
+    payload["players"][0].update(
+        hand=["Spirito della morena"],
+        graveyard=["Pietra Bianca", "Albero di Pietra", "Pietra Bianca", "Pietra Bianca", "Cura"],
+    )
+    session.start_test_game(payload)
+    player = session.engine.state.players[0]
+    grave = player.graveyard.copy()
+    response = session.action({"type": "play", "uid": player.hand[0], "target": "a1"})
+    decision = response["game"]["decision"]
+    assert decision["kind"] == "multi"
+    assert decision["minimum"] == decision["maximum"] == 2
+    assert {o["value"] for o in decision["options"]} == set(grave[:4])
+    for invalid in ([grave[0]], [grave[0], grave[0]], [grave[0], grave[4]], grave[:3]):
+        rejected = session.resolve_decision({"id": decision["id"], "answer": invalid})
+        assert not rejected["ok"] and player.graveyard == grave
+    chosen = [grave[0], grave[second_index]]
+    done = session.resolve_decision({"id": decision["id"], "answer": chosen})
+    assert done["ok"] and not done["game"].get("decision")
+    assert set(chosen) <= set(player.deck)
+    assert player.graveyard == [uid for uid in grave if uid not in chosen]

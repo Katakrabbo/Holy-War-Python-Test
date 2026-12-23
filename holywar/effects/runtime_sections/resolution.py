@@ -224,6 +224,9 @@ class RuntimeResolutionMixin:
             return (False, blocked)
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
+        from holywar.effects.card_scripts.operations import requirement
+        if not requirement(engine,player_idx,uid):
+            return False, "Condizioni di gioco non soddisfatte."
         if not script.can_play_from_hand:
             return (False, "Questa carta non puo essere giocata dalla mano.")
 
@@ -287,6 +290,10 @@ class RuntimeResolutionMixin:
             for action in script.on_activate_actions
         ):
             return (False, "Le condizioni per attivare questa abilita non sono soddisfatte.")
+
+        from holywar.effects.card_scripts.operations import requirement
+        if not requirement(engine, player_idx, uid, "can_activate"):
+            return False, "Condizioni di attivazione non soddisfatte."
 
         # Check activation requirements if defined in the card script
         return self._validate_manual_target_actions(

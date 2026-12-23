@@ -43,7 +43,8 @@ const duelMotion = (() => {
     for(const e of game.events.filter(e=>e.seq>last && e.kind==="attack")){
       const source=before.get(e.uid)||after.get(e.uid);
       const victim=before.get(e.target)||after.get(e.target);
-      const dest=e.target ? victim?.rect : $(e.actor===game.viewer_index?".opponent-summary .avatar":".own-summary .avatar").getBoundingClientRect();
+      const hand = e.target ? null : $(e.actor === game.viewer_index ? ".enemy-hand" : ".hand-cards");
+      const dest = victim?.rect || hand?.getBoundingClientRect();
       if(!source || !dest) continue;
       const rect=source.rect;
       const card=ghost(source.node,rect);
@@ -63,7 +64,7 @@ const duelMotion = (() => {
         lost.style.zIndex=49;
         play(lost,[{opacity:1,filter:"brightness(2)"},{opacity:0,translate:"0 -20px",scale:.65}],280,delay+340,()=>lost.remove());
       } else {
-        const hit=target||$(e.actor===game.viewer_index?".opponent-summary":".own-summary");
+        const hit = target || hand;
         play(hit,[{translate:"0 0"},{translate:"-7px 0",filter:"brightness(2)"},{translate:"6px 0"},{translate:"0 0"}],250,delay+320);
       }
       delay+=680;

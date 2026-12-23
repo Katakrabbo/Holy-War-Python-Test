@@ -270,7 +270,12 @@ class RuntimeEffectsDeckingMixin:
             flags["_runtime_trigger_action"] = "optional_recover_from_graveyard_then_shuffle"
             return True
         if action == "optional_recover_cards":
-            for uid in list(targets)[: max(0, int(effect.amount or len(targets) or 0))]:
+            candidates = list(targets)
+            if effect.from_zone:
+                eligible = self._get_zone_cards(engine, owner_idx, effect.from_zone)
+                candidates = [u for u in candidates if u in eligible]
+            limit = effect.max_targets if effect.max_targets is not None else effect.amount
+            for uid in candidates[:int(limit or len(candidates))]:
                 if uid in engine.state.instances:
                     self._move_uid_to_zone(engine, uid, str(effect.to_zone or "hand"), engine.state.instances[uid].owner)
             return True

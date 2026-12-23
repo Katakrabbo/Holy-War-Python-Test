@@ -438,9 +438,6 @@ class CardScript:
     prevent_effect_destruction_of_friendly_saints_from_source_card_types: list[str] = field(default_factory=list)
     prevent_targeting_of_friendly_saints_from_enemy_card_types: list[str] = field(default_factory=list)
     protection_rules: list[dict[str, Any]] = field(default_factory=list)
-    retaliation_damage_to_enemy_attacker: int = 0
-    retaliation_reduce_sin_on_kill: int = 0
-    retaliation_multiplier_for_friendly_building_name: str | None = None
     triggered_effects: list[TriggeredEffectSpec] = field(default_factory=list)
     on_play_actions: list[ActionSpec] = field(default_factory=list)
     on_enter_actions: list[ActionSpec] = field(default_factory=list)

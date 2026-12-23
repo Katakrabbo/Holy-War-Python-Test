@@ -469,3 +469,138 @@ def test_ai_chain_uses_two_legal_targets_for_quick_healing():
     for uid in ("c1", "c2"):
         inst = engine.state.instances[uid]
         assert inst.current_faith == inst.definition.faith + 3
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_choose_which_artifact_to_replace_on_full_board(index):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.engine = game("Acqua", "Aria", "Terra", "Fuoco", "Campana", "Sif")
+    player, enemy = session.engine.state.players
+    enemy.deck = ["c5"]
+    player.artifacts = ["c1", "c2", "c3", "c4"]
+    player.hand = ["c0"]
+    player.inspiration = 10
+    expected = player.artifacts.copy()
+    removed = expected[index]
+    expected[index] = "c0"
+    assert session._card("c0", hand_owner=0)["placements"] == ["r1", "r2", "r3", "r4"]
+    result = session.action({"type": "play", "uid": "c0", "target": f"r{index + 1}"})
+    assert result["ok"], result["message"]
+    assert player.artifacts == expected
+    assert player.graveyard == [removed]
+    assert not player.hand and player.inspiration == 10 - CARDS["Acqua"].faith
+
+
+def test_artifact_replacement_respects_blocked_slots_and_does_not_spend_on_invalid_choice(monkeypatch):
+    from holywar.core import card_play, query_helpers
+
+    engine = game("Acqua", "Aria", "Terra", "Fuoco", "Campana")
+    player = engine.state.players[0]
+    player.artifacts = ["c1", "c2", "c3", "c4"]
+    player.hand = ["c0"]
+    player.inspiration = 10
+    monkeypatch.setattr(query_helpers, "get_blocked_artifact_slots_for_player", lambda *_: {1})
+    assert card_play.artifact_play_slots(engine, 0) == [0, 2, 3]
+    for target in (None, "r2", "a1", "r5"):
+        assert not engine.play_card(0, 0, target).ok
+        assert player.hand == ["c0"] and player.inspiration == 10
+        assert player.artifacts == ["c1", "c2", "c3", "c4"] and not player.graveyard
+    player.artifacts[2] = None
+    assert card_play.artifact_play_slots(engine, 0) == [2]
+    assert not engine.play_card(0, 0, "r1").ok
+    assert engine.play_card(0, 0).ok
+    assert player.artifacts == ["c1", "c2", "c0", "c4"] and not player.graveyard
+
+
+@pytest.mark.parametrize("target", [None, 0])
+@pytest.mark.parametrize("copies, damage", [(0, 2), (1, 4), (2, 8), (3, 16), (4, 32)])
+def test_fiamma_burns_once_per_attack_and_each_friendly_incendio_doubles(target, copies, damage):
+    engine = game("Seguace", "Fiamma Primordiale", "Albero di Pietra", "Otto tini di Izumo",
+                  "Recinto degli otto varchi", "Incendio", *(["Incendio"] * copies))
+    state = engine.state
+    attacker, defender = state.players
+    attacker.attack[0] = "c0"
+    attacker.building = "c4"
+    attacker.artifacts[:2] = ["c3", "c5"]
+    defender.building = "c1"
+    if target is not None:
+        defender.attack[0] = "c2"
+    for i in range(copies):
+        defender.artifacts[i] = f"c{i+6}"
+    for uid in ["c1", "c2", *filter(None, defender.artifacts)]:
+        state.instances[uid].owner = 1
+    state.instances["c0"].current_faith = 40
+    assert engine.attack(0, 0, target).ok
+    assert state.instances["c0"].current_faith == 40 - damage
+    assert not engine.attack(0, 0, target).ok
+    assert state.instances["c0"].current_faith == 40 - damage
+
+
+@pytest.mark.parametrize("target", [None, 0])
+@pytest.mark.parametrize("shield", [True, False])
+def test_fiamma_precedes_the_hit_and_heals_only_on_kill(target, shield):
+    engine = game("Seguace", "Fiamma Primordiale", "Albero di Pietra")
+    state = engine.state
+    attacker, defender = state.players
+    attacker.attack[0] = "c0"
+    defender.building = "c1"
+    defender.sin = 10
+    state.instances["c1"].owner = state.instances["c2"].owner = 1
+    if target is not None:
+        defender.attack[0] = "c2"
+    if shield:
+        state.flags["attack_shield_turn"] = {"1": state.turn_number}
+    state.instances["c0"].current_faith = 3 if shield else 2
+    before = state.instances["c2"].current_faith
+    assert engine.attack(0, 0, target).ok
+    assert state.instances["c2"].current_faith == before
+    if shield:
+        assert state.instances["c0"].current_faith == 1 and defender.sin == 10
+    else:
+        assert "c0" in attacker.graveyard and defender.sin == 8
+
+
+@pytest.mark.parametrize("token", [name for name, card in CARDS.items() if card.is_token])
+@pytest.mark.parametrize("route", ["board", "move_to_hand", "return_to_hand"])
+def test_token_return_destroys_even_with_full_hand(token, route):
+    engine = game(token, "Filo di Arianna", "Sif", *(["Cura"] * 8))
+    player = engine.state.players[0]
+    player.attack[0], player.defense[0] = "c0", "c2"
+    player.artifacts[0] = "c1"
+    player.hand = [f"c{i}" for i in range(3, 11)]
+    hand = player.hand.copy()
+    if route == "board":
+        engine.move_board_card_to_hand(0, "c0")
+    else:
+        runtime_cards._apply_effect(engine, 0, "c1", ["c0"], EffectSpec(action=route))
+    assert player.hand == hand
+    assert player.attack[0] == "c2" and player.defense[0] is None
+    assert not player.graveyard and not player.white_deck and not player.sin
+    history = engine.state.flags["rule_history"]
+    events = [entry[0] for entry in history if entry[2] == "c0"]
+    assert events.count("on_card_destroyed_on_field") == 1
+    assert events.count("on_saint_destroyed_by_effect") == 1
+    assert "on_saint_defeated_in_battle" not in events and "on_to_hand" not in events
+
+
+def test_token_return_triggers_micelio_and_promotes_defense():
+    engine = game("Filo di Arianna", "Token Albero", "Micelio del sottobosco", "Cura", "Sif")
+    player, enemy = engine.state.players
+    player.artifacts[0] = "c0"
+    player.attack[0], player.defense[0] = "c1", "c2"
+    player.deck, enemy.deck = ["c3"], ["c4"]
+    assert engine.activate_ability(0, "r1").ok
+    assert player.hand == ["c3"] and player.attack[0] == "c2"
+    assert engine.state.instances["c2"].current_faith == CARDS["Micelio del sottobosco"].faith - 1
+
+
+def test_multiple_returns_only_count_non_tokens_reaching_hand():
+    from holywar.effects.card_scripts.operations import Effect
+
+    engine = game("Filo di Arianna", "Token Albero", "Sif")
+    player = engine.state.players[0]
+    player.artifacts[0] = "c0"
+    player.attack[:2] = ["c1", "c2"]
+    returned = Effect(engine, 0, "c0").move_many(["c1", "c2"], "h")
+    assert returned == player.hand == ["c2"]
+    assert not any(player.attack) and not player.graveyard

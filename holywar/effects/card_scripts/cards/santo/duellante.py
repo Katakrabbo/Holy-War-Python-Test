@@ -1,0 +1,20 @@
+CARD_NAME = "Duellante"
+
+
+def when_on_attack_declared(c, value):
+    u = c.u
+    x = c.x
+    if not x == u:
+        return
+    if c.target() and c.force(c.target()) >= c.force(u):
+        c.battle_bonus(u, c.force(u))
+
+
+SCRIPT = {
+    "on_play_mode": "noop",
+    "on_enter_mode": "auto",
+    "on_activate_mode": "auto",
+    "triggered_effects": [],
+    "on_play_actions": [],
+}
+RULE_HOOKS = {"listen:on_attack_declared": when_on_attack_declared}

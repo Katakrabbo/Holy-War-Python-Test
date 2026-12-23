@@ -2694,6 +2694,15 @@ dialog li {
   width: min(1040px, calc(100vw - 32px));
 }
 
+.choice-source-effect {
+  display: block;
+  margin-top: 6px;
+  max-height: 18vh;
+  overflow-y: auto;
+  color: var(--paper, #edf9f2);
+  white-space: pre-line;
+}
+
 .effect-selection-summary {
   margin: 8px 0 15px;
   color: var(--muted);

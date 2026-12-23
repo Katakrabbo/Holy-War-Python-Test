@@ -11,7 +11,7 @@
     list.querySelector("[aria-current]")?.removeAttribute("aria-current");
     row.setAttribute("aria-current", "true");
     renderPreview($("#catalogue-preview"), {...card, type: card.card_type, cost: card.faith});
-    details.querySelector("strong").textContent = [card.religion, card.expansion, card.crosses && "Croci " + card.crosses].filter(Boolean).join(" · ");
+    details.querySelector("strong").textContent = [card.religion, card.expansion].filter(Boolean).join(" · ");
     details.querySelector("p").textContent = card.effect_text || "Nessun testo effetto.";
     details.scrollTop = 0;
   }

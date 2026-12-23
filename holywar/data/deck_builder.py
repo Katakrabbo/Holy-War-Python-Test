@@ -18,7 +18,7 @@ CANONICAL_RELIGIONS = [
     "Egiziane",
     "Ph-DakGaph",
     "Ombre Maya",
-    "Taoismo"
+    "Taoismo", "Mitologia Greca", "Shintoismo", "Mitologia Mesopotamica", "Induismo",
 ]
 
 RELIGION_ALIASES = {
@@ -29,6 +29,10 @@ RELIGION_ALIASES = {
     "Ph-DakGaph": {"Ph-DakGaph", "PHD-1"},
     "Ombre Maya": {"Ombre Maya", "MAY-1"},
     "Neutre": {"Neutre", "NEU-1"},
+    "Mitologia Greca": {"GRE-1", "Mitologia Greca"},
+    "Shintoismo": {"SHI-1", "Shintoismo"},
+    "Mitologia Mesopotamica": {"MES-1", "Mitologia Mesopotamica"},
+    "Induismo": {"IND-1", "Induismo"},
     "Taoismo": {"Taoismo", "TAO-1"},
 }
 

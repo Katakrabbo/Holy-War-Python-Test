@@ -9,6 +9,19 @@ const staging = (() => {
     "Taoismo":["innate","#e6eaff"]
   };
   let decks = [], active, pending, visible = [], listings = [];
+  const randomDeck = {name:"Casuale", religion:"Scelto a inizio partita"};
+  let aiDeckId = null;
+  function isAiPicker(select) {
+    return select.id === "opponent-deck" && $("#game-mode").value === "ai";
+  }
+  function selectedDeck(select) {
+    if (isAiPicker(select) && decks.length) return decks.find(d=>d.id===aiDeckId) || randomDeck;
+    return decks.find(d=>d.id===select.value);
+  }
+  function opponentDeckId() {
+    const deck = selectedDeck($("#opponent-deck"));
+    return deck === randomDeck ? decks[Math.floor(Math.random()*decks.length)].id : deck?.id;
+  }
   function element(tag, parent, text="", cls="") {
     const node = document.createElement(tag);
     node.className = cls;
@@ -34,7 +47,7 @@ const staging = (() => {
   function updateCover(select) {
     const button = $("#pick-"+select.id);
     button.disabled = !decks.length;
-    cover(button,decks.find(d=>d.id===select.value));
+    cover(button,selectedDeck(select));
     if (decks.length) element("span",button,"Cambia mazzo ›","deck-change");
   }
   for (const id of selectIds) {
@@ -68,7 +81,7 @@ const staging = (() => {
   }
   function open(select) {
     active = select;
-    pending = decks.find(d=>d.id===active.value);
+    pending = selectedDeck(active);
     $("#picker-owner").textContent = select.id==="online-player-deck" ? "Scelta privata" :
       $(select.id==="player-deck" ? "#player-name" : "#opponent-name").value;
     query.value = "";
@@ -115,24 +128,32 @@ const staging = (() => {
       row.onclick = () => preview(deck);
       row.ondblclick = () => confirm.click();
     }
-    preview(visible.includes(pending) ? pending : visible[0]);
+    preview(isAiPicker(active) && pending === randomDeck && !text && !filter.value ? randomDeck :
+      visible.includes(pending) ? pending : visible[0]);
     results.scrollTop = 0;
   }
   query.oninput = filter.onchange = draw;
   $("#deck-random").onclick = () => {
+    if (isAiPicker(active)) return preview(randomDeck);
     const choices = visible.filter(d=>d!==pending);
     preview(choices[Math.floor(Math.random()*choices.length)] || pending);
     results.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});
   };
   confirm.onclick = () => {
     if (!pending) return;
-    active.value = pending.id;
-    active.dispatchEvent(new Event("change"));
+    if (isAiPicker(active)) {
+      aiDeckId = pending.id ?? null;
+      updateCover(active);
+    } else {
+      active.value = pending.id;
+      active.dispatchEvent(new Event("change"));
+    }
     picker.close();
   };
-  function prepare(ai) {
+  function prepare(ai, reset = false) {
+    if (ai && reset) aiDeckId = null;
     $("#duel-mode").textContent = ai ? "Giocatore singolo" : "Duello locale";
-    $(".setup-intro").textContent = ai ? "Scegli il tuo mazzo e quello del Custode." :
+    $(".setup-intro").textContent = ai ? "Scegli il tuo mazzo. Il Custode ne userà uno casuale, oppure puoi sceglierlo tu." :
       "Il campo ruota verso chi ha il turno. Scegliete un mazzo a testa.";
     $("#opponent-setup legend").textContent = ai ? "Avversario · IA" : "Giocatore 2";
     for (const id of selectIds.slice(0,2)) updateCover($("#"+id));
@@ -223,5 +244,5 @@ const staging = (() => {
         waiting.length ? "Devono scegliere un ruolo · "+waiting.join(", ") :
         status.is_host ? "Posti assegnati. Procedi alla scelta dei mazzi." : "In attesa dell’host.");
   }
-  return {resetDecks,prepare,rooms,lobby};
+  return {resetDecks,prepare,opponentDeckId,rooms,lobby};
 })();

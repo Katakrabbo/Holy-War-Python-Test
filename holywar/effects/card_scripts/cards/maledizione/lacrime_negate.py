@@ -1,0 +1,21 @@
+from holywar.effects.card_scripts.operations import Effect
+
+CARD_NAME = "Lacrime negate"
+
+
+def on_play(runtime, engine, owner, source, targets, effect):
+    c = Effect(engine, owner, source)
+    if c.ban(c.pick("S", lambda a: c.faith(a) <= 4)) and c.has("Loki"):
+        c.sin(3)
+
+
+SCRIPT = {
+    "on_play_mode": "scripted",
+    "on_enter_mode": "auto",
+    "on_activate_mode": "auto",
+    "triggered_effects": [],
+    "on_play_actions": [
+        {"target": {"type": "source_card"}, "effect": {"action": "resolve_lacrime_negate_play"}}
+    ],
+}
+ACTION_HANDLERS = {"resolve_lacrime_negate_play": on_play}

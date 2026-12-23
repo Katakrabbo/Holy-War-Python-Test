@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.operations import dispatch
+
 import unicodedata
 from typing import Any
 
@@ -137,8 +139,18 @@ def validate_play_constraints(
         if current is not None:
             return False, "Slot occupato.", place_owner_idx, zone, slot
     elif ctype == "artefatto":
-        if next_artifact_slot(engine, player_idx) is None:
+        options = artifact_play_slots(engine, player_idx)
+        if not options:
             return False, "Tutte le zone Artefatto sono bloccate.", place_owner_idx, zone, slot
+        if not target and len(options) == 1:
+            slot = options[0]
+        else:
+            token = (target or "").strip().lower()
+            slot = next((i for i in options if token == f"r{i + 1}"), -1)
+            if slot < 0:
+                message = "Scegli quale Artefatto sostituire (r1..r4)." if not target else "Slot Artefatto non disponibile."
+                return False, message, place_owner_idx, zone, slot
+        zone = "artifact"
     elif ctype == "edificio":
         if player.building:
             return False, "Hai gia un Edificio. Va distrutto prima di giocarne un altro.", place_owner_idx, zone, slot
@@ -413,7 +425,7 @@ def calculate_play_cost(engine: "GameEngine", player_idx: int, hand_index: int, 
         enemy_name = engine.state.instances[enemy_uid].definition.name
         if runtime_cards.get_doubles_enemy_play_cost(enemy_name):
             cost *= 2
-    return cost
+    return max(0, dispatch(engine, "cost", player_idx, cost, card=card.uid))
 
 
 # Applies the computed cost using temporary Inspiration before the regular pool.
@@ -503,27 +515,29 @@ def handle_saint_play(
 
 
 # Handles artifact placement, replacement rules, and enter effects.
-def next_artifact_slot(engine: "GameEngine", player_idx: int) -> int | None:
+def artifact_play_slots(engine: "GameEngine", player_idx: int) -> list[int]:
+    """Fill the first free slot, or let the controller replace any unblocked artifact."""
     blocked = query_ops.get_blocked_artifact_slots_for_player(engine, player_idx)
     usable = [i for i in range(ARTIFACT_SLOTS) if i not in blocked]
     slots = engine.state.players[player_idx].artifacts
-    return next((i for i in usable if slots[i] is None), usable[-1] if usable else None)
+    for i in usable:
+        if slots[i] is None:
+            return [i]
+    return usable
 
 
-def handle_artifact_play(engine: "GameEngine", player_idx: int, uid: str) -> ActionResult:
+def handle_artifact_play(engine: "GameEngine", player_idx: int, uid: str, slot: int,
+                         effect_target: str | None = None) -> ActionResult:
     player = engine.state.players[player_idx]
     card = engine.state.instances[uid]
-    slot = next_artifact_slot(engine, player_idx)
-    if slot is None:
-        return ActionResult(False, "Tutte le zone Artefatto sono bloccate da effetti avversari.")
     replaced = player.artifacts[slot]
     if replaced:
         engine.send_to_graveyard(player_idx, replaced)
     player.artifacts[slot] = uid
 
-    engine.state.log(f"{player.name} posiziona Artefatto {card.definition.name}.")
+    engine.state.log(f"{player.name} posiziona Artefatto {card.definition.name} in r{slot + 1}.")
 
-    play_msg = resolve_card_effect(engine, player_idx, uid, None)
+    play_msg = resolve_card_effect(engine, player_idx, uid, effect_target)
     if play_msg and "nessun effetto" not in str(play_msg).lower():
         engine.state.log(str(play_msg))
 
@@ -560,6 +574,11 @@ def resolve_quick_play_from_hand(engine: "GameEngine", player_idx: int, uid: str
         engine.send_to_graveyard(player_idx, uid)
         engine.state.log(f"{player.name} prova a usare {card.definition.name}, ma viene annullata da un effetto di protezione.")
         return ActionResult(True, "Attivazione annullata da un effetto di protezione.")
+    from holywar.effects.card_scripts.operations import respond
+    if _norm(card.definition.card_type) == "maledizione" and respond(engine, "curse", 1-player_idx, uid):
+        if engine._locate_uid_zone(player_idx, uid) == "unknown":
+            engine.send_to_graveyard(player_idx, uid)
+        return ActionResult(True, "Attivazione annullata.")
     resolved = resolve_card_effect(engine, player_idx, uid, target)
     moved_elsewhere = False
     is_equipped_overlay = any(
@@ -650,7 +669,8 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
             return error
     paid_inspiration = hand_play_cost(engine, player_idx, hand_index, card)
     if ctype not in QUICK_TYPES:
-        spend_error = spend_inspiration_for_cost(engine, player_idx, paid_inspiration)
+        payment = dispatch(engine, "payment", player_idx, paid_inspiration, card=card.uid)
+        spend_error = spend_inspiration_for_cost(engine, player_idx, payment)
         if spend_error is not None:
             return spend_error
 
@@ -690,7 +710,7 @@ def play_card(engine: "GameEngine", player_idx: int, hand_index: int, target: st
     if ctype in SAINT_TYPES:
         result = handle_saint_play(engine, player_idx, place_owner_idx, uid, zone, slot, _directives.get("effect"))
     elif ctype == "artefatto":
-        result = handle_artifact_play(engine, player_idx, uid)
+        result = handle_artifact_play(engine, player_idx, uid, slot, _directives.get("effect"))
     elif ctype == "edificio":
         result = handle_building_play(engine, player_idx, uid)
     elif ctype == "innata":

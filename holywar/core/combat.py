@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.operations import dispatch
+
 import unicodedata
 from typing import Any
 
@@ -95,8 +97,8 @@ def validate_attack_preconditions(
         return ActionResult(False, blocked_msg or f"{attacker.definition.name} non puo attaccare.")
     if engine._is_attacker_blocked_this_turn(attacker):
         return ActionResult(False, f"{attacker.definition.name} non puo attaccare in questo turno.")
-    can_multi_targets = runtime_cards.get_can_attack_multiple_targets_in_attack_per_turn(attacker.effect_name)
-    has_extra_attack = _has_extra_attack_for_turn(attacker, engine.state.turn_number)
+    can_multi_targets = dispatch(engine, "multi_attack", player_idx, runtime_cards.get_can_attack_multiple_targets_in_attack_per_turn(attacker.effect_name), card=attacker_uid)
+    has_extra_attack = dispatch(engine, "extra_attack", player_idx, _has_extra_attack_for_turn(attacker, engine.state.turn_number), card=attacker_uid)
     if attacker.exhausted:
         if not can_multi_targets and not has_extra_attack:
             return ActionResult(False, "Questo Santo ha gia attaccato nel turno corrente.")
@@ -130,6 +132,8 @@ def mark_attack_committed(
     if attacker.exhausted:
         _consume_extra_attack_for_turn(attacker, engine.state.turn_number)
     attacker.exhausted = True
+    turn = engine.state.flags.setdefault("rule_turn", {})
+    turn["attacks:"+attacker.uid] = turn.get("attacks:"+attacker.uid, 0)+1
     if defender_uid:
         attacked_targets = engine.state.flags.setdefault("attacked_targets_this_turn", {})
         by_attacker = list(attacked_targets.get(attacker.uid, []))
@@ -140,60 +144,18 @@ def mark_attack_committed(
     attack_count[str(player_idx)] = int(attack_count.get(str(player_idx), 0)) + 1
 
 
-# Applies post-combat retaliation coming from the defender's building script.
-def apply_fiamma_primordiale_after_attack(
-    engine: "GameEngine",
-    attacker_idx: int,
-    defender_idx: int,
-    attacker_uid: str,
-) -> None:
-    defender_player = engine.state.players[defender_idx]
-    building_uid = defender_player.building
-    if not building_uid or building_uid not in engine.state.instances:
-        return
-    building_inst = engine.state.instances[building_uid]
-    burn = runtime_cards.get_retaliation_damage_to_enemy_attacker(building_inst.effect_name)
-    if burn <= 0:
-        return
-
-    # Check for retaliation multipliers from friendly artifacts, which can increase the burn damage if the defender has certain artifacts equipped that are linked to the building. This allows for synergies between buildings and artifacts that can enhance retaliation effects after combat.
-    multiplier_count = 0
-    for a_uid in defender_player.artifacts:
-        if not a_uid:
-            continue
-        a_inst = engine.state.instances.get(a_uid)
-        if a_inst is None:
-            continue
-        linked_building = runtime_cards.get_retaliation_multiplier_for_friendly_building_name(
-            a_inst.effect_name
-        )
-        if linked_building and _norm(linked_building) == _norm(building_inst.definition.name):
-            multiplier_count += 1
-    if multiplier_count > 0:
-        burn = burn * (2 ** multiplier_count)
-
-    # Check if the attacker is still on the board and is a valid target for retaliation damage, which can prevent the retaliation from applying if the attacker has been removed from the field or is no longer a valid target due to changes in the game state after combat. This ensures that retaliation effects are only applied to valid targets that are still present after combat.
-    if attacker_uid not in engine.state.instances:
-        return
-    attacker_player = engine.state.players[attacker_idx]
-    if attacker_uid not in (attacker_player.attack + attacker_player.defense):
-        return
-    attacker = engine.state.instances[attacker_uid]
-    burn = engine._apply_damage_mitigation(attacker_idx, burn, target_uid=attacker_uid)
-    if burn <= 0 or (attacker.current_faith or 0) <= 0:
-        return
-    before = attacker.current_faith or 0
-    engine.take_damage(attacker_uid, burn)
-    after = attacker.current_faith or 0
-    engine.state.log(
-        f"{attacker.definition.name} subisce {burn} danni da {building_inst.definition.name} (post-combattimento) (Fede {before}->{after})."
-    )
-    if (attacker.current_faith or 0) <= 0:
-        with engine.credit_effect(defender_idx):
-            engine.destroy_saint_by_uid(engine.state.instances[attacker_uid].owner, attacker_uid, cause="effect")
-        remove_sin = runtime_cards.get_retaliation_reduce_sin_on_kill(building_inst.effect_name)
-        if remove_sin > 0:
-            engine.reduce_sin(defender_idx, int(remove_sin))
+def _begin_attack(
+    engine: "GameEngine", player_idx: int, attacker: CardInstance, target_uid: str | None,
+) -> ActionResult | None:
+    """Only committed attacks trigger effects, even if a shield will absorb the hit."""
+    mark_attack_committed(engine, player_idx, attacker, defender_uid=target_uid)
+    engine.record_table_action("attack", player_idx, attacker.uid, target=target_uid)
+    engine._emit_event("on_attack_committed", player_idx, card=attacker.uid, target=target_uid)
+    player = engine.state.players[player_idx]
+    if attacker.uid not in player.attack + player.defense:
+        engine.check_win_conditions()
+        return ActionResult(True, "Attacco interrotto: il Santo ha lasciato il campo.")
+    return None
 
 
 # Resolves the direct-attack case when the defender has no saints on the board.
@@ -208,8 +170,9 @@ def resolve_direct_attack(
     defender_player = engine.state.players[defender_idx]
 
     # Check if the attacker can attack based on its current state and any active effects.
-    mark_attack_committed(engine, player_idx, attacker, defender_uid=None)
-    engine.record_table_action("attack", player_idx, attacker_uid, target=None)
+    interrupted = _begin_attack(engine, player_idx, attacker, None)
+    if interrupted:
+        return interrupted
     if engine._consume_attack_shield(defender_idx):
         engine.state.log(f"{defender_player.name} annulla il primo attacco ricevuto in questo turno.")
         return ActionResult(True, "Attacco annullato da effetto di scudo.")
@@ -228,7 +191,6 @@ def resolve_direct_attack(
         f"{attacker_player.name} attacca con {attacker.definition.name} direttamente {defender_player.name} "
         f"(Forza base {base_strength}, effettiva {damage}) (+{sin_gain} Peccato)."
     )
-    apply_fiamma_primordiale_after_attack(engine, player_idx, defender_idx, attacker_uid)
     engine.check_win_conditions()
     return ActionResult(True, f"Attacco diretto riuscito: +{sin_gain} Peccato all'avversario.")
 
@@ -276,8 +238,9 @@ def resolve_targeted_attack(
             return ActionResult(False, f"{defender_name} puo essere bersagliato solo se non ci sono altri santi in attacco.")
 
     # Check if the attacker can attack based on its current state and any active effects.
-    mark_attack_committed(engine, player_idx, attacker, defender_uid=defender_uid)
-    engine.record_table_action("attack", player_idx, attacker_uid, target=defender_uid)
+    interrupted = _begin_attack(engine, player_idx, attacker, defender_uid)
+    if interrupted:
+        return interrupted
     if engine._consume_attack_shield(defender_idx):
         engine.state.log(f"{defender_player.name} annulla il primo attacco ricevuto in questo turno.")
         return ActionResult(True, "Attacco annullato da effetto di scudo.")
@@ -285,7 +248,6 @@ def resolve_targeted_attack(
     barrier = engine._consume_barrier(defender)
     if barrier:
         engine.state.log(f"{defender.definition.name} blocca l'attacco grazie a {barrier}.")
-        apply_fiamma_primordiale_after_attack(engine, player_idx, defender_idx, attacker_uid)
         return ActionResult(True, "Attacco annullato da barriera.")
 
     # Calculate the damage, applying any relevant mitigation from defender auras or other effects, and then apply the damage to the defender's current faith. This includes checking for any special damage mitigation rules based on the attacker's type and the defender's auras, as well as applying any generic damage mitigation from the engine before finalizing the damage dealt.
@@ -323,6 +285,7 @@ def resolve_targeted_attack(
                 f"Riduzione danni runtime contro Santi nemici: {before_damage}->{damage} (-{int(reduction)})."
             )
     damage = engine._apply_damage_mitigation(defender_idx, damage, target_uid=defender_uid)
+    damage = max(0, dispatch(engine, "battle_damage", player_idx, damage, card=attacker_uid, target=defender_uid))
     def_faith = defender.current_faith or 0
     if damage <= 0:
         engine.state.log(
@@ -371,7 +334,6 @@ def resolve_targeted_attack(
         if gain:
             attacker.definition.strength = (attacker.definition.strength or 0) + int(gain)
 
-    apply_fiamma_primordiale_after_attack(engine, player_idx, defender_idx, attacker_uid)
 
     # Resolve post-battle forced destruction strictly at the end of combat
     # so other attack-related effects complete first.
@@ -439,21 +401,36 @@ def attack(engine: "GameEngine", player_idx: int, from_slot: int, target_slot: i
 
     # Validate that the attacker exists in the game state and is a valid card instance, ensuring that the selected attacker is still present on the board and has a valid instance in the game state before proceeding with the attack. This prevents issues with invalid or missing attackers during combat resolution.
     attacker = engine.state.instances[attacker_uid]
-    engine._emit_event(
-        "on_attack_declared",
-        player_idx,
-        attacker=attacker_uid,
-        card=attacker_uid,
-        target_slot=target_slot,
-    )
-    engine._emit_event("on_this_card_attacks", player_idx, card=attacker_uid, target_slot=target_slot)
-
-    # Perform all pre-attack validations that can block the attack before damage calculation, including checking for any special targeting rules, attack restrictions, or other conditions that can prevent the attack from being declared based on the current game state and the specific cards involved in the combat.
     validation_error = validate_attack_preconditions(engine, player_idx, defender_idx, attacker_uid, attacker, target_slot)
     if validation_error is not None:
         return validation_error
-
-    # Route to the correct combat resolution branch based on whether the defender has any saints on the board, ensuring that direct attacks are resolved differently from targeted attacks with a defender, while still applying all relevant checks and effects for both cases.
-    if all(slot is None for slot in defender_player.attack + defender_player.defense):
-        return resolve_direct_attack(engine, player_idx, defender_idx, attacker_uid, attacker)
-    return resolve_targeted_attack(engine, player_idx, defender_idx, attacker_uid, attacker, target_slot)
+    from holywar.effects.card_scripts.operations import respond
+    turn = engine.state.flags.setdefault("rule_turn", {})
+    turn["attacking"] = attacker_uid
+    row = defender_player.attack
+    defender = row[target_slot] if isinstance(target_slot,int) and 0<=target_slot<len(row) else None
+    if defender is None and turn.get("no_direct:"+str(defender_idx)):
+        turn.pop("attacking",None)
+        return ActionResult(False, "Attacco diretto bloccato.")
+    try:
+        cancelled = respond(engine,"attack",defender_idx,attacker_uid,target_slot=target_slot)
+        if not cancelled:
+            engine._emit_event("on_attack_declared", player_idx, attacker=attacker_uid,card=attacker_uid,target_slot=target_slot)
+            engine._emit_event("on_this_card_attacks", player_idx, card=attacker_uid,target_slot=target_slot)
+        if cancelled or turn.pop("cancelled",False) or attacker_uid not in attacker_player.attack+attacker_player.defense:
+            attacker.exhausted=True
+            return ActionResult(True,"Attacco interrotto.")
+        if defender is not None and row[target_slot] is None:
+            attacker.exhausted=True
+            return ActionResult(True,"Bersaglio rimosso.")
+        if all(slot is None for slot in defender_player.attack + defender_player.defense):
+            result=resolve_direct_attack(engine, player_idx, defender_idx, attacker_uid, attacker)
+        else:
+            result=resolve_targeted_attack(engine, player_idx, defender_idx, attacker_uid, attacker, target_slot)
+        if result.ok:
+            engine._emit_event("after_battle", player_idx, card=attacker_uid, target=defender)
+        return result
+    finally:
+        turn.pop("attacking",None)
+        for k in list(turn):
+            if k.startswith("battle:"):turn.pop(k)

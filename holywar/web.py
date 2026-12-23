@@ -99,6 +99,9 @@ class WebGameSession:
             return
         self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
         self.engine.choose_protection = self._choose_protection
+        self.engine.choose_effect = self._choose_effect
+        self.engine.choose_cards = self._choose_cards
+        self.engine.choose_number = self._choose_number
         self.engine.choose_auto_play_slot_from_draw = self._choose_summon_slot
         self.engine.choose_summon_slot = self._choose_summon_slot
         self.engine.choose_battle_survival_from_graveyard = self._choose_battle_survival
@@ -169,6 +172,28 @@ class WebGameSession:
                 card_uid=source_uid,
             )
         )
+
+    def _choose_cards(self, side, uid, prompt, choices, count):
+        if self._is_ai_player(side) or threading.current_thread() is not self.operation_thread:
+            return choices[:count]
+        return self._request_decision(
+            player_idx=side, kind="multi", title=self.engine.state.instances[uid].definition.name,
+            prompt=prompt, options=[self._candidate_option(u, side) for u in choices],
+            minimum=count, maximum=count, card_uid=uid,
+        )
+
+    def _choose_effect(self, side, uid, prompt, choices):
+        options = ([self._candidate_option(u, side) for u in choices] if choices else
+                   [{"value": True, "label": "Sì"}, {"value": False, "label": "No"}])
+        return self._request_decision(player_idx=side, kind="single" if choices else "confirm",
+            title=self.engine.state.instances[uid].definition.name, prompt=prompt,
+            options=options, card_uid=uid)
+
+    def _choose_number(self, side, uid, maximum):
+        answer = self._request_decision(player_idx=side, kind="single",
+            title=self.engine.state.instances[uid].definition.name, prompt="Scegli la quantità",
+            options=[{"value": str(i), "label": str(i)} for i in range(maximum,0,-1)], card_uid=uid)
+        return int(answer)
 
     def _choose_protection(self, owner: int, protector: str, target: str) -> bool:
         assert self.engine is not None
@@ -243,6 +268,13 @@ class WebGameSession:
                 try:
                     result = operation()
                     self._settle_ai_runtime_choices()
+                    if (self.engine and not self.coin_toss_pending
+                            and self.engine.state.flags.get("runtime_state", {}).get("phase") == "setup"
+                            and self.engine.state.winner is None):
+                        self.chain_active = False
+                        self.post_runtime_chain_actor = None
+                        self.ai_steps = 0
+                        self._finish_turn_transition()
                     with self.operation_condition:
                         self.operation_result = result
                         self.operation_done = True
@@ -291,6 +323,13 @@ class WebGameSession:
                 answer = payload.get("answer")
                 if pending["kind"] == "summon_slot" and answer not in [o["value"] for o in pending["options"]]:
                     return self.snapshot(ok=False, message="Scegli uno spazio disponibile.")
+                if pending["kind"] == "multi":
+                    allowed = {option["value"] for option in pending["options"]}
+                    if (not isinstance(answer, list)
+                            or not pending["minimum"] <= len(answer) <= pending["maximum"]
+                            or not all(isinstance(uid, str) and uid in allowed for uid in answer)
+                            or len(set(answer)) != len(answer)):
+                        return self.snapshot(ok=False, message="Selezione di carte non valida.")
                 self.decision_answer = answer
                 self.operation_condition.notify_all()
                 previous_id = int(pending["id"])
@@ -348,7 +387,7 @@ class WebGameSession:
             self.coin_toss_pending = False
             self.coin_toss_confirmed.clear()
             self._bind_choices()
-            self.engine.start_turn()
+            self._start_next_turn()
             return self.snapshot(message="Nuova partita avviata.")
 
     def test_editor(self) -> dict[str, Any]:
@@ -701,7 +740,9 @@ class WebGameSession:
             cost = card_play.hand_play_cost(self.engine, hand_owner, owner.hand.index(uid), inst)
             if not play_ready:
                 blocked_reason = str(reason or "Requisiti mancanti.")
-            if cost > owner.inspiration + owner.temporary_inspiration:
+            from holywar.effects.card_scripts.operations import dispatch
+            available = dispatch(self.engine, "budget", hand_owner, owner.inspiration + owner.temporary_inspiration, card=uid)
+            if cost > available:
                 blocked_reason = "Ispirazione insufficiente."
             if kind in card_play.SAINT_TYPES:
                 for pos in ("a1", "a2", "a3", "d1", "d2", "d3"):
@@ -710,9 +751,7 @@ class WebGameSession:
                     if valid:
                         slots.append(pos)
             elif kind == "artefatto":
-                slot = card_play.next_artifact_slot(self.engine, hand_owner)
-                if slot is not None:
-                    slots.append(f"r{slot + 1}")
+                slots.extend(f"r{i + 1}" for i in card_play.artifact_play_slots(self.engine, hand_owner))
             elif kind == "edificio" and not owner.building:
                 slots.append("b")
             elif kind == "innata" and state.phase != "preparation":
@@ -720,6 +759,21 @@ class WebGameSession:
             if kind in {"santo", "token", "artefatto", "edificio"} and not slots:
                 blocked_reason = "Nessuno spazio disponibile."
             play_ready = not blocked_reason
+        counters = {
+            kind: count
+            for kind, count in self.engine.state.flags.get("card_counters", {}).get(uid, {}).items()
+            if count > 0
+        }
+        # Older scripts store their own counter as a tagged value on the instance.
+        if script and script.counter_tag:
+            prefix = script.counter_tag + ":"
+            for tag in inst.blessed:
+                if isinstance(tag, str) and tag.startswith(prefix):
+                    amount = tag[len(prefix):]
+                    if amount.isdecimal() and int(amount) > 0:
+                        label = "Segnalini" if script.counter_tag.endswith("_counter") else script.counter_tag.capitalize()
+                        counters[label] = int(amount)
+                    break
         strength_details = []
         if definition.card_type.strip().lower() in {"santo", "token"}:
             try:
@@ -745,12 +799,14 @@ class WebGameSession:
             "effect": definition.effect_text,
             "expansion": definition.expansion,
             "exhausted": inst.exhausted,
+            "counters": counters,
             "can_activate": can_activate,
             "play_targeting": play_targeting,
             "play_requires_target": play_requires_target,
             "play_ready": play_ready,
             "equipment": [
-                {"uid": item.uid, "name": item.definition.name, "effect": item.definition.effect_text}
+                {"uid": item.uid, "name": item.definition.name, "effect": item.definition.effect_text,
+                 "can_activate": item.owner==self.engine.state.active_player and runtime_cards.can_activate(self.engine,item.owner,item.uid,None)[0] and self.engine.can_activate_once_per_turn(item.uid)}
                 for tag in inst.blessed if str(tag).startswith("equipped_by:")
                 if (item := self.engine.state.instances.get(tag.split(":", 1)[1])) is not None
                 and f"equipped_to:{uid}" in item.blessed
@@ -1052,10 +1108,7 @@ class WebGameSession:
             if self.mode == "ai":
                 self.coin_toss_confirmed.add(1)
             return
-        if self.mode == "ai":
-            self._start_next_turn()
-        elif self.engine.state.winner is None:
-            self.engine.start_turn()
+        self._start_next_turn()
 
     def _continue_deferred_turn_start(self) -> None:
         if self.engine is None or self._runtime_decision() is not None:
@@ -1321,6 +1374,8 @@ class WebGameSession:
 
         enemy_saints = [uid for uid in defender.attack + defender.defense if uid]
         if not enemy_saints:
+            if state.flags.get("rule_turn", {}).get("no_direct:" + str(defender_idx)):
+                return []
             blocked = engine._validate_attack_preconditions(player_idx, defender_idx, attacker_uid, attacker, None)
             return ["direct"] if blocked is None else []
 
@@ -1425,26 +1480,11 @@ class WebGameSession:
 
     def _perform_ai_chain_step(self) -> Any:
         assert self.engine is not None
-        for hand_index in self._quick_hand_indexes(self.chain_priority_idx):
-            actor = self.chain_priority_idx
-            uid = self.engine.state.players[actor].hand[hand_index]
-            steps = self._manual_play_steps(uid, actor)
-            if steps:
-                if any(len(step["candidates"]) < step["minimum"] for step in steps):
-                    continue
-                choices = [
-                    ",".join(option["value"] for option in step["candidates"][:step["minimum"]])
-                    for step in steps
-                ]
-                target = choices[0] if len(steps) == 1 else "seq:" + ";;".join(
-                    f"{step['action_index']}={choice}" for step, choice in zip(steps, choices)
-                )
-            else:
-                target = self._default_quick_target(actor, hand_index)
-            result = self.engine.quick_play(self.chain_priority_idx, hand_index, target)
-            if result.ok:
-                self._after_quick_response(self.chain_priority_idx)
-                return result
+        actor = self.chain_priority_idx
+        result = choose_action(self.engine, actor, self.rng, quick=self._quick_hand_indexes(actor))
+        if result.ok and result.message != "AI passa.":
+            self._after_quick_response(actor)
+            return result
         return self._chain_pass()
 
     def snapshot(
@@ -1476,6 +1516,11 @@ class WebGameSession:
             if not spectator and raw_decision is not None and int(raw_decision["player_index"]) == viewer_idx
             else None
         )
+        if decision is not None:
+            uid = decision.get("card_uid")
+            source_card = self._card(uid) or self._definition_preview(uid)
+            if source_card:
+                decision = {**decision, "source_card": source_card}
         opponent_idx = 1 - viewer_idx
         relative_winner = None
         if state.winner is not None:
@@ -1706,7 +1751,14 @@ class WebGameSession:
         while self.engine.state.winner is None and guard < 8:
             guard += 1
             self.engine.start_turn()
-            if self.engine.state.phase != "setup":
+            state = self.engine.state
+            if state.flags.get("runtime_state", {}).get("phase") != "setup":
+                return
+            if state.turn_number == 1 and state.coin_toss_winner in (0, 1):
+                self._finish_turn_transition()
+                return
+            if self._runtime_decision() is not None:
+                state.flags["_web_start_turn_after_runtime_choice"] = True
                 return
 
     def ai_step(self) -> dict[str, Any]:
@@ -1729,6 +1781,8 @@ class WebGameSession:
                 self.ai_steps += 1
                 log_count_before = len(self.engine.state.logs)
                 result = choose_action(self.engine, 1, self.rng)
+                if self.engine.state.active_player != 1:
+                    return result
                 if result.ok and result.message != "AI passa." and len(self.engine.state.logs) > log_count_before:
                     if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
                         self.post_runtime_chain_actor = 1

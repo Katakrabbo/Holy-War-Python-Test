@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.operations import dispatch
+
 import random
 import re
 import unicodedata
 from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -48,6 +51,29 @@ def initial_match_flags() -> dict:
         "innate_removed_uids": {"0": [], "1": []},
         "preparation_non_innate_played": {"0": False, "1": False},
     }
+
+
+def _finish_draw_requests(action):
+    """Resolve a forced turn end only after the outer action has finished."""
+    @wraps(action)
+    def run(self, *args, **kwargs):
+        if getattr(self, "_resolving_action", False):
+            return action(self, *args, **kwargs)
+        self._resolving_action = True
+        try:
+            result = action(self, *args, **kwargs)
+            state = self.state
+            runtime = state.flags.get("runtime_state", {})
+            current = state.active_player
+            if (state.winner is None and not state.flags.get("_runtime_waiting_for_reveal")
+                    and runtime.get("request_end_turn_player") == current):
+                runtime.pop("request_end_turn_player")
+                state.log(f"{state.players[current].name} termina immediatamente il turno.")
+                self.end_turn()
+            return result
+        finally:
+            self._resolving_action = False
+    return run
 
 
 class GameEngine:
@@ -176,6 +202,8 @@ class GameEngine:
                     counts = self.state.flags.setdefault("saints_sent_to_graveyard_this_turn", {"0": 0, "1": 0})
                     owner_key = str(inst.owner)
                     counts[owner_key] = int(counts.get(owner_key, 0)) + 1
+        from holywar.effects.card_scripts.operations import emit
+        emit(self, event, actor_idx, payload)
         self.rules_api(actor_idx).emit(event, actor_idx=actor_idx, **payload)
         # Alias English/Italian spellings used by scripted effects.
         if "relicario" in event:
@@ -342,14 +370,17 @@ class GameEngine:
         turn_flow_ops.initial_setup_draw(self)
 
     # Draws up to the requested number of cards for the selected player.
+    @_finish_draw_requests
     def draw_cards(self, player_idx: int, amount: int) -> int:
         return turn_flow_ops.draw_cards(self, player_idx, amount)
 
     # Continues a multi-card draw that was paused by a mandatory runtime choice.
+    @_finish_draw_requests
     def resume_pending_draws(self) -> None:
         turn_flow_ops.resume_pending_draws(self)
 
     # Plays a card from hand through the main gameplay entry point.
+    @_finish_draw_requests
     def play_card(self, player_idx: int, hand_index: int, target: str | None = None) -> ActionResult:
         player = self.state.players[player_idx]
         card_name = "Carta sconosciuta"
@@ -603,10 +634,16 @@ class GameEngine:
                         details.append((self.state.instances[a_uid].definition.name, int(enemy_mod)))
         if details is not None and strength < 0:
             details.append(("Limite minimo", -strength))
-        return max(0, strength)
+        strength += self.state.flags.get("rule_turn", {}).get("str:" + uid, 0)
+        strength += self.state.flags.get("rule_turn", {}).get("battle:" + uid, 0)
+        strength = dispatch(self, "strength", owner, strength, card=uid)
+        return max(0, dispatch(self, "final_strength", owner, strength, card=uid))
 
     # Adds Sin to a player and refreshes any derived runtime flags.
     def gain_sin(self, player_idx: int, amount: int, *, source: int | None = None) -> None:
+        if amount <= 0:
+            return
+        amount = dispatch(self, "before_sin", player_idx, amount, source=self.effect_source or self.state.flags.get("_runtime_effect_source"))
         if amount <= 0:
             return
         self.state.players[player_idx].sin += amount
@@ -669,10 +706,12 @@ class GameEngine:
         )
 
     # Starts the active player's turn and applies all start-of-turn effects.
+    @_finish_draw_requests
     def start_turn(self) -> None:
         turn_flow_ops.start_turn(self)
 
     # Ends the current turn and advances control to the next player.
+    @_finish_draw_requests
     def end_turn(self) -> None:
         turn_flow_ops.end_turn(self)
 
@@ -736,6 +775,7 @@ class GameEngine:
         return card_play_ops.resolve_quick_play_from_hand(self, player_idx, uid, target)
 
     # Activates the ability of a card already present on the board.
+    @_finish_draw_requests
     def activate_ability(self, player_idx: int, source: str, target: str | None = None) -> ActionResult:
         player = self.state.players[player_idx]
         src_name = str(source)
@@ -803,6 +843,7 @@ class GameEngine:
         used[uid] = int(self.state.turn_number)
 
     # Resolves a reactive blessing, curse, or special quick-play card.
+    @_finish_draw_requests
     def quick_play(self, player_idx: int, hand_index: int, target: str | None = None) -> ActionResult:
         return card_play_ops.quick_play(self, player_idx, hand_index, target)
 
@@ -865,6 +906,7 @@ class GameEngine:
         )
 
     # Declares and resolves an attack through the combat module.
+    @_finish_draw_requests
     def attack(self, player_idx: int, from_slot: int, target_slot: int | None) -> ActionResult:
         attacker_name = "Carta sconosciuta"
         player = self.state.players[player_idx]
@@ -983,10 +1025,6 @@ class GameEngine:
     # Removes a card from the board without applying any Sin consequences.
     def remove_from_board_no_sin(self, owner_idx: int, uid: str) -> None:
         zone_ops.remove_from_board_no_sin(self, owner_idx, uid)
-
-    # Applies the post-combat burn effect from Fiamma Primordiale.
-    def _apply_fiamma_primordiale_after_attack(self, attacker_idx: int, defender_idx: int, attacker_uid: str) -> None:
-        combat_ops.apply_fiamma_primordiale_after_attack(self, attacker_idx, defender_idx, attacker_uid)
 
     # Destroys any card type using the shared destruction logic.
     def destroy_any_card(self, owner_idx: int, uid: str) -> None:

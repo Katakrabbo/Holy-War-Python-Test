@@ -16,6 +16,28 @@ function crestFor(theme) {
     <path d="M0 50h10M90 50h10M50 0v8M50 92v8"/></g>${cardEmblems[theme]}</svg>`;
 }
 
+function cardRank(card) {
+  const rank = String(card.crosses ?? "").trim().toLowerCase();
+  if (rank === "white") return '<span class="cross-rank white-rank" aria-label="Croce bianca">✝</span>';
+  if (!/^[0-9]+$/.test(rank)) return "";
+  return `<span class="cross-rank" aria-label="${rank} ${rank === "1" ? "croce" : "croci"}">✝ ${rank}</span>`;
+}
+
+function addCounterBadges(button, card) {
+  const entries = Object.entries(card.counters || {}).filter(([, count]) => count > 0);
+  if (!entries.length) return;
+  const stack = document.createElement("span");
+  stack.className = "card-counters";
+  for (const [kind, count] of entries) {
+    const badge = document.createElement("span");
+    badge.className = "card-counter";
+    badge.textContent = entries.length > 1 ? kind.slice(0, 2) + " " + count : String(count);
+    badge.setAttribute("aria-label", kind + ": " + count);
+    stack.append(badge);
+  }
+  button.append(stack);
+}
+
 function fillCardFace(button, card, inHand = false) {
   const theme = cardTheme(card.type);
   button.classList.add("duel-card", theme);
@@ -26,14 +48,13 @@ function fillCardFace(button, card, inHand = false) {
     const header = document.createElement("small");
     header.className = "card-rank";
     header.innerHTML = '<i class="inspiration-symbol" aria-hidden="true"></i>';
-    const category = document.createElement("span");
-    category.textContent = card.type;
-    header.append(String(card.cost ?? 0), category);
+    header.append(String(card.cost ?? 0));
+    header.insertAdjacentHTML("beforeend", cardRank(card));
     button.append(header);
   }
   const seal = document.createElement("div");
   seal.className = "face-seal";
-  seal.innerHTML = crestFor(theme);
+  seal.innerHTML = crestFor(theme) + (inHand ? "" : cardRank(card));
   const footer = document.createElement("div");
   footer.className = "face-values";
   for (const [label, symbol, value] of [["Forza","✦",card.strength],["Fede","◈",card.faith]]) {
@@ -44,6 +65,7 @@ function fillCardFace(button, card, inHand = false) {
     describeStat(stat,card,label === "Forza" ? "strength" : "faith");
     footer.append(stat);
   }
-  if (!footer.childElementCount) footer.textContent = card.expansion || card.type;
+  if (!footer.childElementCount) footer.textContent = card.expansion || "";
   button.append(seal, title, footer);
+  if (!inHand) addCounterBadges(button, card);
 }

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, cast
 import tkinter as tk
 from tkinter import messagebox
 
+from holywar.core.card_play import artifact_play_slots
 from holywar.effects.runtime import _norm, runtime_cards
 
 # Utility functions to extract and normalize card name variants for target matching in gameplay actions.
@@ -817,6 +818,20 @@ class GUIGameActionsMixin:
             return
         inst = self.engine.state.instances.get(uid)
         script = runtime_cards.get_script(inst.definition.name) if inst is not None else None
+
+        if inst and _norm(inst.definition.card_type) == "artefatto" and not target:
+            options = artifact_play_slots(self.engine, own_idx)
+            if len(options) > 1:
+                row = self.engine.state.players[own_idx].artifacts
+                choices = [(f"R{i+1} | {self.engine.state.instances[row[i]].definition.name}", f"r{i+1}")
+                           for i in options]
+                canceled, target = self._open_board_target_picker(
+                    title="Sostituisci Artefatto", prompt="Quale Artefatto vuoi mandare al cimitero?",
+                    choices=choices, allow_multi=False, min_targets=1, max_targets=1,
+                    allow_none=False, allow_manual=False, card_uid=uid,
+                )
+                if canceled or not target:
+                    return
 
         # Ensure sacrifice-picker flow always runs when required by scripted play costs.
         # This covers non-context-menu play paths (e.g. quick play from selected hand card).

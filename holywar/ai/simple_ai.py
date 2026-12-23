@@ -3,11 +3,15 @@ from __future__ import annotations
 import copy
 import random
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import combinations, islice, product
+
+from holywar.core.card_play import artifact_play_slots, hand_play_cost
+from holywar.data.models import CardDefinition
+from holywar.effects.card_scripts.operations import active, dispatch
 
 from holywar.core.engine import ActionResult, GameEngine
 from holywar.effects.runtime import runtime_cards
-
 
 SAINT_TYPES = {"santo", "token"}
 QUICK_TYPES = {"benedizione", "maledizione"}
@@ -21,6 +25,10 @@ class Move:
     from_slot: int | None = None
     target_slot: int | None = None
     score: int = 0
+    source: str | None = None
+    choice_source: str | None = None
+    choice: str | None = None
+    decline: str | None = None
 
 
 def _norm(text: object) -> str:
@@ -50,14 +58,6 @@ def _card_type(engine: GameEngine, uid: str) -> str:
     return _norm(engine.state.instances[uid].definition.card_type)
 
 
-def _card_name(engine: GameEngine, uid: str) -> str:
-    return _norm(engine.state.instances[uid].definition.name)
-
-
-def _card_text(engine: GameEngine, uid: str) -> str:
-    return _norm(engine.state.instances[uid].definition.effect_text)
-
-
 def _faith(engine: GameEngine, uid: str) -> int:
     inst = engine.state.instances[uid]
     return max(0, _safe_int(inst.current_faith, _safe_int(inst.definition.faith)))
@@ -70,30 +70,9 @@ def _strength(engine: GameEngine, uid: str) -> int:
         return max(0, _safe_int(engine.state.instances[uid].definition.strength))
 
 
-def _is_affordable(engine: GameEngine, player_idx: int, hand_index: int) -> bool:
-    card = engine.card_from_hand(player_idx, hand_index)
-    if card is None:
-        return False
-
-    ctype = _norm(card.definition.card_type)
-
-    if ctype in QUICK_TYPES:
-        return True
-
-    try:
-        cost = int(engine._calculate_play_cost(player_idx, hand_index, card))
-    except Exception:
-        cost = _safe_int(card.definition.faith)
-
-    player = engine.state.players[player_idx]
-    available = int(player.inspiration) + int(getattr(player, "temporary_inspiration", 0))
-    return cost <= available
-
-
 def _permanent_value(engine: GameEngine, uid: str) -> int:
     inst = engine.state.instances[uid]
     ctype = _norm(inst.definition.card_type)
-    name = _norm(inst.definition.name)
     text = _norm(inst.definition.effect_text)
 
     value = 0
@@ -146,7 +125,7 @@ def _board_value(engine: GameEngine, player_idx: int) -> int:
     score += (opponent.sin - player.sin) * 4
     score += player.inspiration
     score += player.temporary_inspiration
-    score += len(player.hand) * 7
+    score += len(player.hand) * 14
     score -= len(opponent.hand) * 5
 
     for uid in player.attack:
@@ -196,358 +175,304 @@ def _board_value(engine: GameEngine, player_idx: int) -> int:
     return score
 
 
-def _best_own_target(engine: GameEngine, player_idx: int) -> str | None:
-    player = engine.state.players[player_idx]
-    candidates: list[tuple[int, str]] = []
-
-    for prefix, slots in (("a", player.attack), ("d", player.defense)):
-        for slot, uid in enumerate(slots):
-            if uid is not None:
-                candidates.append((_permanent_value(engine, uid), f"{prefix}{slot + 1}"))
-
-    if not candidates:
-        return None
-
-    candidates.sort(reverse=True)
-    return candidates[0][1]
+def _slots(engine, side):
+    player = engine.state.players[side]
+    for prefix, row in (("a", player.attack), ("d", player.defense), ("r", player.artifacts)):
+        for n, uid in enumerate(row, 1):
+            if uid:
+                yield prefix + str(n), uid
+    if player.building:
+        yield "b", player.building
 
 
-def _best_enemy_target(engine: GameEngine, player_idx: int) -> str | None:
-    opponent = engine.state.players[1 - player_idx]
-    candidates: list[tuple[int, str]] = []
-
-    for prefix, slots in (("a", opponent.attack), ("d", opponent.defense)):
-        for slot, uid in enumerate(slots):
-            if uid is not None:
-                candidates.append((_permanent_value(engine, uid), f"{prefix}{slot + 1}"))
-
-    for slot, uid in enumerate(opponent.artifacts):
-        if uid is not None:
-            candidates.append((_permanent_value(engine, uid), f"r{slot + 1}"))
-
-    if opponent.building is not None:
-        candidates.append((_permanent_value(engine, opponent.building), "b"))
-
-    if not candidates:
-        return None
-
-    candidates.sort(reverse=True)
-    return candidates[0][1]
-
-
-def _saint_targets(engine: GameEngine, player_idx: int, uid: str) -> list[str]:
-    player = engine.state.players[player_idx]
-    targets: list[str] = []
-
-    strength = _strength(engine, uid)
-    text = _card_text(engine, uid)
-
-    if strength > 0 and "non puo attaccare" not in text:
-        for slot, value in enumerate(player.attack):
-            if value is None:
-                targets.append(f"a{slot + 1}")
-
-    for slot, value in enumerate(player.defense):
-        if value is None:
-            targets.append(f"d{slot + 1}")
-
-    for slot, value in enumerate(player.attack):
-        if value is None and f"a{slot + 1}" not in targets:
-            targets.append(f"a{slot + 1}")
-
-    return targets
-
-
-def _candidate_play_moves(engine: GameEngine, player_idx: int) -> list[Move]:
-    player = engine.state.players[player_idx]
-    moves: list[Move] = []
-
-    for hand_index, uid in enumerate(list(player.hand)):
-        if uid not in engine.state.instances:
+def _targets(engine, side, uid, actions):
+    """Use the same candidate pools and multi-step format as the human picker."""
+    steps = []
+    for index, action in enumerate(actions):
+        spec = action.target
+        if not runtime_cards._target_requires_manual_selection(spec):
             continue
-
-        if not _is_affordable(engine, player_idx, hand_index):
+        pool = runtime_cards._collect_selectable_targets_for_manual_target(
+            engine, side, spec, source_uid=uid
+        )
+        minimum = runtime_cards._required_min_targets_for_manual_target(spec)
+        maximum = min(len(pool), spec.max_targets if spec.max_targets is not None else 1)
+        if maximum < minimum:
             continue
-
-        ctype = _card_type(engine, uid)
-
-        if ctype in SAINT_TYPES:
-            for target in _saint_targets(engine, player_idx, uid):
-                moves.append(Move("play", hand_index=hand_index, target=target))
-
-        elif ctype == "edificio":
-            if player.building is None:
-                moves.append(Move("play", hand_index=hand_index, target=None))
-
-        elif ctype == "artefatto":
-            moves.append(Move("play", hand_index=hand_index, target=None))
-
-        elif ctype == "benedizione":
-            target = _best_own_target(engine, player_idx)
-            if target is not None:
-                moves.append(Move("play", hand_index=hand_index, target=target))
-            moves.append(Move("play", hand_index=hand_index, target=None))
-
-        elif ctype == "maledizione":
-            target = _best_enemy_target(engine, player_idx)
-            if target is not None:
-                moves.append(Move("play", hand_index=hand_index, target=target))
-            moves.append(Move("play", hand_index=hand_index, target=None))
-
-        elif ctype == "innata":
-            moves.append(Move("play", hand_index=hand_index, target=None))
-
-    return moves
+        variants = [
+            ",".join(group) for n in {minimum, maximum} for group in islice(combinations(pool, n), 10)
+        ]
+        if variants:
+            steps.append((index, variants))
+    if not steps:
+        return [None]
+    if len(steps) == 1:
+        return steps[0][1]
+    return [
+        "seq:" + ";;".join(f"{step[0]}={choice}" for step, choice in zip(steps, choices))
+        for choices in islice(product(*(v for _, v in steps)), 12)
+    ]
 
 
-def _candidate_attack_moves(engine: GameEngine, player_idx: int) -> list[Move]:
-    player = engine.state.players[player_idx]
-    opponent = engine.state.players[1 - player_idx]
-    moves: list[Move] = []
-
-    enemy_has_saints = any(uid is not None for uid in opponent.attack + opponent.defense)
-
-    for slot, uid in enumerate(player.attack):
-        if uid is None:
+def _plays(engine, side, quick=None):
+    player = engine.state.players[side]
+    seen = set()
+    budget = dispatch(engine, "budget", side, player.inspiration + player.temporary_inspiration)
+    for index in (range(len(player.hand)) if quick is None else quick):
+        uid = player.hand[index]
+        inst = engine.state.instances[uid]
+        kind = _card_type(engine, uid)
+        cost = hand_play_cost(engine, side, index, inst)
+        key = (inst.effect_name, cost, inst.current_faith, tuple(inst.blessed), tuple(inst.cursed))
+        if key in seen or (quick is None and cost > budget):
             continue
-        if engine.state.instances[uid].exhausted:
+        seen.add(key)
+        script = runtime_cards.get_script(inst.effect_name)
+        targets = _targets(engine, side, uid, script.on_play_actions if script else [])
+        if quick is not None or kind in QUICK_TYPES:
+            if targets == [None] and script and script.play_targeting not in ("auto", "none"):
+                owner = runtime_cards.quick_target_owner(inst.effect_name, kind)
+                targets += [slot for slot, _ in _slots(engine, side if owner == "me" else 1 - side)]
+            for target in targets:
+                yield Move("quick" if quick is not None else "play", hand_index=index, target=target)
+        elif kind == "artefatto":
+            for slot in artifact_play_slots(engine, side):
+                for target in targets:
+                    placement = f"r{slot + 1}"
+                    yield Move("play", hand_index=index, target=placement + ("|effect:" + target if target else ""))
+        elif kind in SAINT_TYPES:
+            field = (
+                engine.state.players[1 - side]
+                if runtime_cards.get_play_owner(inst.effect_name) == "opponent"
+                else player
+            )
+            for prefix, row in (("a", field.attack), ("d", field.defense)):
+                for n, unit in enumerate(row):
+                    if unit or (prefix == "d" and not field.attack[n]):
+                        continue
+                    for target in targets:
+                        placement = prefix + str(n + 1)
+                        yield Move(
+                            "play",
+                            hand_index=index,
+                            target=placement + ("|effect:" + target if target else ""),
+                        )
+        else:
+            for target in targets:
+                yield Move("play", hand_index=index, target=target)
+
+
+def _moves(engine, side):
+    p, q = engine.state.players[side], engine.state.players[1 - side]
+    if engine.state.phase != "preparation":
+        targets = [i for i, uid in enumerate(q.attack) if uid]
+        if not targets and not any(q.defense):
+            targets = [None]
+        for i, uid in enumerate(p.attack + p.defense):
+            if not uid:
+                continue
+            inst = engine.state.instances[uid]
+            if i >= len(p.attack) and not runtime_cards.get_can_attack_from_defense(inst.effect_name):
+                continue
+            slot = i if i < len(p.attack) else len(p.attack) - 1 - i
+            for target in targets:
+                if engine._validate_attack_preconditions(side, 1 - side, uid, inst, target) is None:
+                    yield Move("attack", from_slot=slot, target_slot=target)
+    sources = dict(_slots(engine, side))
+    for uid in active(engine, side):
+        if uid not in sources.values():
+            prefix = "innate" if _card_type(engine, uid) == "innata" else "equipment"
+            sources[prefix + uid] = uid
+    for slot, uid in sources.items():
+        script = runtime_cards.get_script(engine.state.instances[uid].effect_name)
+        if not script or not script.on_activate_actions:
             continue
-
-        if not enemy_has_saints:
-            moves.append(Move("attack", from_slot=slot, target_slot=None))
+        if script.activate_once_per_turn and not engine.can_activate_once_per_turn(uid):
             continue
-
-        for target_slot, target_uid in enumerate(opponent.attack):
-            if target_uid is not None:
-                moves.append(Move("attack", from_slot=slot, target_slot=target_slot))
-
-    return moves
+        for target in _targets(engine, side, uid, script.on_activate_actions):
+            if runtime_cards.can_activate(engine, side, uid, target)[0]:
+                yield Move("activate", source=slot, target=target)
+    yield from _plays(engine, side)
 
 
-def _simulate(engine: GameEngine, player_idx: int, move: Move) -> int | None:
-    # IMPORTANTE:
-    # Non simulare chiamando play_card() o attack().
-    # Il motore degli effetti può registrare trigger globali/callback anche se lo state è copiato.
-    # Qui facciamo solo una stima statica, senza effetti collaterali.
-    score = _board_value(engine, player_idx)
-
-    if move.kind == "play" and move.hand_index is not None:
-        card = engine.card_from_hand(player_idx, move.hand_index)
-        if card is None:
-            return None
-
-        ctype = _norm(card.definition.card_type)
-        text = _norm(card.definition.effect_text)
-        name = _norm(card.definition.name)
-
-        faith = _safe_int(card.definition.faith)
-        strength = _safe_int(card.definition.strength)
-
-        if ctype in SAINT_TYPES:
-            score += 30 + faith * 5 + strength * 8
-
-            if move.target and move.target.startswith("a"):
-                score += 12
-
-            if move.target and move.target.startswith("d"):
-                score += 6
-
-            if "non può attaccare" in text and move.target and move.target.startswith("d"):
-                score += 12
-
-        elif ctype == "edificio":
-            score += 50 + faith * 4
-
-            score = runtime_cards.apply_rule(engine, "ai_score", score, uid=card.uid, stage="building_play")
-
-            if "token" in text or "evoca" in text:
-                score += 25
-
-            if "fine turno" in text or "inizio turno" in text:
-                score += 20
-
-        elif ctype == "artefatto":
-            score += 35 + faith * 4
-
-            if "forza" in text or "+" in text:
-                score += 15
-
-            if "pesca" in text:
-                score += 12
-
-        elif ctype == "maledizione":
-            score += 35
-
-            if "distrugg" in text or "scomunic" in text:
-                score += 25
-
-            if move.target is not None:
-                score += 20
-
-        elif ctype == "benedizione":
-            score += 25
-
-            if move.target is not None:
-                score += 15
-
-            if "forza" in text or "+" in text:
-                score += 12
-
-            if "pesca" in text:
-                score += 12
-
-        elif ctype == "innata":
-            score += 45
-
-    elif move.kind == "attack":
-        score += _tactical_bonus(engine, player_idx, move)
-
+def _position(engine, side):
+    score = _board_value(engine, side)
+    for idx, sign in ((side, 1), (1 - side, -1)):
+        player = engine.state.players[idx]
+        score -= sign * max(0, player.sin - 70) * 5
+        if engine.state.flags.get("attack_shield_turn", {}).get(str(idx)) == engine.state.turn_number:
+            score += sign * 15
+        for uid in active(engine, idx):
+            if _card_type(engine, uid) == "innata":
+                score += sign * 65
+            inst = engine.state.instances[uid]
+            if any(tag.startswith("barrier_once:") for tag in inst.blessed):
+                score += sign * 22
+            counters = engine.state.flags.get("card_counters", {}).get(uid, {})
+            score += sign * sum(min(6, n) * 4 for n in counters.values())
+        if not any(player.attack + player.defense):
+            threats = engine.state.players[1 - idx].attack
+            damage = sum(_strength(engine, u) for u in threats if u)
+            if damage and player.sin + damage >= 100:
+                score -= sign * 300
     return score
 
 
-def _tactical_bonus(engine: GameEngine, player_idx: int, move: Move) -> int:
-    bonus = 0
-
-    if move.kind == "play" and move.hand_index is not None:
-        card = engine.card_from_hand(player_idx, move.hand_index)
-        if card is None:
-            return 0
-
-        ctype = _norm(card.definition.card_type)
-        name = _norm(card.definition.name)
-        text = _norm(card.definition.effect_text)
-
-        if ctype in SAINT_TYPES:
-            bonus += max(0, _safe_int(card.definition.strength)) * 4
-            bonus += max(0, _safe_int(card.definition.faith)) * 2
-
-            if move.target and move.target.startswith("a"):
-                bonus += 10
-
-            if "non puo attaccare" in text and move.target and move.target.startswith("d"):
-                bonus += 12
-
-        elif ctype == "edificio":
-            bonus += 18
-            bonus = runtime_cards.apply_rule(engine, "ai_score", bonus, uid=card.uid, stage="building_tactical")
-
-        elif ctype == "artefatto":
-            bonus += 14
-
-        elif ctype == "maledizione":
-            bonus += 16
-            if "distrugg" in text or "scomunic" in text:
-                bonus += 20
-
-        elif ctype == "benedizione":
-            bonus += 10
-            if "pesca" in text or "forza" in text:
-                bonus += 8
-
-    elif move.kind == "attack":
-        player = engine.state.players[player_idx]
-        opponent = engine.state.players[1 - player_idx]
-
-        if move.from_slot is not None:
-            attacker_uid = player.attack[move.from_slot]
-            if attacker_uid is not None:
-                damage = _strength(engine, attacker_uid)
-                bonus += damage * 6
-
-                if move.target_slot is None:
-                    bonus += 35 + damage * 4
-                else:
-                    defender_uid = opponent.attack[move.target_slot]
-                    if defender_uid is not None:
-                        if damage >= _faith(engine, defender_uid):
-                            bonus += 40
-                        bonus += int(_permanent_value(engine, defender_uid) * 0.35)
-
-    return bonus
-
-
-def _choose_best_move(engine: GameEngine, player_idx: int, rng: random.Random) -> Move | None:
-    base_score = _board_value(engine, player_idx)
-    candidates = _candidate_attack_moves(engine, player_idx) + _candidate_play_moves(engine, player_idx)
-
-    scored: list[Move] = []
-
-    for move in candidates:
-        simulated_score = _simulate(engine, player_idx, move)
-        if simulated_score is None:
-            continue
-
-        final_score = simulated_score - base_score
-        final_score += _tactical_bonus(engine, player_idx, move)
-        final_score += rng.randint(0, 4)
-
-        scored.append(
-            Move(
-                kind=move.kind,
-                hand_index=move.hand_index,
-                target=move.target,
-                from_slot=move.from_slot,
-                target_slot=move.target_slot,
-                score=final_score,
+def _sandbox(engine, side, *, mask=False):
+    # Rebuild the event bus from the copied board. Never copy callbacks bound
+    # to the live UI or use the match RNG to evaluate alternative moves.
+    state = replace(
+        engine.state,
+        players=copy.deepcopy(engine.state.players),
+        flags=copy.deepcopy(engine.state.flags),
+        logs=[],
+        instances={
+            uid: replace(
+                inst,
+                definition=replace(inst.definition, aliases=list(inst.definition.aliases)),
+                blessed=list(inst.blessed),
+                cursed=list(inst.cursed),
             )
-        )
+            for uid, inst in engine.state.instances.items()
+        },
+    )
+    if mask:
+        enemy = state.players[1 - side]
+        hidden = enemy.hand + enemy.deck
+        if state.phase == "preparation":
+            hidden += [u for _, u in _slots(engine, 1 - side)]
+            enemy.attack = [None] * len(enemy.attack)
+            enemy.defense = [None] * len(enemy.defense)
+            enemy.artifacts = [None] * len(enemy.artifacts)
+            enemy.building = None
+            state.flags.get("innate_active_uids", {}).pop(str(1 - side), None)
+        for uid in hidden:
+            inst = state.instances[uid]
+            inst.definition = CardDefinition("Carta coperta", "Carta", "", None, None, "", "")
+            inst.current_faith = None
+            inst.blessed.clear()
+            inst.cursed.clear()
+        # A player knows the contents of their deck, not the next draw.
+        deck = state.players[side].deck
+        deck.sort()
+        random.Random(state.turn_number).shuffle(deck)
+    return GameEngine(state, seed=state.turn_number)
 
-    if not scored:
+
+def _execute(engine, side, move):
+    if move.kind == "activate":
+        return engine.activate_ability(side, move.source, move.target)
+    if move.kind == "attack":
+        return engine.attack(side, move.from_slot, move.target_slot)
+    if move.kind == "quick":
+        return engine.quick_play(side, move.hand_index, move.target)
+    return engine.play_card(side, move.hand_index, move.target)
+
+
+def _try_move(parent, side, move, alternatives=None):
+    trial = _sandbox(parent, side)
+
+    def choose(owner, source, prompt, options):
+        if not options:
+            if owner == side and alternatives is not None and not alternatives:
+                alternatives.append(replace(move, choice_source=source, decline=prompt))
+            return not (owner == side and move.choice_source == source and move.decline == prompt)
+        if owner == side and source == move.choice_source and move.choice in options:
+            return move.choice
+        if owner == side and alternatives is not None and not alternatives:
+            alternatives.extend(replace(move, choice_source=source, choice=u) for u in options[1:5])
+        return options[0]
+
+    trial.choose_effect = choose
+    result = _execute(trial, side, move)
+    if not result.ok:
         return None
-
-    scored.sort(key=lambda m: m.score, reverse=True)
-
-    best = scored[0]
-
-    # Non passare solo perché la valutazione immediata è bassa:
-    # l'AI deve comunque sviluppare il campo.
-    return best
+    return trial
 
 
-def _ranked_moves(engine: GameEngine, player_idx: int, rng: random.Random) -> list[Move]:
-    base_score = _board_value(engine, player_idx)
-    candidates = _candidate_attack_moves(engine, player_idx) + _candidate_play_moves(engine, player_idx)
-    scored: list[Move] = []
-    for move in candidates:
-        simulated_score = _simulate(engine, player_idx, move)
-        if simulated_score is None:
+def _evaluate(parent, side, moves, *, explore=False):
+    base = _position(parent, side)
+    for move in moves:
+        alternatives = [] if explore else None
+        first = _try_move(parent, side, move, alternatives)
+        if first is None:
             continue
-        final_score = simulated_score - base_score
-        final_score += _tactical_bonus(engine, player_idx, move)
-        final_score += rng.randint(0, 4)
-        scored.append(
-            Move(
-                kind=move.kind,
-                hand_index=move.hand_index,
-                target=move.target,
-                from_slot=move.from_slot,
-                target_slot=move.target_slot,
-                score=final_score,
-            )
-        )
-    scored.sort(key=lambda m: m.score, reverse=True)
-    return scored
+        for option in [move] + (alternatives or []):
+            trial = first if option == move else _try_move(parent, side, option)
+            if trial is None:
+                continue
+            delta = _position(trial, side) - base
+            if trial.state.flags.get("_runtime_waiting_for_reveal"):
+                delta += 12
+            if (
+                option.kind == "play"
+                and _card_type(parent, parent.state.players[side].hand[option.hand_index]) == "innata"
+            ):
+                delta += 80
+            yield replace(option, score=delta), trial
 
 
-def choose_action(engine: GameEngine, player_idx: int, rng: random.Random) -> ActionResult:
-    if engine.state.winner is not None:
+def _ranked_moves(engine, side, rng, quick=None):
+    root = _sandbox(engine, side, mask=True)
+    candidates = _moves(root, side) if quick is None else _plays(root, side, quick)
+    scored = []
+    for move, child in _evaluate(root, side, candidates, explore=True):
+        if child.state.winner == side:
+            return [move]
+        scored.append((move, child))
+    scored.sort(key=lambda pair: pair[0].score, reverse=True)
+    # Explore different first actions before spending the last Inspiration.
+    # Replan after the actual action, including any responses by the opponent.
+    ranked = []
+    explored = set()
+    remaining = 32 if quick is None else 0
+    for move, child in scored:
+        key = (move.kind, move.hand_index, move.source, move.from_slot)
+        if (
+            remaining
+            and len(explored) < 5
+            and key not in explored
+            and child.state.active_player == side
+            and child.state.winner is None
+            and not child.state.flags.get("_runtime_waiting_for_reveal")
+        ):
+            explored.add(key)
+            best = 0
+            limit = min(remaining, 8)
+            for follow, final in _evaluate(child, side, islice(_moves(child, side), limit)):
+                if final.state.winner == side:
+                    return [replace(move, score=1000000)]
+                best = max(best, follow.score)
+            remaining -= limit
+            if move.score > 0 or best + move.score > scored[0][0].score:
+                move = replace(move, score=move.score + int(best * 0.8))
+        if move.score > 0:
+            ranked.append(move)
+    return sorted(ranked, key=lambda move: move.score, reverse=True)
+
+
+def choose_action(engine: GameEngine, player_idx: int, rng: random.Random, *, quick=None) -> ActionResult:
+    if engine.state.winner is not None or (quick is None and player_idx != engine.state.active_player):
         return ActionResult(True, "AI passa.")
-
-    if player_idx != engine.state.active_player:
-        return ActionResult(True, "AI passa.")
-
-    ranked = _ranked_moves(engine, player_idx, rng)
+    ranked = _ranked_moves(engine, player_idx, rng, quick)
     if not ranked:
         return ActionResult(True, "AI passa.")
+    move = ranked[0]
+    if not move.choice and not move.decline:
+        return _execute(engine, player_idx, move)
+    original = getattr(engine, "choose_effect", None)
 
-    for move in ranked:
-        if move.kind == "play" and move.hand_index is not None:
-            result = engine.play_card(player_idx, move.hand_index, move.target)
-            if result.ok:
-                return result
-        elif move.kind == "attack" and move.from_slot is not None:
-            result = engine.attack(player_idx, move.from_slot, move.target_slot)
-            if result.ok:
-                return result
+    def choose(owner, source, prompt, options):
+        if owner == player_idx and source == move.choice_source and not options and move.decline == prompt:
+            return False
+        if owner == player_idx and source == move.choice_source and options and move.choice in options:
+            return move.choice
+        if original:
+            return original(owner, source, prompt, options)
+        return options[0] if options else True
 
-    return ActionResult(True, "AI passa.")
+    engine.choose_effect = choose
+    try:
+        return _execute(engine, player_idx, move)
+    finally:
+        engine.choose_effect = original

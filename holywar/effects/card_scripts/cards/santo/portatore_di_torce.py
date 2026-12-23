@@ -1,0 +1,18 @@
+CARD_NAME = "Portatore di torce"
+
+
+def when_on_curse_played(c, value):
+    u = c.u
+    x = c.x
+    if c.mine and c.iscard(x, "*Casa"):
+        c.buff(u, 2)
+
+
+SCRIPT = {
+    "on_play_mode": "noop",
+    "on_enter_mode": "auto",
+    "on_activate_mode": "auto",
+    "triggered_effects": [],
+    "on_play_actions": [],
+}
+RULE_HOOKS = {"listen:on_curse_played": when_on_curse_played}

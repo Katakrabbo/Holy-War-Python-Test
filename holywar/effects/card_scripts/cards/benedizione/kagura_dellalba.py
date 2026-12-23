@@ -1,0 +1,23 @@
+from holywar.effects.card_scripts.operations import Effect
+
+CARD_NAME = "Kagura dell’alba"
+
+
+def on_play(runtime, engine, owner, source, targets, effect):
+    c = Effect(engine, owner, source)
+    if not c.once(shared=True):
+        return
+    c.call(["Ame no Uzume", "Ame no Tajikarao"])
+    c.take(c.pick("g", lambda v: c.iscard(v, "Kagura") and c.name(v) != "Kagura dell’alba", True))
+
+
+SCRIPT = {
+    "on_play_mode": "scripted",
+    "on_enter_mode": "auto",
+    "on_activate_mode": "auto",
+    "triggered_effects": [],
+    "on_play_actions": [
+        {"target": {"type": "source_card"}, "effect": {"action": "resolve_kagura_dellalba_play"}}
+    ],
+}
+ACTION_HANDLERS = {"resolve_kagura_dellalba_play": on_play}

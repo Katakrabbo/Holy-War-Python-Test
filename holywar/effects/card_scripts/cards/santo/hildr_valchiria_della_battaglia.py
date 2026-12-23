@@ -1,0 +1,16 @@
+CARD_NAME = "Hildr, valchiria della battaglia"
+
+
+def when_on_position_changed(c, value):
+    if c.mine and c.origin == "defense" and c.once():
+        c.draw()
+
+
+SCRIPT = {
+    "on_play_mode": "noop",
+    "on_enter_mode": "auto",
+    "on_activate_mode": "auto",
+    "triggered_effects": [],
+    "on_play_actions": [],
+}
+RULE_HOOKS = {"listen:on_position_changed": when_on_position_changed}

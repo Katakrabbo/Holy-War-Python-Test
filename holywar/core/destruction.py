@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from holywar.effects.card_scripts.operations import dispatch
+
 import unicodedata
 from typing import TYPE_CHECKING
 
@@ -156,6 +158,8 @@ def destroy_saint_by_uid(
     if board_owner_idx is None:
         board_owner_idx = owner_idx
     board_player = engine.state.players[board_owner_idx]
+    if dispatch(engine, "prevent", owner_idx, False, card=uid, cause=cause):
+        return
     if runtime_cards.apply_rule(engine, "prevent_saint_destruction", False, uid=uid, cause=cause):
         return
     if cause == "effect":
@@ -447,6 +451,9 @@ def destroy_any_card(engine: "GameEngine", owner_idx: int, uid: str) -> None:
     else:
         board_owner = next((i for i, p in enumerate(engine.state.players)
                             if uid in p.artifacts or uid == p.building), None)
+        if dispatch(engine, "prevent", owner_idx, False, card=uid, cause="effect"):
+            return
+        engine._emit_event("on_card_destroyed_on_field", owner_idx, card=uid, reason="effect")
         engine.send_to_graveyard(owner_idx, uid)
         if board_owner is not None and uid not in engine.state.players[board_owner].artifacts and engine.state.players[board_owner].building != uid:
             engine.note_destruction(board_owner, "effect", engine.effect_source or engine.state.flags.get("_runtime_effect_source"))

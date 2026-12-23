@@ -86,6 +86,12 @@ class RuntimeRegistryMixin:
 
     def apply_rule(self, engine, rule: str, value=None, **context):
         """Apply rule extensions defined in card files, in registration order."""
+        if rule == "activation_block":
+            from holywar.effects.card_scripts.operations import dispatch
+            uid = context["uid"]
+            if engine.state.flags.get("rule_turn", {}).get("mute:"+uid):
+                return "Effetti annullati."
+            value = dispatch(engine, rule, context["player_idx"], value, card=uid)
         for script in tuple(self._scripts.values()):
             hook = script.rule_hooks.get(rule)
             if hook is not None:
@@ -370,13 +376,6 @@ class RuntimeRegistryMixin:
                 protection_rules=[
                     dict(v) for v in list(spec.get("protection_rules", []) or []) if isinstance(v, dict)
                 ],
-                retaliation_damage_to_enemy_attacker=int(spec.get("retaliation_damage_to_enemy_attacker", 0) or 0),
-                retaliation_reduce_sin_on_kill=int(spec.get("retaliation_reduce_sin_on_kill", 0) or 0),
-                retaliation_multiplier_for_friendly_building_name=(
-                    str(spec.get("retaliation_multiplier_for_friendly_building_name"))
-                    if spec.get("retaliation_multiplier_for_friendly_building_name") is not None
-                    else None
-                ),
                 play_requirements=dict(spec.get("play_requirements", {}) or {}),
                 play_cost_fixed=(int(spec["play_cost_fixed"]) if spec.get("play_cost_fixed") is not None else None),
                 play_cost_reduction_if_controller_has_card_type_in_hand=[
@@ -1122,28 +1121,5 @@ class RuntimeRegistryMixin:
             return True
         return False
 
-    # This method retrieves the amount of retaliation damage that should be dealt to an enemy attacker when a card is attacked based on the card script. It looks up the `CardScript` for the specified card name and returns the value of the `retaliation_damage_to_enemy_attacker` property as an integer. If the script is not found or if the property is not set, it returns 0. This information can be used to determine if a card has a specific mechanic that deals retaliation damage to an enemy attacker when it is attacked during gameplay, which can influence how players strategize around that card.
-    def get_retaliation_damage_to_enemy_attacker(self, card_name: str) -> int:
-        script = self.get_script(card_name)
-        if script is None:
-            return 0
-        return int(script.retaliation_damage_to_enemy_attacker or 0)
-
-    # This method retrieves the amount of sin that should be reduced for the card when it kills an enemy based on the card script. It looks up the `CardScript` for the specified card name and returns the value of the `retaliation_reduce_sin_on_kill` property as an integer. If the script is not found or if the property is not set, it returns 0. This information can be used to determine if a card has a specific mechanic that reduces its sin when it kills an enemy during gameplay, which can influence how players strategize around that card.
-    def get_retaliation_reduce_sin_on_kill(self, card_name: str) -> int:
-        script = self.get_script(card_name)
-        if script is None:
-            return 0
-        return int(script.retaliation_reduce_sin_on_kill or 0)
-
-    # This method retrieves the multiplier for retaliation damage that should be applied when a friendly building is attacked based on the card script. It looks up the `CardScript` for the specified card name and returns the value of the `retaliation_multiplier_for_friendly_building_name` property as a string. If the script is not found or if the property is not set, it returns None. This information can be used to determine if a card has a specific mechanic that modifies retaliation damage for friendly buildings during gameplay, which can influence how players strategize around that card.
-    def get_retaliation_multiplier_for_friendly_building_name(self, card_name: str) -> str | None:
-        script = self.get_script(card_name)
-        if script is None:
-            return None
-        value = str(script.retaliation_multiplier_for_friendly_building_name or "").strip()
-        return value or None
-
-    # This method retrieves the multiplier for retaliation damage that should be applied when a friendly building is attacked based on the card script. It looks up the `CardScript` for the specified card name and returns the value of the `retaliation_multiplier_for_friendly_building_multiplier` property as a float. If the script is not found or if the property is not set, it returns None. This information can be used to determine if a card has a specific mechanic that modifies retaliation damage for friendly buildings during gameplay, which can influence how players strategize around that card.
     def migrated_count(self) -> int:
         return len(self._scripts)
