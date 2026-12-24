@@ -13,10 +13,18 @@ function organizeChoices(list, options) {
   if (!options.length || options.length !== list.children.length) return;
   const labels = Array.from(list.children);
   const rows = new Map();
+  const groups = new Map();
   options.forEach((option,i) => {
     const match = /^(Attacco|Difesa) ([123])$/.exec(option.zone);
-    if (!match) return;
     const rival = option.side === "Avversario";
+    if (!match) {
+      if (!option.side || !option.zone) return;
+      const zone = option.zone.replace(/^Artefatto \d+$/, "Artefatti");
+      const key = option.side + ":" + zone;
+      if (!groups.has(key)) groups.set(key, {rival, zone, cards: []});
+      groups.get(key).cards.push(labels[i]);
+      return;
+    }
     const rank = rival ? (match[1] === "Difesa" ? 0 : 1) : (match[1] === "Attacco" ? 2 : 3);
     if (!rows.has(rank)) rows.set(rank, new Map());
     rows.get(rank).set(+match[2], labels[i]);
@@ -42,11 +50,15 @@ function organizeChoices(list, options) {
     }
     list.prepend(formation);
   }
-  options.forEach((option,i) => {
-    const location = labels[i].querySelector("small");
-    if (location && option.side && !labels[i].closest(".choice-row"))
-      location.textContent = (option.side === "Tuo" ? "Tu" : option.side) + " · " + option.zone;
-  });
+  for (const {rival, zone, cards} of [...groups.values()].sort((a,b) => a.rival - b.rival)) {
+    const section = document.createElement("section");
+    section.className = "choice-group " + (rival ? "rival" : "own");
+    const heading = document.createElement("strong");
+    heading.textContent = (rival ? "Avversario" : "Tu") + " · " + zone;
+    section.setAttribute("aria-label", heading.textContent);
+    section.append(heading, ...cards);
+    list.append(section);
+  }
   if (options.length >= 8 && !rows.size && options.some(o=>o.card)) {
     const search = document.createElement("input");
     search.type = "search";
@@ -54,11 +66,16 @@ function organizeChoices(list, options) {
     search.placeholder = "Filtra per carta, tipo o effetto";
     search.setAttribute("aria-label",search.placeholder);
     search.onkeydown = event => { if (event.key === "Enter") event.preventDefault(); };
-    search.oninput = () => labels.forEach((label,i) => {
-      const {card, label:text} = options[i];
-      label.hidden = !label.querySelector("input:checked") &&
-        ![text,card?.type,card?.effect].join(" ").toLowerCase().includes(search.value.trim().toLowerCase());
-    });
+    search.oninput = () => {
+      labels.forEach((label,i) => {
+        const {card, label:text} = options[i];
+        label.hidden = !label.querySelector("input:checked") &&
+          ![text,card?.type,card?.effect].join(" ").toLowerCase().includes(search.value.trim().toLowerCase());
+      });
+      list.querySelectorAll(".choice-group").forEach(group => {
+        group.hidden = !group.querySelector(".effect-choice:not([hidden])");
+      });
+    };
     list.prepend(search);
   }
 }

@@ -94,7 +94,7 @@ class RuntimeEffectsMixin(
 
     def _apply_effect(self, engine: GameEngine, owner_idx: int, source_uid: str,
                       targets: list[str], effect: EffectSpec) -> None:
-        with engine.credit_effect(owner_idx, source_uid):
+        with engine.achievements.effect(engine, owner_idx, source_uid), engine.credit_effect(owner_idx, source_uid):
             self._resolve_effect_action(engine, owner_idx, source_uid, targets, effect)
 
     def _resolve_effect_action(
@@ -468,14 +468,20 @@ class RuntimeEffectsMixin(
                 selected_uids = [uid for uid in selected_uids if uid in candidate_set]
                 if max_targets >= 0:
                     selected_uids = selected_uids[:max_targets]
-                if len(selected_uids) >= min_targets:
+                if selected_uids and len(selected_uids) >= min_targets:
                     flags["_runtime_selected_target"] = ",".join(selected_uids)
                     return
             flags["_runtime_choice_source"] = source_uid
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
             flags["_runtime_choice_owner"] = str(1 - owner_idx if effect.target_player == "opponent" else owner_idx)
             flags["_runtime_choice_title"] = "Selezione Bersaglio"
-            flags["_runtime_choice_prompt"] = effect.choice_prompt or "Seleziona i bersagli per l'effetto."
+            if max_targets == 1:
+                prompt = "Scegli un bersaglio."
+            elif min_targets == max_targets:
+                prompt = f"Scegli {max_targets} bersagli distinti."
+            else:
+                prompt = f"Scegli da {min_targets} a {max_targets} bersagli distinti."
+            flags["_runtime_choice_prompt"] = effect.choice_prompt or prompt
             flags["_runtime_choice_min_targets"] = str(min_targets)
             flags["_runtime_choice_max_targets"] = str(max_targets)
             flags["_runtime_choice_ready"] = False
@@ -651,7 +657,8 @@ class RuntimeEffectsMixin(
                 candidates_raw = str(flags.get("_runtime_choice_candidates", "")).strip()
                 candidates = [v for v in candidates_raw.split(";;") if v]
                 selected_uids = [v.strip() for v in selected_raw.split(",") if v.strip()]
-                selected_uids = [uid for uid in selected_uids if uid in candidates]
+                selected_uids = [uid for uid in selected_uids if uid in candidates and uid in self._get_zone_cards(engine, owner_idx, flags.get("_runtime_choice_zone", "graveyard"))]
+                flags.pop("_runtime_choice_zone", None)
                 if max_targets >= 0:
                     selected_uids = selected_uids[:max_targets]
                 if len(selected_uids) < min_targets:
@@ -684,7 +691,9 @@ class RuntimeEffectsMixin(
             flags["_runtime_choice_source"] = expected_choice_source
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
             flags["_runtime_choice_owner"] = str(owner_idx)
-            flags["_runtime_choice_title"] = "Evoca dal Cimitero"
+            from_deck = candidates[0] in engine.state.players[owner_idx].deck
+            flags["_runtime_choice_zone"] = "deck" if from_deck else "graveyard"
+            flags["_runtime_choice_title"] = "Evoca dal Reliquiario" if from_deck else "Evoca dal Cimitero"
             flags["_runtime_choice_prompt"] = "Seleziona il Santo da evocare."
             flags["_runtime_choice_min_targets"] = str(min_targets)
             flags["_runtime_choice_max_targets"] = str(max_targets)
@@ -902,7 +911,7 @@ class RuntimeEffectsMixin(
                 selected_uids = [v.strip() for v in selected_raw.split(",") if v.strip()]
                 selected_uids = [uid for uid in selected_uids if uid in candidates]
 
-                if len(selected_uids) == len(candidates) and candidates:
+                if candidates and len(selected_uids) == len(candidates) and set(selected_uids) == set(candidates):
                     base_deck = list(player.deck[:-len(candidates)])
                     # selected_uids = ordine desiderato dall'alto verso il basso
                     player.deck = base_deck + list(reversed(selected_uids))
@@ -930,7 +939,7 @@ class RuntimeEffectsMixin(
             flags["_runtime_choice_candidates"] = ";;".join(candidates)
             flags["_runtime_choice_owner"] = str(target)
             flags["_runtime_choice_title"] = "Riordina le carte"
-            flags["_runtime_choice_prompt"] = "Seleziona tutte le carte nell'ordine desiderato, dalla prima che vuoi in cima alla quinta."
+            flags["_runtime_choice_prompt"] = "La carta 1 va in cima al reliquiario. Trascina le carte o usa le frecce."
             flags["_runtime_choice_min_targets"] = str(len(candidates))
             flags["_runtime_choice_max_targets"] = str(len(candidates))
             flags["_runtime_choice_preserve_order"] = True
@@ -1045,7 +1054,7 @@ class RuntimeEffectsMixin(
                     if not moved and _norm(actual_to_zone) == "hand":
                         self._move_uid_to_zone(engine, selected_uid, "relicario", target)
 
-                if effect.shuffle_after:
+                if effect.shuffle_after and selected_uids:
                     engine.rng.shuffle(player.deck)
                 for key in (
                     "_runtime_choice_source",
@@ -1075,7 +1084,7 @@ class RuntimeEffectsMixin(
             flags["_runtime_choice_owner"] = str(target)
             flags["_runtime_choice_title"] = default_title
             flags["_runtime_choice_prompt"] = (
-                f"Scegli da {from_zone} una o piu carte (min {min_targets}, max {max_targets}) oppure Nessuna."
+                effect.choice_prompt or f"Seleziona da {min_targets} a {max_targets} carte."
             )
             flags["_runtime_choice_min_targets"] = str(min_targets)
             flags["_runtime_choice_max_targets"] = str(max_targets)

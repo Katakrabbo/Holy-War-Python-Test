@@ -566,7 +566,7 @@ function renderInnates(players) {
       }
       bar.append(button);
     }
-    field.append(bar);
+    field.querySelector(i ? ".enemy-support" : ".own-support").append(bar);
   });
 }
 
@@ -603,6 +603,65 @@ function placeSummon(decision){
   return true;
 }
 
+function renderDeckOrder(list, options) {
+  let dragged = null;
+  const rows = options.map(option => {
+    const row = document.createElement("div");
+    row.className = "deck-order-row";
+    row.draggable = true;
+    const number = document.createElement("b");
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "order-card";
+    name.textContent = option.card?.name || option.label;
+    const preview = () => showEffectChoicePreview(option.card, "#runtime-choice-preview");
+    row.onmouseenter = name.onclick = name.onfocus = preview;
+    row.append(number, name);
+    for (const step of [-1, 1]) {
+      const arrow = document.createElement("button");
+      arrow.type = "button";
+      arrow.textContent = step < 0 ? "↑" : "↓";
+      arrow.setAttribute("aria-label", (step < 0 ? "Sposta su " : "Sposta giù ") + name.textContent);
+      arrow.onclick = () => move(row, rows.indexOf(row) + step);
+      row.append(arrow);
+    }
+    row.ondragstart = event => {
+      dragged = row;
+      event.dataTransfer.setData("text/plain", String(option.value));
+      event.dataTransfer.effectAllowed = "move";
+    };
+    row.ondragover = event => {
+      if (dragged) event.preventDefault();
+    };
+    row.ondrop = event => {
+      event.preventDefault();
+      if (dragged) move(dragged, rows.indexOf(row));
+    };
+    row.ondragend = () => { dragged = null; };
+    return row;
+  });
+  ui.runtimeSelectionOrder = options.map(option => option.value);
+  function move(row, to) {
+    const from = rows.indexOf(row);
+    if (to < 0 || to >= rows.length || from === to) return;
+    rows.splice(to, 0, ...rows.splice(from, 1));
+    const order = ui.runtimeSelectionOrder;
+    order.splice(to, 0, ...order.splice(from, 1));
+    refresh();
+    row.querySelector(".order-card").focus();
+    row.scrollIntoView({block:"nearest"});
+  }
+  function refresh() {
+    rows.forEach((row, i) => {
+      row.firstChild.textContent = i + 1;
+      row.children[2].disabled = i === 0;
+      row.children[3].disabled = i === rows.length - 1;
+    });
+    list.replaceChildren(...rows);
+  }
+  refresh();
+}
+
 function renderRuntimeDecision(decision) {
   $$(".summon-pick,.summon-prompt").forEach(n=>n.remove());
   const dialog = $("#runtime-decision-dialog");
@@ -634,7 +693,11 @@ function renderRuntimeDecision(decision) {
     if (fixed) confirm.textContent = `Conferma (${ui.runtimeSelectionOrder.length}/${decision.maximum})`;
   };
   updateCount();
-  if (decision.kind === "reveal" && decision.revealed_card) {
+  if (decision.preserve_order) {
+    renderDeckOrder(options, decision.options);
+    confirm.disabled = false;
+    confirm.textContent = "Conferma ordine";
+  } else if (decision.kind === "reveal" && decision.revealed_card) {
     const card = decision.revealed_card;
     const revealed = document.createElement("article");
     revealed.className = "revealed-effect-card";
@@ -671,21 +734,21 @@ function renderRuntimeDecision(decision) {
         label.addEventListener("mouseenter", () => showEffectChoicePreview(option.card, "#runtime-choice-preview"));
         input.addEventListener("focus", () => showEffectChoicePreview(option.card, "#runtime-choice-preview"));
       }
-      if (index === 0 && decision.kind === "confirm") input.checked = true;
+
       label.append(input, makeEffectChoiceContent(option));
       return label;
     }));
   }
-  organizeChoices(options, decision.options);
+  if (!decision.preserve_order) organizeChoices(options, decision.options);
   const firstCard = decision.options.find(option => option.card)?.card;
   const source = decision.source_card;
   const candidate = decision.revealed_card || firstCard;
-  if (source && decision.options.some(option => option.card && option.card.uid !== source.uid)) {
+  if (source && decision.kind !== "reveal") {
     appendSourceEffect($("#runtime-decision-prompt"), source);
   }
   showEffectChoicePreview(candidate || source, "#runtime-choice-preview");
   $("#cancel-runtime-decision").hidden = !decision.allow_cancel;
-  $("#cancel-runtime-decision").textContent = "Salta";
+  $("#cancel-runtime-decision").textContent = decision.allow_cancel ? "No, salta" : "Salta";
   if (!dialog.open) dialog.showModal();
 }
 
@@ -711,14 +774,16 @@ $("#runtime-decision-form").addEventListener("submit", event => {
     submitRuntimeDecision("__continue__");
     return;
   }
+  if (decision.preserve_order) {
+    submitRuntimeDecision(ui.runtimeSelectionOrder.slice());
+    return;
+  }
   const checked = $$('#runtime-decision-options input:checked');
   if (checked.length < decision.minimum || checked.length > decision.maximum) {
     setMessage(`Seleziona da ${decision.minimum} a ${decision.maximum} opzioni.`, true);
     return;
   }
-  const values = decision.preserve_order
-    ? ui.runtimeSelectionOrder.slice()
-    : checked.map(input => JSON.parse(input.dataset.value));
+  const values = checked.map(input => JSON.parse(input.dataset.value));
   submitRuntimeDecision(decision.maximum === 1 ? values[0] : values);
 });
 $("#cancel-runtime-decision").addEventListener("click", () => submitRuntimeDecision(null));

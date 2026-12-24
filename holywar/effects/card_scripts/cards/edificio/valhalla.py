@@ -10,7 +10,7 @@ SCRIPT = {
         {
             "trigger": {"event": "on_main_phase_start", "frequency": "each_turn"},
             "target": {"type": "cards_controlled_by_owner", "zone": "field", "owner": "me"},
-            "effect": {"action": "add_inspiration", "amount": 2, "target_player": "me"},
+            "effect": {"action": "add_inspiration", "amount": 3, "target_player": "me"},
         }
     ],
     "on_play_actions": [],

@@ -22,7 +22,7 @@ SCRIPT = {
         },
         {
             "target": {"type": "source_card"},
-            "effect": {"action": "remove_sin", "amount": 5, "target_player": "me"},
+            "effect": {"action": "remove_sin", "amount": 8, "target_player": "me"},
         },
     ],
 }

@@ -17,7 +17,7 @@ from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
-from holywar.ai.simple_ai import choose_action
+from holywar.ai.simple_ai import choose_action, choose_pending_effect, hidden_opponent_cards
 from holywar.multiplayer.rating import LADDER
 from holywar.app_paths import appdata_dir, bundled_data_dir, bundled_project_root, local_appdata_dir
 from holywar.core import card_play
@@ -101,6 +101,7 @@ class WebGameSession:
         self.engine.choose_protection = self._choose_protection
         self.engine.choose_effect = self._choose_effect
         self.engine.choose_cards = self._choose_cards
+        self.engine.choose_order = self._choose_order
         self.engine.choose_number = self._choose_number
         self.engine.choose_auto_play_slot_from_draw = self._choose_summon_slot
         self.engine.choose_summon_slot = self._choose_summon_slot
@@ -120,6 +121,7 @@ class WebGameSession:
         minimum: int = 1,
         maximum: int = 1,
         allow_cancel: bool = False,
+        preserve_order: bool = False,
         card_uid: str | None = None,
     ) -> Any:
         if self._is_ai_player(player_idx):
@@ -144,6 +146,7 @@ class WebGameSession:
                 "minimum": minimum,
                 "maximum": maximum,
                 "allow_cancel": allow_cancel,
+                "preserve_order": preserve_order,
                 "card_uid": card_uid,
             }
             self.decision_answer = self._decision_waiting
@@ -160,17 +163,32 @@ class WebGameSession:
         assert self.engine is not None
         inst = self.engine.state.instances.get(source_uid)
         card_name = inst.definition.name if inst is not None else "questa carta"
-        return bool(
-            self._request_decision(
-                player_idx=player_idx,
-                kind="confirm",
-                title="Effetto di Nun",
-                prompt=f"Vuoi evocare subito {card_name}?",
-                options=[{"value": True, "label": "Evoca"}, {"value": False, "label": "Lascia in mano"}],
-                minimum=1,
-                maximum=1,
-                card_uid=source_uid,
-            )
+        player = self.engine.state.players[player_idx]
+        for uid in player.attack + player.defense + player.artifacts + [player.building]:
+            if not uid or not inst:
+                continue
+            provider = self.engine.state.instances[uid]
+            limit = runtime_cards.get_auto_play_drawn_cards_with_faith_lte(provider.effect_name)
+            if limit is None or inst.definition.faith is None or inst.definition.faith > limit:
+                continue
+            if self._request_decision(
+                player_idx=player_idx, kind="confirm", title=f"Effetto di {provider.definition.name}",
+                prompt=f"Vuoi giocare subito {card_name} senza pagare Ispirazione?",
+                options=[{"value": True, "label": "Gioca"}, {"value": False, "label": "No"}],
+                card_uid=uid,
+            ):
+                return True
+        return False
+
+    def _choose_order(self, side, uid, choices, top):
+        if self._is_ai_player(side) or threading.current_thread() is not self.operation_thread:
+            return choices
+        destination = "in cima" if top else "in fondo"
+        return self._request_decision(
+            player_idx=side, kind="multi", title=f"Riordina le carte {destination} al reliquiario",
+            prompt="La carta 1 si pesca per prima tra queste. Trascina le carte o usa le frecce.",
+            options=[self._candidate_option(u, side) for u in choices],
+            minimum=len(choices), maximum=len(choices), preserve_order=True, card_uid=uid,
         )
 
     def _choose_cards(self, side, uid, prompt, choices, count):
@@ -226,12 +244,14 @@ class WebGameSession:
             player_idx=player_idx,
             kind="confirm",
             title="Effetto di sopravvivenza",
-            prompt=f"{source_name} e stato sconfitto. Vuoi annullare la distruzione?",
+            prompt=f"{source_name} è stato sconfitto. Vuoi annullare la distruzione?",
             options=[{"value": True, "label": "Attiva"}, {"value": False, "label": "Non attivare"}],
             card_uid=source_uid,
         )
         if not wants:
             return None
+        if len(choices) == 1:
+            return choices[0]
         options = [self._candidate_option(uid, player_idx) for uid in choices]
         answer = self._request_decision(
             player_idx=player_idx,
@@ -306,6 +326,8 @@ class WebGameSession:
         self.operation_result = None
         self.operation_done = False
         self.operation_thread = None
+        if self.engine and self.engine.state.flags.get("_runtime_waiting_for_reveal"):
+            return (True, "Scelta richiesta.")
         if result is None:
             return (True, "")
         return (bool(getattr(result, "ok", True)), str(getattr(result, "message", result or "")))
@@ -321,6 +343,10 @@ class WebGameSession:
                 if int(payload.get("id", -1)) != int(pending["id"]):
                     return self.snapshot(ok=False, message="Questa scelta non e piu valida.")
                 answer = payload.get("answer")
+                if pending["kind"] == "confirm" and not isinstance(answer, bool):
+                    return self.snapshot(ok=False, message="Conferma o rifiuta l’effetto.")
+                if pending["kind"] == "single" and answer not in [o["value"] for o in pending["options"]] and not (answer is None and pending["allow_cancel"]):
+                    return self.snapshot(ok=False, message="Selezione non valida.")
                 if pending["kind"] == "summon_slot" and answer not in [o["value"] for o in pending["options"]]:
                     return self.snapshot(ok=False, message="Scegli uno spazio disponibile.")
                 if pending["kind"] == "multi":
@@ -540,7 +566,7 @@ class WebGameSession:
             self.match_id = uuid.uuid4().hex
             self.ai_steps = 0
             self.chain_active = False
-            self._chain_enabled = [True, True]
+            self._chain_enabled = [bool(payload.get("chain_enabled", self.chain_enabled))] * 2
             self._chain_auto = [False, False]
             self.chain_participants = []
             self.chain_priority_idx = active_player
@@ -976,12 +1002,13 @@ class WebGameSession:
         sacrificial = "sacrific" in prompt_key
         scored: list[tuple[int, str]] = []
         assert self.engine is not None
+        hidden = hidden_opponent_cards(self.engine, owner_idx)
         for uid in candidates:
             inst = self.engine.state.instances.get(uid)
             if inst is None:
                 continue
             same_owner = int(inst.owner) == int(owner_idx)
-            value = self._runtime_card_value(uid)
+            value = 0 if uid in hidden else self._runtime_card_value(uid)
             if sacrificial:
                 score = (-value + 200) if same_owner else (value + 50)
             elif harmful:
@@ -1053,7 +1080,7 @@ class WebGameSession:
             "kind": ("summon_slot" if slot_candidates else ("reveal" if not candidates and not values else ("multi" if maximum != 1 else "single"))),
             "title": title, "prompt": prompt,
             "options": options, "minimum": minimum, "maximum": maximum, "allow_cancel": minimum == 0,
-            "card_uid": reveal_uid,
+            "card_uid": flags.get("_runtime_resume_source") or reveal_uid,
             "revealed_card": (self._card(reveal_uid) if not candidates and not values else None),
             "preserve_order": bool(flags.get("_runtime_choice_preserve_order")),
         }
@@ -1079,6 +1106,14 @@ class WebGameSession:
                 )
             else:
                 selected = ""
+            if options and decision["kind"] != "reveal":
+                minimum, maximum = int(decision["minimum"]), int(decision["maximum"])
+                count = len(selected.split(",")) if selected else 0
+                if not minimum <= count <= maximum:
+                    selected = ",".join(options[:minimum])
+                selected = choose_pending_effect(
+                    self.engine, int(decision["player_index"]), options, minimum, maximum, selected
+                )
             flags["_runtime_choice_selected"] = selected
             flags["_runtime_choice_ready"] = True
             flags["_runtime_waiting_for_reveal"] = False
@@ -1136,7 +1171,9 @@ class WebGameSession:
             flags["_runtime_choice_ready"] = True
             flags["_runtime_waiting_for_reveal"] = False
             flags.pop("_runtime_reveal_card", None)
-            def resume() -> None:
+            source = self.engine.state.instances.get(decision["card_uid"])
+            name = source.definition.name if source else "Carta"
+            def resume() -> str:
                 assert self.engine is not None
                 runtime_cards.resume_pending_effect(self.engine)
                 self.engine.resume_pending_draws()
@@ -1145,7 +1182,10 @@ class WebGameSession:
                     self.post_runtime_chain_actor = None
                     self._start_chain(actor_idx)
                 self._continue_deferred_turn_start()
-            return self._run_and_snapshot(resume)
+                if not selected or selected == ["no"]:
+                    return f"{name} · Scelta saltata."
+                return f"{name} · Scelta confermata."
+            return self._run_and_snapshot(lambda: self._effect_report(resume))
 
     def _manual_play_steps(self, uid: str, player_idx: int | None) -> list[dict[str, Any]]:
         if self.engine is None or player_idx is None:
@@ -1521,6 +1561,8 @@ class WebGameSession:
             source_card = self._card(uid) or self._definition_preview(uid)
             if source_card:
                 decision = {**decision, "source_card": source_card}
+                if decision.get("allow_cancel") and decision.get("source") == "runtime":
+                    decision["prompt"] = f"Vuoi attivare l’effetto di {source_card['name']}? {decision['prompt']}"
         opponent_idx = 1 - viewer_idx
         relative_winner = None
         if state.winner is not None:
@@ -1576,7 +1618,13 @@ class WebGameSession:
                     event for event in self.engine.table_events[-40:]
                     if not hide_opponent_field or event["actor"] == viewer_idx
                 ],
-                "records": [dict(row) for row in self.engine.records] if state.winner is not None and not spectator else None,
+                "records": [
+                    dict(row, opponentTurn=state.active_player != seat,
+                         lastTurnSin=self.engine.achievements.turn_sin.get((state.turn_number, seat), 0),
+                         finalExcommunicated=len(player.excommunicated),
+                         finalGraveyard=len(player.graveyard), finalDeck=len(player.deck))
+                    for seat, (row, player) in enumerate(zip(self.engine.records, state.players))
+                ] if state.winner is not None and not spectator else None,
                 "totals": None if state.winner is None or spectator else [
                     {"plays": dict(self.engine.cards_played[i]), "sin": self.engine.sin_inflicted[i]}
                     for i in range(2)
@@ -1589,6 +1637,35 @@ class WebGameSession:
 
     def _result(self, result: Any) -> dict[str, Any]:
         return self.snapshot(ok=bool(result.ok), message=str(result.message))
+
+    def _public_field(self):
+        state = self.engine.state
+        return {
+            uid: (row, slot, state.instances[uid].current_faith, self.engine.get_effective_strength(uid))
+            for player in state.players
+            for row, cards in (("Attacco", player.attack), ("Difesa", player.defense))
+            for slot, uid in enumerate(cards, 1) if uid
+        }
+
+    def _effect_report(self, operation):
+        before = self._public_field()
+        result = operation()
+        state = self.engine.state
+        if not getattr(result, "ok", True) or state.phase == "preparation":
+            return result
+        changes = []
+        after = self._public_field()
+        for uid, (row, slot, faith, strength) in after.items():
+            name = state.instances[uid].definition.name
+            if uid not in before or before[uid][:2] != (row, slot):
+                changes.append(f"{name} in {row} {slot}")
+            if uid in before:
+                for label, old, new in zip(("Fede", "Forza"), before[uid][2:], (faith, strength)):
+                    if old is not None and new is not None and old != new:
+                        changes.append(f"{name} ({row} {slot}) {label} {old} → {new}")
+        for uid in before.keys() - after.keys():
+            changes.append(f"{state.instances[uid].definition.name} lascia il campo")
+        return " · ".join(changes) if changes else result
 
     def _run_and_snapshot(self, operation: Any) -> dict[str, Any]:
         ok, message = self._execute_operation(operation)
@@ -1687,7 +1764,7 @@ class WebGameSession:
                         else:
                             self._start_chain(actor_idx)
                     return result
-                return self._run_and_snapshot(play)
+                return self._run_and_snapshot(lambda: self._effect_report(play))
 
             if kind == "attack":
                 source = str(payload.get("source") or "").lower()
@@ -1725,7 +1802,7 @@ class WebGameSession:
                         else:
                             self._start_chain(actor_idx)
                     return result
-                return self._run_and_snapshot(activate)
+                return self._run_and_snapshot(lambda: self._effect_report(activate))
 
             if kind == "chain_pass":
                 return self.snapshot(message=self._chain_pass())

@@ -4,6 +4,7 @@ CARD_NAME = """Gub-ner Antico"""
 
 SCRIPT = {
     "on_play_mode": "noop",
+    "optional_enter": True,
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",
     "triggered_effects": [

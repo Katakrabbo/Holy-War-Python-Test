@@ -123,7 +123,38 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
 #changelog-dialog {width:min(520px,88vw);padding:24px;color:var(--paper);background:var(--depth);border:1px solid var(--metal)}
 #changelog-dialog::backdrop {background:#080912bd}
 #changelog-body {max-height:52vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;text-align:left;margin-top:16px}
-#profile-form {max-width:980px;margin:auto}
+#profile-form {max-width:1150px;margin:auto}
+#profile-form .profile-layout {grid-template-columns:minmax(0,1fr) minmax(0,1.42fr);gap:clamp(10px,1.5vw,22px)}
+#profile-form .profile-layout section {min-width:0;padding:clamp(10px,1.5vh,20px)}
+#profile-form .profile-layout section:first-child {display:flex;flex-direction:column}
+#profile-form .profile-layout h3 {font-size:clamp(19px,2.6vh,28px);margin:7px 0}
+#profile-form .profile-layout p {margin:4px 0}
+#profile-form #profile-preview {width:clamp(55px,9vh,100px);margin:0 auto}
+#profile-form :is(#avatar-picker,#rank-picker) {max-width:70vh;margin-inline:auto;gap:4px}
+#profile-form #badge-picker {
+  flex:1 1 0;min-height:68px;min-width:0;max-height:32dvh;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));
+  justify-items:center;align-content:start;gap:4px 0;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;
+  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--trim,#ccab67) transparent;
+  padding:5px 0;margin-top:5px;border-top:1px solid var(--line);touch-action:pan-y;
+}
+#profile-form #badge-picker:empty {min-height:0;border:0}
+#profile-form #badge-picker button {width:60px;height:58px;min-width:0;display:grid;place-items:center}
+@media (max-width:800px){
+  #profile-form .profile-layout {grid-template-columns:minmax(0,1fr)}
+  #profile-form #badge-picker {flex-basis:clamp(70px,19dvh,168px)}
+}
+@media (max-height:770px) and (min-width:801px){
+  #profile-dialog[open] {padding-block:10px}
+  #profile-form .dialog-heading {margin-bottom:6px}
+  #profile-form .dialog-heading h2 {font-size:32px}
+  #profile-form .profile-layout section:first-child {display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:repeat(7,auto) minmax(70px,1fr);column-gap:8px;align-content:start}
+  #profile-form #profile-preview {grid-row:1/4;grid-column:1}
+  #profile-form :is(#profile-elo,#rank-distance,#profile-best) {grid-column:2;text-align:left;margin:1px 0}
+  #profile-form .profile-layout section:first-child > :nth-child(n+5) {grid-column:1/-1}
+  #profile-form #badge-picker {grid-row:8;max-height:20dvh}
+}
 .profile-layout {display:grid;grid-template-columns:1fr 1.65fr;gap:22px}
 .profile-layout section {padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .profile-layout h3 {margin:10px 0;color:var(--gold-2)}
@@ -139,14 +170,25 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
 .player-panel .avatar {display:block;background:none;border:0;height:auto;width:44px;flex-shrink:0}
 .badge-row {display:flex;justify-content:center;gap:2px}
 .badge-row:not(:empty) {margin-top:4px}
-.profile-badge {display:inline-grid;place-items:center;vertical-align:middle;border-radius:50%;font-size:17px;width:1.45em;height:1.45em;color:white;border:1px solid #ffecad;background:radial-gradient(at top,hsl(var(--hue) 65% 58%),hsl(var(--hue) 65% 22%));text-shadow:0 1px 3px black}
+.profile-badge {display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:2em;height:1.9em;font-size:21px;line-height:1;filter:drop-shadow(0 2px 2px #0009)}
+.profile-badge svg {display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
+.profile-badge[data-tier="0"] {opacity:.52;filter:grayscale(.85)}
 .avatar .profile-badge {font-size:10px}
-.medal-grid .profile-badge {float:right}
-.grade-1 {color:#dc925a}.grade-2 {color:#c7d7e8}.grade-3 {color:#ffcf47}.grade-4 {color:#ddffff;text-shadow:0 0 9px #8ceaff}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .grade-4 {animation:platinum 2s ease-in-out infinite alternate}
+.medal-grid .profile-badge {float:right;margin:0 0 3px 4px;cursor:help}
+#badge-picker .profile-badge {font-size:24px}
+#medals section[data-tier="4"],#medals section[data-tier="5"] {border-color:#9cdaef;background:radial-gradient(ellipse at top right,#36597466,transparent 70%),var(--shade,#101d30)}
+#medals section[data-tier="5"] {border-color:#d6b9ff}
+.seal-glint {opacity:0}
+.seal-star {transform-origin:0 0}
+@media (prefers-reduced-motion:no-preference) {
+  .seal-star {animation:seal-twinkle 4.8s ease-in-out infinite}
+  .seal-star.late {animation-delay:-2.1s}
+  .seal-glint {animation:seal-polish 6.5s ease-in-out infinite}
+  .profile-badge:hover svg {transform:scale(1.12)}
+  .profile-badge svg {transition:transform .2s ease-out}
 }
-@keyframes platinum {to{text-shadow:0 0 3px white,0 0 14px #51dfff;filter:brightness(1.6)}}
+@keyframes seal-twinkle {0%,30%,100% {opacity:.45;transform:scale(.62)} 15% {opacity:1;transform:scale(1.12)}}
+@keyframes seal-polish {0%,70% {opacity:0;transform:translateX(10px)} 80% {opacity:.34} 90%,100% {opacity:0;transform:translateX(130px)}}
 @media(max-width:800px){.profile-layout{grid-template-columns:1fr}}
 body > .board.flight-layer {position:fixed;pointer-events:none;z-index:50;display:block;padding:0;min-height:0;min-width:0;overflow:visible;background:none;box-shadow:none;border:0;transform-origin:top left}
 body .flight-layer .flying-card {width:100%!important;height:100%!important;display:flex;min-height:0;min-width:0;margin:0;animation:none!important;border-radius:5px}
@@ -156,7 +198,6 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 #records .rating-panel strong,#profile-elo {color:var(--gold-2)}
 .rating-panel progress {width:100%;height:10px}
 .record-tabs {display:flex;gap:8px;margin-bottom:12px}
-#badge-picker {display:flex;flex-wrap:wrap;gap:3px}
 #badge-picker button[data-locked=true] {opacity:.33;filter:grayscale(1)}
  .portrait-tabs {display:flex;gap:8px;margin-bottom:12px}
 .portrait-tabs [aria-pressed=true] {border-color:var(--gold-2);color:var(--gold-2)}
@@ -168,7 +209,7 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 #rank-picker :disabled .portrait {filter:grayscale(.85) brightness(.6)}
 #rank-picker [aria-pressed=true] .portrait {outline:2px solid var(--gold-2);box-shadow:0 0 12px var(--trim)}
 .rank-portrait {filter:drop-shadow(0 2px 4px #0006)}
-.grade-5 {color:#b4efff;text-shadow:0 0 7px #59bcff}
+
 #outcome-score b {display:block;font-size:15px;color:var(--gold-2)}
 
 #outcome-score section > small:last-child {font-size:12px;line-height:1.25;color:var(--muted);letter-spacing:0;text-transform:none}
@@ -303,10 +344,13 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 #medals h3 {font-size:clamp(15px,1.28vw,22px);margin:0}
 #medals section p {margin:.38vh 0;font-size:clamp(13px,1.03vw,17px);color:var(--paper)}
 #medals section small {font-size:clamp(12px,.92vw,15px);color:var(--muted)}
+#medals .medal-record {display:block;margin-top:4px;font-variant-numeric:tabular-nums}
 #medals section progress {width:40%;margin-right:7px;height:7px;vertical-align:middle}
+#medals h3.pvp-heading {display:flex;align-items:center;gap:14px;margin:22px 0 12px;color:var(--gold-2);font-size:clamp(16px,1.3vw,21px)}
+#medals .pvp-heading::after {content:"";flex:1;height:1px;background:var(--trim,#b99757);opacity:.5}
 #medals .online-only {border-left:3px solid var(--trim)}
 #medals h3 small {display:inline-block;margin-left:6px;color:var(--gold-2);font-size:11px}
-#medals .profile-badge {font-size:13px}
+#medals .profile-badge {font-size:clamp(23px,2.1vw,32px)}
 @media(min-width:1500px){#medals .medal-grid {grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:1050px){#medals .medal-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:740px){#medals .medal-grid {grid-template-columns:repeat(2,minmax(0,1fr))}.collection-body:not([hidden]) {grid-template-columns:1fr}}

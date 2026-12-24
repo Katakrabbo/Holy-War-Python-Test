@@ -3874,8 +3874,11 @@ def test_purificazione_dell_anima():
     p = d.p
     q = d.q
     d.play()
+    c.heal(1)
+    assert p.sin == 29 and q.sin == 10
+    d.e.state.phase = 'active'
     c.heal(7)
-    assert p.sin == 23 and q.sin == 17
+    assert p.sin == 22 and q.sin == 17
     d.check()
 
 

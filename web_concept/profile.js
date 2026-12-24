@@ -22,7 +22,7 @@ const profiles=(()=>{
   try {
     const data=JSON.parse(localStorage.getItem(key));
     if(Number.isInteger(data?.avatar) && data.avatar>=0 && data.avatar<33 && Array.isArray(data.badges))
-      saved={avatar:data.avatar,badges:[...new Set(data.version===2?data.badges:[])].filter(i=>Number.isInteger(i) && i>=0 && i<31).slice(0,3)};
+      saved={avatar:data.avatar,badges:[...new Set(data.version===2?data.badges:[])].filter(i=>Number.isInteger(i) && i>=0 && i<60).slice(0,3)};
   } catch {}
   const eloKey="holywar.rating.v1";
   let rating={elo:0,peak:0};
@@ -82,12 +82,16 @@ const profiles=(()=>{
     }
     return svg;
   }
-  function badge(id){
+  function badge(id,record){
     const node=document.createElement("span");
     node.className="profile-badge";
-    node.style.setProperty("--hue",String(id*137%360));
-    node.textContent=[..."✧♛⚔♜ϟ☀☾⚖✊✚❖✦✎⚒☘♞♚♟✿♡✵✪♠♣♥♦✶✹✴☄⚑"][id];
-    node.dataset.tip=milestones([])[id]?.name||"";
+    const medal=milestones([])[id];
+    if(!medal) return node;
+    const rank=badgeTier(medal,record);
+    node.dataset.tier=String(rank);
+    node.innerHTML=medalArt(id,rank,medal.tiers.length===1);
+    const grade=rank ? (medal.tiers.length===1?"Ottenuta":medalGrades[rank]) : "Da sbloccare";
+    node.dataset.tip=medal.name+" · "+medalRecord(medal,record)+" · "+grade;
     node.setAttribute("aria-label",node.dataset.tip);
     return node;
   }
@@ -95,14 +99,18 @@ const profiles=(()=>{
     node.replaceChildren(portrait(profile.avatar??0));
     const row=document.createElement("span");
     row.className="badge-row";
-    row.append(...(profile.badges||[]).slice(0,3).filter(i=>i<31).map(badge));
+    row.append(...(profile.badges||[]).slice(0,3).filter(i=>Number.isInteger(i) && i>=0 && i<milestones([]).length).map(id=>badge(id,(profile.medalRecords??profile.badgeRecords)?.[id])));
     node.append(row);
   }
   const day=stamp=>new Date(stamp).toLocaleDateString("it-IT");
+  let personalRecords={};
   function collectionFrom(games){
     const online=games.filter(g=>g.mode==="online" && g.rating).sort((a,b)=>b.id-a.id);
+    const earned=milestones(games).filter(m=>m.rank>0);
+    personalRecords=Object.fromEntries(earned.map(m=>[m.id,m.record]));
     return {
-      medals:milestones(games).filter(m=>m.earned).map(m=>m.id),
+      medals:earned.map(m=>m.id),
+      medalRecords:personalRecords,
       history:online.map(g=>[g.endedAt??g.id+g.duration,g.rating.before,g.rating.after])
     };
   }
@@ -114,9 +122,9 @@ const profiles=(()=>{
     catch { return {medals:saved.badges,history:[]}; }
   }
   async function restorePeakDate(){
-    if(rating.reached && rating.currentReached) return;
     try {
       const {history}=await collection();
+      if(rating.reached && rating.currentReached) return;
       const entered=([,before,after])=>rankAt(before)!==rankAt(after);
       const initial=history.at(-1)?.[0];
       const best=history.findLast(row=>entered(row) && rankAt(row[2])===rankAt(rating.peak));
@@ -268,8 +276,10 @@ const profiles=(()=>{
     medals.replaceChildren();
     if(!data.medals.length) medals.textContent="Nessuna medaglia ottenuta.";
     for(const id of data.medals){
-      const row=document.createElement("div"), icon=badge(id);
-      row.append(icon,icon.dataset.tip);
+      const row=document.createElement("div"), icon=badge(id,data.medalRecords?.[id]);
+      row.dataset.tip=icon.dataset.tip;
+      const medal=milestones([])[id];
+      row.append(icon,medal ? medalName({...medal,rank:badgeTier(medal,data.medalRecords?.[id])}) : "");
       medals.append(row);
     }
     drawHistory(data.history,data.more,load);
@@ -282,8 +292,8 @@ const profiles=(()=>{
   function render(game){
     for(const [i,p] of game.players.entries()){
       const religion=art.findIndex(a=>a[0]===p.religion);
-      const profile=game.mode==="online" ? {avatar:p.avatar??14,badges:p.badges||[]} :
-        p.index===0?saved:{avatar:religion<0 || religion===14?14:religion+1,badges:[]};
+      const profile=game.mode==="online" ? {avatar:p.avatar??14,badges:p.badges||[],medalRecords:p.badgeRecords} :
+        p.index===0?{...saved,medalRecords:personalRecords}:{avatar:religion<0 || religion===14?14:religion+1,badges:[]};
       const panel=$(i?".opponent-summary":".own-summary");
       show(panel.querySelector(".avatar"),profile);
       const local=game.mode==="online" ? !game.spectator && p.index===game.viewer_index : p.index===0;
@@ -309,7 +319,7 @@ const profiles=(()=>{
     $("#"+id).oncontextmenu=event=>{event.preventDefault();mine();};
   }
   function refresh(){
-    show($("#profile-preview"),draft);
+    show($("#profile-preview"),{...draft,medalRecords:personalRecords});
     banner($("#profile-best"),rating);
     $("#profile-elo").dataset.tip=rankProgress(rating.elo);
     $("#profile-elo").textContent=rating.elo+" ELO · "+ladder()[rankAt(rating.elo)].name;
@@ -342,7 +352,8 @@ const profiles=(()=>{
   $("#rank-tab").onclick=()=>selectTab(true);
   $("#menu-profile").onclick=async()=>{
     try {
-      const earned=(await matchArchive.medals()).filter(m=>m.earned);
+      const earned=(await matchArchive.medals()).filter(m=>m.rank>0);
+      personalRecords=Object.fromEntries(earned.map(m=>[m.id,m.record]));
       const items=earned;
       selectTab(saved.avatar>=art.length);
       $("#rank-picker").replaceChildren(...ladder().map((r,i)=>{
@@ -355,16 +366,16 @@ const profiles=(()=>{
         b.onclick=()=>{draft.avatar=id;refresh();};
         return b;
       }));
-      draft={version:2,avatar:saved.avatar,badges:saved.badges.filter(id=>items.some(m=>m.id===id && m.earned))};
+      draft={version:2,avatar:saved.avatar,badges:saved.badges.filter(id=>items.some(m=>m.id===id && m.rank>0))};
       $("#profile-name").value=ui.options.username;
       $("#badge-picker").replaceChildren(...items.map(m=>{
         const b=document.createElement("button");
         b.type="button";
         b.value=m.id;
-        b.dataset.locked=String(!m.earned);
-        b.dataset.tip=m.name+(m.earned?"":" · Richiede "+m.floor+" ELO");
-        const symbol=badge(m.id);
-        symbol.dataset.tip=b.dataset.tip;
+        b.dataset.locked=String(!m.rank);
+        const symbol=badge(m.id,m.record);
+        b.dataset.tip=symbol.dataset.tip;
+        b.setAttribute("aria-label",symbol.dataset.tip);
         b.append(symbol);
         b.onclick=()=>{
           if(draft.badges.includes(m.id)) draft.badges=draft.badges.filter(i=>i!==m.id);
@@ -376,6 +387,7 @@ const profiles=(()=>{
       refresh();
       $("#main-menu-dialog").close();
       dialog.showModal();
+      $("#badge-picker").scrollTop=0;
     } catch {setMessage("Impossibile leggere il profilo locale.",true);}
   };
   $("#profile-form").onsubmit=async e=>{
@@ -404,9 +416,10 @@ const profiles=(()=>{
   fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{
     if(v) $("#game-version").textContent="v"+v.trim();
   }).catch(()=>{});
-  return {render,badge,ranks,seatProfile,rankPortrait:i=>portrait(art.length+i),onlineCollection,collectionFrom,restorePeakDate,current:()=>({...saved,...rating}),rating:()=>rating,updateRating,resetBadges(){
+  return {render,badge,ranks,seatProfile,rankPortrait:i=>portrait(art.length+i),onlineCollection,collectionFrom,restorePeakDate,current:()=>({...saved,...rating,badgeRecords:personalRecords}),rating:()=>rating,updateRating,resetBadges(){
     rating={elo:0,peak:0};
     localStorage.removeItem(eloKey);
+    personalRecords={};
     saved.badges=[];
     if(saved.avatar>art.length) saved.avatar=0;
     localStorage.setItem(key,JSON.stringify(saved));

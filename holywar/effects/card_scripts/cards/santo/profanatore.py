@@ -4,6 +4,7 @@ CARD_NAME = """Profanatore"""
 
 SCRIPT = {
     "on_play_mode": "scripted",
+    "optional_enter": True,
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",
     "play_targeting": "none",
@@ -34,7 +35,7 @@ SCRIPT = {
                 "owner": "me",
                 "card_filter": {"card_type_in": ["artefatto"]},
             },
-            "effect": {"action": "choose_targets", "min_targets": 0, "max_targets": 1},
+            "effect": {"action": "choose_targets", "min_targets": 1, "max_targets": 1},
         },
         {
             "target": {

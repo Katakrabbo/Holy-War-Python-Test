@@ -46,6 +46,8 @@ class RuntimeEffectsTargetingMixin:
         def _get_zone_cards(self, engine: GameEngine, owner_idx: int, zone_name: str) -> list[str]: ...
 
     def _has_invert_saint_summon_aura(self, engine: GameEngine) -> bool:
+        if engine.state.phase == 'preparation':
+            return False
         for p_idx in (0, 1):
             player = engine.state.players[p_idx]
             field_uids = [uid for uid in (player.attack + player.defense + player.artifacts) if uid]
@@ -616,6 +618,7 @@ class RuntimeEffectsTargetingMixin:
         if zone == "excommunicated":
             if uid not in player.excommunicated:
                 player.excommunicated.append(uid)
+                engine.achievements.exile(engine, uid)
             finish_field_departure("excommunicated")
             return True
 

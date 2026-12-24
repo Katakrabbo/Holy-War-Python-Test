@@ -100,9 +100,10 @@ def test_winning_sin_is_credited_in_full(method):
         attack = next(e for e in response["game"]["events"] if e["kind"] == "attack")
         assert attack["target"] == expected
     assert engine.state.winner == 0
-    assert engine.state.players[1].sin == 101
+    expected_sin = 102 if method == "direct" else 101
+    assert engine.state.players[1].sin == expected_sin
     for viewer in (0, 1):
-        assert session.snapshot(viewer_idx=viewer)["game"]["totals"][0]["sin"] == 101
+        assert session.snapshot(viewer_idx=viewer)["game"]["totals"][0]["sin"] == expected_sin
 
 
 def test_repeated_faith_effects_damage_and_source_removal():
@@ -164,13 +165,13 @@ def test_online_portraits_and_badges_follow_seats():
     service = MultiplayerService(duel([]))
     service.profiles = {
         "guest": {"role": "player2", "avatar": 8, "badges": [4, 4, 17, -1, 21, 22]},
-        "host": {"role": "player1", "avatar": 32, "badges": [48, 1]},
+        "host": {"role": "player1", "avatar": 32, "badges": [60, 59, 1]},
     }
     for role, seat in (("player1", 0), ("player2", 1), ("spectator", 0)):
         players = service._snapshot_for_role(role)["game"]["players"]
         assert players[0]["index"] == seat
         assert [(p["avatar"], p["badges"]) for p in sorted(players, key=lambda p: p["index"])] == [
-            (32, [1]), (8, [4, 17, 21])
+            (32, [59, 1]), (8, [4, 17, 21])
         ]
 
 
@@ -182,3 +183,25 @@ def test_draw_counts_and_rejected_attacks():
     view = session.snapshot(viewer_idx=1)["game"]["players"][1]
     assert view["draw_counts"] == {"deck": 1, "graveyard": 0}
     assert view["hand"][-1]["hidden"]
+
+
+@pytest.mark.parametrize("spell", ["Cura", "Voragine"])
+def test_achievement_records_use_starting_deck_and_final_zones(spell):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game(dict(mode="local", initial_draw=False, players=[
+        dict(hand=[spell], deck=["Sif", "Muninn"], attack=["Sif"]),
+        dict(deck=["Sif", "Sif", "Thor"], attack=["Sif"])]))
+    state = session.engine.state
+    p, q = state.players
+    assert session.snapshot()["game"]["records"] is None
+    target = (p if spell == "Cura" else q).attack[0]
+    assert session.action(dict(type="play", uid=p.hand[0], target=target))["ok"]
+    p.excommunicated.extend(p.deck)
+    p.deck.clear()
+    state.winner = 0
+    a, b = session.snapshot(viewer_idx=1)["game"]["records"]
+    assert a["startingDeckSize"] == 2 and a["singletonDeck"] and a["singleRarity"]
+    assert a["playedSpell"] and not b["playedSpell"]
+    assert not b["singletonDeck"] and not b["singleRarity"]
+    assert a["finalDeck"] == 0 and a["finalExcommunicated"] == 2
+    assert b["finalDeck"] == 3 and b["finalGraveyard"] == len(q.graveyard)

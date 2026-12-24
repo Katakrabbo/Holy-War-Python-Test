@@ -20,6 +20,31 @@
 }
 
 /* Target selection */
+.choice-group:not([hidden]) {
+  --tone:#89eaca;
+  grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));
+  gap:7px;padding:9px;border-left:3px solid var(--tone);border-radius:6px;
+  background:color-mix(in srgb,var(--tone) 6%,transparent);
+}
+.choice-group.rival:not([hidden]) {--tone:#ffb5ad}
+.choice-group>strong {
+  grid-column:1/-1;color:var(--tone);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;
+}
+.deck-order-row {
+  grid-column:1/-1;display:grid;grid-template-columns:2em minmax(0,1fr) 36px 36px;
+  gap:6px;align-items:center;padding:6px;border:1px solid var(--edge,#45535b);
+  border-radius:7px;background:var(--shade,#182127);cursor:grab;
+}
+.deck-order-row b {text-align:center;color:var(--gold-2,#ffdb9c)}
+.deck-order-row button {
+  min-height:36px;border:1px solid var(--edge,#45535b);background:var(--raised,#30354a);
+  border-radius:5px;color:var(--paper,#fff);font-size:1.1rem;cursor:pointer;
+}
+.deck-order-row .order-card {
+  font:inherit;text-align:left;background:none;border:none;overflow-wrap:anywhere;cursor:grab;
+}
+.deck-order-row button:disabled {opacity:.3;cursor:default}
+.deck-order-row button:focus-visible,.deck-order-row button:enabled:hover {outline:1px solid var(--gold-2,#ffdb9c)}
 .effect-choice-list .choice-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;grid-column:1/-1;--tone:#89eaca}
 .choice-row.rival {--tone:#ffb5ad}
 .choice-row>strong {grid-column:1/-1;color:var(--tone);font-size:.77rem;letter-spacing:.07em;text-transform:uppercase}

@@ -11,7 +11,7 @@ SCRIPT = {
         {
             "effect": {
                 "action": "remove_sin",
-                "amount": 10,
+                "amount": 14,
                 "target_player": "me",
             },
         },

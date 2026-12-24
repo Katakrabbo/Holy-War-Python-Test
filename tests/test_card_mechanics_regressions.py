@@ -287,7 +287,7 @@ def test_play_check_on_empty_field_preserves_hand(name: str) -> None:
 
 @pytest.mark.parametrize("name, own, enemy", [
     ("Preghiera", 10, 15),
-    ("Sacri Vasi", 5, 15),
+    ("Sacri Vasi", 1, 15),
     ("Corruzione", 15, 20),
     ("Yang Brucia Yin", 17, 17),
 ])

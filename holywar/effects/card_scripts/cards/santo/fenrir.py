@@ -3,6 +3,7 @@
 CARD_NAME = """Fenrir"""
 
 SCRIPT = {
+    "play_cost_fixed": 8,
     "on_play_mode": "noop",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -10,7 +11,7 @@ SCRIPT = {
         {
             "trigger": {"event": "on_this_card_attacks", "condition": {"payload_target_slot_is_set": True}},
             "target": {"type": "source_card"},
-            "effect": {"action": "increase_strength", "amount": 1},
+            "effect": {"action": "increase_strength", "amount": 2},
         },
     ],
     "on_play_actions": [],

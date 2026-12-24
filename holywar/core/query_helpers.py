@@ -263,6 +263,8 @@ def resolve_board_uid(engine: "GameEngine", player_idx: int, source: str | None)
         side = side.strip().lower()
         token = token.strip().lower()
         if side in {"opp", "opponent", "enemy", "other", "o"}:
+            if engine.state.phase == "preparation":
+                return None
             target_player_idx = 1 - player_idx
             value = token
         elif side in {"self", "me", "own", "controller", "s"}:
@@ -294,6 +296,8 @@ def find_card_uid_in_deck(engine: "GameEngine", player_idx: int, name: str) -> s
 
 def get_blocked_artifact_slots_for_player(engine: "GameEngine", player_idx: int) -> set[int]:
     """Return artifact slot indexes blocked for player_idx by enemy continuous effects."""
+    if engine.state.phase == "preparation":
+        return set()
     opponent = engine.state.players[1 - player_idx]
     enemy_field_uids = [cand for cand in (opponent.attack + opponent.defense + opponent.artifacts) if cand]
     if opponent.building:

@@ -4,6 +4,7 @@ CARD_NAME = "Veggente dell'Apocalisse"
 
 SCRIPT = {
     "on_play_mode": "scripted",
+    "optional_enter": True,
     "on_enter_mode": "scripted",
     "on_activate_mode": "scripted",
     "activate_once_per_turn": True,
@@ -27,7 +28,7 @@ SCRIPT = {
                 "owner": "me",
                 "card_filter": {"name_contains": "Sigillo"},
             },
-            "effect": {"action": "choose_targets", "min_targets": 0, "max_targets": 1},
+            "effect": {"action": "choose_targets", "min_targets": 1, "max_targets": 1},
         },
         {
             "condition": {

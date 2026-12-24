@@ -6,7 +6,7 @@ import random
 import re
 import unicodedata
 from contextlib import contextmanager
-from functools import wraps
+from functools import lru_cache, wraps
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -16,6 +16,7 @@ from holywar.core import destruction as destruction_ops
 from holywar.core import query_helpers as query_ops
 from holywar.core import turn_flow as turn_flow_ops
 from holywar.core import zones as zone_ops
+from holywar.core.achievements import MatchAchievements
 from holywar.core.results import ActionResult
 from holywar.core.state import ATTACK_SLOTS, CardInstance, GameState, PlayerState
 from holywar.data.deck_builder import build_deck_config, build_premade_deck
@@ -27,6 +28,7 @@ from holywar.scripting_api import RuleAPI
 
 
 # Normalizes text so card comparisons stay accent-insensitive and consistent.
+@lru_cache(maxsize=4096)
 def _norm(text: str) -> str:
     value = unicodedata.normalize("NFKD", text)
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
@@ -91,13 +93,21 @@ class GameEngine:
         for seat in range(2):
             originals = [c.definition for c in state.instances.values() if c.owner == seat]
             rarities = [str(c.crosses).strip().lower() for c in originals]
+            # Snapshot the main deck before setup draws, excluding innate and token reserves.
+            deck = [state.instances[uid].definition for uid in state.players[seat].deck]
+            crosses = {str(c.crosses or "").strip().lower() for c in deck}
             self.records.append({
+                "startingDeckSize": len(deck),
+                "singletonDeck": bool(deck) and len({_norm(c.name) for c in deck}) == len(deck),
+                "singleRarity": len(crosses) == 1 and "" not in crosses,
+                "playedSpell": False,
                 "hadInnate": any(_norm(c.card_type) == "innata" for c in originals),
                 "usedInnate": False,
                 "noWhiteTen": bool(originals) and not any(r in {"white", "croce bianca", "10"} for r in rarities),
                 "lowDeck": bool(originals) and all(r.isdigit() and int(r) < 7 for r in rarities),
                 "hit": 0, "survived": 0, "received": 0, "enemyDestroyed": 0, "ownDestroyed": 0,
             })
+        self.achievements = MatchAchievements(self.records)
         self.effect_controller = None
         self.stat_changes = {}
         self.damage_taken = {}
@@ -171,6 +181,8 @@ class GameEngine:
         if kind == "play":
             if _norm(card.card_type) == "innata":
                 self.records[actor]["usedInnate"] = True
+            if _norm(card.card_type) in {"benedizione", "maledizione"}:
+                self.records[actor]["playedSpell"] = True
             counts = self.cards_played[actor]
             counts[card.name] = counts.get(card.name, 0) + 1
         if kind == "attack":
@@ -183,6 +195,7 @@ class GameEngine:
 
     def _emit_event(self, event: str, actor_idx: int, **payload) -> None:
         
+        self.achievements.event(self, event, actor_idx, payload)
         if event == "on_card_played":
             self.record_table_action("play", actor_idx, payload.get("card", ""))
         elif event == "on_card_drawn":
@@ -456,6 +469,9 @@ class GameEngine:
             self.records[victim]["survived"] = max(self.records[victim]["survived"], amount)
 
     def _credit_sin(self, seat: int, amount: int) -> None:
+        key = (self.state.turn_number, seat)
+        totals = self.achievements.turn_sin
+        totals[key] = totals.get(key, 0) + amount
         self.sin_inflicted[seat] += amount
         self.state.flags[f"_runtime_last_inflicted_sin_by_{seat}"] = amount
         self.state.flags[f"_runtime_last_inflicted_sin_by_{seat}_to_{1-seat}"] = amount
@@ -643,6 +659,8 @@ class GameEngine:
     def gain_sin(self, player_idx: int, amount: int, *, source: int | None = None) -> None:
         if amount <= 0:
             return
+        if self.state.phase == "preparation" and source == 1 - player_idx:
+            return
         amount = dispatch(self, "before_sin", player_idx, amount, source=self.effect_source or self.state.flags.get("_runtime_effect_source"))
         if amount <= 0:
             return
@@ -782,7 +800,7 @@ class GameEngine:
         if player_idx != self.state.active_player:
             return ActionResult(False, "Puoi attivare abilita solo nel tuo turno.")
         uid = self.resolve_board_uid(player_idx, source)
-        if uid is None:
+        if uid is None and self.state.phase != 'preparation':
             other_uid = self.resolve_board_uid(1 - player_idx, source)
             if other_uid is not None:
                 other_inst = self.state.instances[other_uid]

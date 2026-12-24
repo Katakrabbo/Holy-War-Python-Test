@@ -5,7 +5,7 @@ CARD_NAME = "Radici tra le pietre"
 
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
-    if c.distinct("h", "*Chicco") >= 2 and c.q.building:
+    if c.distinct("h", "*Chicco") >= 2 and c.pool("B"):
         c.move_many(c.many("h", 2, "*Chicco", True), "bottom")
         c.take(c.q.building)
 

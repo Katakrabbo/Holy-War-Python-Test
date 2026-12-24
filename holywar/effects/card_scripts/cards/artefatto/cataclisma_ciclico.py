@@ -22,7 +22,7 @@ def cataclisma_ciclico(self, engine, owner_idx, source_uid, targets, effect):
     expected_choice_source = f"{source_uid}:cataclisma_ciclico"
     own_saints = engine.all_saints_on_field(owner_idx)
     opp_idx = 1 - owner_idx
-    opp_saints = engine.all_saints_on_field(opp_idx)
+    opp_saints = [] if engine.state.phase == "preparation" else engine.all_saints_on_field(opp_idx)
     candidates = list(dict.fromkeys(own_saints + opp_saints))
     if not candidates:
         # The printed effect destroys Cataclisma itself when there
@@ -70,6 +70,8 @@ def cataclisma_ciclico(self, engine, owner_idx, source_uid, targets, effect):
     target_owner = engine.state.instances[target_uid].owner
     target_name = engine.state.instances[target_uid].definition.name
     engine.destroy_saint_by_uid(target_owner, target_uid, cause="effect")
+    if engine.state.phase == "preparation":
+        return True
     if target_owner == owner_idx:
         engine.gain_sin(opp_idx, 2, source=owner_idx)
         engine.state.log(

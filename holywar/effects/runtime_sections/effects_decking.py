@@ -214,6 +214,7 @@ class RuntimeEffectsDeckingMixin:
             flags["_runtime_resume_source"] = source_uid
             flags["_runtime_resume_owner"] = str(owner_idx)
             flags["_runtime_pending_mode"] = "trigger_action"
+            flags["_runtime_trigger_amount"] = str(top_n)
             flags["_runtime_trigger_action"] = "optional_draw_from_top_n_then_shuffle"
             return True
         if action == "draw_matching_from_top_n":
@@ -225,15 +226,6 @@ class RuntimeEffectsDeckingMixin:
                 if uid in engine.state.instances and (not needle or needle in _norm(engine.state.instances[uid].definition.name)):
                     self._move_uid_to_zone(engine, uid, "hand", target)
                     break
-            return True
-        if action == "reorder_top_n_of_deck":
-            count = max(0, int(effect.amount or 0))
-            target = self._resolve_player_scope(owner_idx, effect.target_player or "me")
-            player = engine.state.players[target]
-            if count <= 1 or len(player.deck) < count:
-                return True
-            top = list(player.deck[-count:])
-            player.deck[-count:] = list(reversed(top))
             return True
         if action == "optional_recover_from_graveyard_then_shuffle":
             flags = engine.state.flags
@@ -269,12 +261,19 @@ class RuntimeEffectsDeckingMixin:
             flags["_runtime_pending_mode"] = "trigger_action"
             flags["_runtime_trigger_action"] = "optional_recover_from_graveyard_then_shuffle"
             return True
-        if action == "optional_recover_cards":
+        if action == "optional_recover_cards" and not effect.to_zone_if_condition:
             candidates = list(targets)
             if effect.from_zone:
                 eligible = self._get_zone_cards(engine, owner_idx, effect.from_zone)
                 candidates = [u for u in candidates if u in eligible]
             limit = effect.max_targets if effect.max_targets is not None else effect.amount
+            choose = getattr(engine, "choose_effect", None)
+            if candidates and choose and effect.min_targets == 0:
+                if not choose(owner_idx, source_uid, "Vuoi attivare l’effetto di recupero?", None):
+                    return True
+                if len(candidates) > 1 and limit == 1:
+                    selected = choose(owner_idx, source_uid, "Scegli la carta da spostare.", candidates)
+                    candidates = [selected] if selected in candidates else []
             for uid in candidates[:int(limit or len(candidates))]:
                 if uid in engine.state.instances:
                     self._move_uid_to_zone(engine, uid, str(effect.to_zone or "hand"), engine.state.instances[uid].owner)

@@ -540,6 +540,8 @@ def end_turn(engine: "GameEngine") -> None:
     if not was_preparation:
         _emit_end_turn_events(engine, current)
     runtime_cards.resolve_end_turn_runtime_hooks(engine, current)
+    if not was_preparation:
+        engine.achievements.end_turn(engine.state)
 
     engine.state.flags.setdefault("cards_drawn_this_turn", {"0": [], "1": []})[str(current)] = []
     cost_override = engine.state.flags.setdefault("drawn_play_cost_override_until_turn_end", {"0": {}, "1": {}})

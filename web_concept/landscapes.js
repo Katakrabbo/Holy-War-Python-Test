@@ -37,7 +37,11 @@
     sand:["#462341","#ed7745","#ffe492","#442033"],
     abyss:["#040517","#381551","#d76498","#0b071d"],
     maya:["#140e2d","#9f2542","#ffa457","#160e25"],
-    mist:["#234361","#81afa3","#fff0c1","#102639"]
+    mist:["#234361","#81afa3","#fff0c1","#102639"],
+    olympus:["#182558","#527ec0","#ffe7a2","#141e40"],
+    torii:["#401939","#cf5873","#fff0c3","#250f2b"],
+    ziggurat:["#101039","#553e90","#ffc562","#191433"],
+    lotus:["#460f47","#e55749","#ffdf66","#351430"]
   };
   function paint() {
     c=base.getContext("2d");
@@ -76,6 +80,76 @@
       box(a,b-r*3-8,1,10,ink);
       box(a-3,b-r*3-5,7,1,ink);
       for(let i=0;i<3;i++) box(a-r-2,b+23+i*14,2*r+5,2,ink);
+    }
+    if(scene==="olympus"){
+      for(let j=0;j<6;j++){
+        const a=x-40+j*16;
+        box(a-4,106,9,66,ink);
+        box(a-3,111,1,53,mid);
+        for(const y of [106,165]) box(a-6,y,13,4,ink);
+      }
+      for(let i=-54;i<=54;i++){
+        const h=round(Math.abs(i)*.45);
+        box(x+i,75+h,1,31-h,ink);
+        if(h<20) box(x+i,80+h,1,1,mid);
+      }
+      box(x-54,101,109,1,mid);
+      for(let j=0;j<5;j++) box(x-50-j*3,169+j*4,101+j*6,4,j%2?high:ink);
+    }
+    if(scene==="torii"){
+      for(const s of [-1,1]){
+        for(let j=0;j<100;j++){
+          const a=x+s*(32+j*.055);
+          box(a-5,83+j,11,1,ink);
+          box(a-s*3,83+j,2,1,"#b43131");
+        }
+        for(let j=1;j<=3;j++) box(x+s*j*8,121-j*j,2,7,low);
+      }
+      for(let i=-57;i<=57;i++){
+        const y=77-i*i*.0035;
+        box(x+i,y,1,9,ink);
+        box(x+i,y+8,1,2,"#b43131");
+        if(Math.abs(i)<32) box(x+i,120-i*i*.014,1,2,ink);
+      }
+      box(x-46,99,93,6,ink);
+      box(x-5,85,11,17,ink);
+      box(x-2,89,5,8,low);
+    }
+    if(scene==="ziggurat"){
+      orb(x+9,66,29,high);
+      for(let j=0;j<4;j++) {
+        const a=x-9+j*6;
+        box(a,87,4,10,ink);
+        box(a,87,4,1,low);
+      }
+      for(let j=0;j<4;j++){
+        const r=18+j*14,y=96+j*21;
+        box(x-r,y,2*r+1,24,ink);
+        box(x-r,y,2*r+1,2,low);
+        for(let a=5;a<r;a+=7) for(const s of [-1,1]) box(x+s*a,y+5,3,14,mid);
+      }
+      for(let j=0;j<80;j++){
+        const r=4+round(j*.19);
+        box(x-r,110+j,2*r+1,1,j%4?ink:mid);
+        for(const s of [-1,1]) box(x+s*r,110+j,1,1,low);
+      }
+      box(x-4,102,9,12,low);
+    }
+    if(scene==="lotus"){
+      for(const j of [-2,2,-1,1,0]){
+        const a=x+j*23,y=64+Math.abs(j)*22;
+        box(a,y-13,1,16,ink);
+        orb(a,y-2,3,ink);
+        for(let k=0;k<69;k++){
+          const r=round((4+17*Math.sin(k*.022)**2)*(j ? .68 : 1));
+          box(a-r,y+k,r*2+1,1,ink);
+          if(k%10===8) box(a-r-2,y+k,2*r+5,2,ink);
+        }
+        box(a-12,y+65,25,121-y,ink);
+        for(let k=-1;k<=1;k++) box(a+k*7,y+69,2,10,low);
+      }
+      orb(x,145,7,low);
+      box(x-7,145,15,32,low);
     }
     if(scene==="abbey"){
       box(x-61,154,123,40,ink);
@@ -182,16 +256,29 @@
     const forest="#070e1c";
     if(scene!=="sand") for(let j=0;j<190;j++){
       const a=rand()*w,b=220-rand()*Math.min(135,Math.abs(a-x)*.69);
-      if(Math.abs(a-x)<(scene==="abbey"?67:50)) continue;
+      if(Math.abs(a-x)<(["abbey","olympus","ziggurat","lotus","torii"].includes(scene)?67:50)) continue;
+      if(scene==="torii"){
+        const lean=rand()*18-9;
+        for(let i=0;i<240-b;i++) box(a+lean*sin(i*.04),b+i,2+i*.024,1,forest);
+        for(const s of [-1,1]) for(let i=0;i<21;i++) box(a+lean*sin(.8)+s*i,b+22-i,2,3,forest);
+        for(let i=0;i<9;i++){
+          const dx=rand()*38-19;
+          orb(a+dx,b+rand()*12+Math.abs(dx)*.26,9,rand()<.5?"#692345":"#923956");
+          orb(a+dx,b+rand()*5,4,"#bf5674");
+        }
+        continue;
+      }
       box(a,b,2,240-b,forest);
-      if(scene==="maya"){
+      if(scene==="ziggurat" || scene==="lotus"){
+        for(let i=-17;i<=17;i++) box(a+i,b+i*i*.04,1,2+rand()*4,forest);
+      } else if(scene==="maya"){
         for(let i=-20;i<=20;i++) box(a+i,b+i*i*.036,1,3+rand()*5,forest);
       } else if(scene==="tree" || scene==="mist"){
         const flat=scene==="mist";
         for(let i=0;i<4;i++) orb(a+rand()*20-10,b+i*(flat?6:3),flat?5:10,forest);
       } else if(scene==="abyss"){
         for(let i=0;i<58;i++) box(a-i*.16,b+i,1+i*.22,1,forest);
-      } else if(scene==="abbey"){
+      } else if(scene==="abbey" || scene==="olympus"){
         for(let i=0;i<60;i++) box(a-3*sin(i*.052),b+i,1+6*sin(i*.052),1,forest);
       } else {
         for(let i=0;i<72;i++){
@@ -201,6 +288,10 @@
       }
     }
     ridge(217,19,"#070b17");
+    if(scene==="lotus"){
+      box(0,187,w,53,ink);
+      for(let j=0;j<470;j++) box(rand()*w,188+rand()*52,rand()*17,1,mid+"55");
+    }
     for(let j=0;j<w*15;j++) box(rand()*w,rand()*240,1,1,"#00001813");
   }
 
@@ -236,13 +327,18 @@
     }
     if(scene==="abbey") glow(x,119,23+5*sin(t),"#ffd36b99");
     if(scene==="mist") for(let i=0;i<9;i++) box((t*4+i*97)%(w+100)-100,115+i*10,100,2,"#ffffff26");
-    const snow=scene==="fjord", dust=scene==="sand";
+    if(scene==="lotus") for(let i=0;i<26;i++){
+      const r=7+i*.85+5*sin(t*2+i);
+      box(x-r+4*sin(i*7+t),188+i*2,r*2,1,i%3?light:palettes.lotus[1]);
+    }
+    const snow=scene==="fjord", dust=scene==="sand", petals=scene==="torii";
     for(const [a,b,k] of motes){
       const px=(a+t*k*(dust?16:2))%w;
-      const py=(b+240+(snow?6:dust?-1:-4)*k*t%240)%240;
+      const py=(b+240+(petals?9:snow?6:dust?-1:-4)*k*t%240)%240;
       c.globalAlpha=.55+.43*sin(t*k+a);
       if(scene==="tree") glow(px,py,4,"#beff90");
-      box(px,py,dust?4:1,1,snow?"#ffffff":light);
+      if(petals) box(px+6*sin(t*k+b),py,2,1,"#ffb8cb");
+      else box(px,py,dust?4:1,1,snow?"#ffffff":light);
     }
     c.globalAlpha=1;
   }

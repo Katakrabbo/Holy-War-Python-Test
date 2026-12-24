@@ -253,6 +253,7 @@ def resolve_targeted_attack(
     # Calculate the damage, applying any relevant mitigation from defender auras or other effects, and then apply the damage to the defender's current faith. This includes checking for any special damage mitigation rules based on the attacker's type and the defender's auras, as well as applying any generic damage mitigation from the engine before finalizing the damage dealt.
     base_strength = max(0, attacker.definition.strength or 0)
     damage = engine.get_effective_strength(attacker_uid)
+    gap = engine.get_effective_strength(defender_uid) - damage
     attacker_type_key = _norm(attacker.definition.card_type)
     defender_damage_divisor = 1
     if attacker_type_key in {"santo", "token"}:
@@ -318,13 +319,16 @@ def resolve_targeted_attack(
     lethal = (defender.current_faith or 0) <= 0
     if lethal:
         excommunicate = runtime_cards.get_battle_excommunicate_on_lethal(attacker.effect_name)
-        engine.destroy_saint_by_uid(
-            engine.state.instances[defender_uid].owner,
-            defender_uid,
-            excommunicate=excommunicate,
-            cause="battle",
-            by_whom=attacker_uid,
-        )
+        previous = engine.achievements.battle
+        if attacker_type_key == "santo" and _norm(defender.definition.card_type) == "santo":
+            engine.achievements.battle = (player_idx, attacker_uid, defender_uid, gap)
+        try:
+            engine.destroy_saint_by_uid(
+                engine.state.instances[defender_uid].owner, defender_uid,
+                excommunicate=excommunicate, cause="battle", by_whom=attacker_uid,
+            )
+        finally:
+            engine.achievements.battle = previous
         engine._emit_event("on_this_card_kills_in_battle", player_idx, card=attacker_uid, victim=defender_uid)
         gain = runtime_cards.get_strength_gain_on_lethal_to_enemy_saint(attacker.effect_name)
         if gain:
@@ -413,6 +417,7 @@ def attack(engine: "GameEngine", player_idx: int, from_slot: int, target_slot: i
         turn.pop("attacking",None)
         return ActionResult(False, "Attacco diretto bloccato.")
     try:
+        engine.records[player_idx]["attackDeclarations"] += 1
         cancelled = respond(engine,"attack",defender_idx,attacker_uid,target_slot=target_slot)
         if not cancelled:
             engine._emit_event("on_attack_declared", player_idx, attacker=attacker_uid,card=attacker_uid,target_slot=target_slot)
@@ -427,7 +432,9 @@ def attack(engine: "GameEngine", player_idx: int, from_slot: int, target_slot: i
             result=resolve_direct_attack(engine, player_idx, defender_idx, attacker_uid, attacker)
         else:
             result=resolve_targeted_attack(engine, player_idx, defender_idx, attacker_uid, attacker, target_slot)
-        if result.ok:
+        if not result.ok:
+            engine.records[player_idx]["attackDeclarations"] -= 1
+        else:
             engine._emit_event("after_battle", player_idx, card=attacker_uid, target=defender)
         return result
     finally:

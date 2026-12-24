@@ -11,7 +11,7 @@ SCRIPT = {
         {
             "target": {
                 "type": "cards_controlled_by_owner",
-                "zone": "graveyard",
+                "zones": ["graveyard", "hand"],
                 "owner": "me",
                 "card_filter": {"name_equals": "Osiride"},
             },

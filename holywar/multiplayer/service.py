@@ -9,11 +9,12 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
-from holywar.data.deck_builder import available_religions, get_runtime_premade, validate_deck_cards
+from holywar.data.deck_builder import CANONICAL_RELIGIONS, available_religions, get_runtime_premade, validate_deck_cards
 from holywar.multiplayer.rating import LADDER, rating_change
 from holywar.multiplayer.bridge import BridgeClient, BridgeError
 
 
+MEDAL_COUNT = 31 + 7 + len(CANONICAL_RELIGIONS) + 11
 PLAYER_ROLES = {"player1": 0, "player2": 1}
 
 
@@ -93,21 +94,31 @@ class MultiplayerService:
         avatar = payload.get("avatar")
         badges = payload.get("badges")
         ids = badges if isinstance(badges, list) else []
+        ids = list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < MEDAL_COUNT))[:3]
+        records = payload.get("medalRecords", payload.get("badgeRecords"))
+        records = records if isinstance(records, dict) else {}
         return {
             "elo": rating,
             "peak": max(peak, rating) if type(peak) is int else rating,
             "reached": reached if type(reached) is int and 0 < reached < 8640000000000000 else None,
             "currentReached": current if type(current) is int and 0 < current < 8640000000000000 else None,
             "avatar": avatar if type(avatar) is int and 0 <= avatar < 33 else 0,
-            "badges": list(dict.fromkeys(i for i in ids if type(i) is int and 0 <= i < 31))[:3],
+            "badges": ids,
+            "badgeRecords": {str(i): records[str(i)] for i in ids
+                             if type(records.get(str(i))) is int and 0 <= records[str(i)] < 2**53},
         }
 
     @staticmethod
     def _collection(payload: dict[str, Any]) -> dict:
         medals = payload.get("medals")
         history = payload.get("history")
+        records = payload.get("medalRecords")
+        records = records if isinstance(records, dict) else {}
         return {
-            "medals": list(dict.fromkeys(i for i in medals if type(i) is int and 0 <= i < 31))
+            "medalRecords": {str(i): records[str(i)] for i in range(MEDAL_COUNT)
+                             if isinstance(medals, list) and i in medals
+                             and type(records.get(str(i))) is int and 0 <= records[str(i)] < 2**53},
+            "medals": list(dict.fromkeys(i for i in medals if type(i) is int and 0 <= i < MEDAL_COUNT))
             if isinstance(medals, list) else [],
             "history": [row for row in history if isinstance(row, list) and len(row) == 3
                         and all(type(v) is int and v >= 0 for v in row) and row[0] < 8640000000000000]
@@ -127,6 +138,7 @@ class MultiplayerService:
         history = data.get("history", [])
         rows = history[offset:offset+100]
         return {"ok": True, **self._cosmetics(data), "medals": data.get("medals", []),
+                "medalRecords": data.get("medalRecords", {}),
                 "history": rows, "more": offset+len(rows) < len(history)}
 
     def player_profile(self, payload: dict) -> dict:

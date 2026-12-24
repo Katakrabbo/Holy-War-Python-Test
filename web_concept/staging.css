@@ -120,7 +120,7 @@ html body #deck-picker .deck-row[aria-pressed=true] {outline:2px solid var(--foi
 #online-room-dialog .role-slot .profile-badge,.waiting-person .profile-badge {font-size:11px;color:white}
 .waiting-person .profile-badge {font-size:9px}
 :is(.avatar,.seat-face,#inspected-avatar) .badge-row:not(:empty) {margin-top:-18%;position:relative;gap:0;z-index:1}
-:is(.avatar,.seat-face,#inspected-avatar) .badge-row .profile-badge {flex:none;box-shadow:0 2px 3px #0009}
+:is(.avatar,.seat-face,#inspected-avatar) .badge-row .profile-badge {flex:none;box-shadow:none}
 #inspected-avatar {flex:none}
 #inspected-avatar .profile-badge {font-size:15px}
 .player-panel.inspectable {cursor:context-menu}

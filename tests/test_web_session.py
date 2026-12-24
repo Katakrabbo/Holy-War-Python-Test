@@ -1270,7 +1270,8 @@ def test_opponent_permanents_do_not_trigger_during_hidden_preparation() -> None:
     assert engine.state.players[0].sin == 0
 
 
-def test_cataclisma_ciclico_forces_owner_target_choice_even_with_chain_disabled() -> None:
+@pytest.mark.parametrize("phase", ["preparation", "active"])
+def test_cataclisma_ciclico_forces_owner_target_choice_even_with_chain_disabled(phase) -> None:
     session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
     session.new_game({"player_deck": "animismo_b3_cataclismi"})
     assert session.engine is not None
@@ -1291,6 +1292,7 @@ def test_cataclisma_ciclico_forces_owner_target_choice_even_with_chain_disabled(
     owner.attack[0] = own_saint
     opponent.attack[0] = opponent_saint
     owner.sin = 5
+    engine.state.phase = phase
     runtime_cards.on_enter_bind_triggers(engine, 0, cataclisma_uid)
     session.action({"type": "set_chain", "enabled": False})
 
@@ -1299,6 +1301,12 @@ def test_cataclisma_ciclico_forces_owner_target_choice_even_with_chain_disabled(
     decision = waiting["game"]["decision"]
     assert waiting["game"]["chain"]["enabled"] is False
     assert decision["title"] == "Cataclisma Ciclico"
+    if phase == "preparation":
+        assert [option["value"] for option in decision["options"]] == [own_saint]
+        resolved = session.resolve_decision({"id": decision["id"], "answer": own_saint})
+        assert resolved["ok"] and own_saint in owner.graveyard
+        assert opponent.attack[0] == opponent_saint and opponent.sin == 0
+        return
     assert {option["value"] for option in decision["options"]} == {own_saint, opponent_saint}
     assert opponent.attack[0] == opponent_saint  # no auto-target before the answer
 
@@ -1581,3 +1589,160 @@ def test_morena_selects_two_stones_in_one_decision(second_index):
     assert done["ok"] and not done["game"].get("decision")
     assert set(chosen) <= set(player.deck)
     assert player.graveyard == [uid for uid in grave if uid not in chosen]
+
+
+@pytest.mark.parametrize("name", ["Veggenza", "Inventario", "Esploratrice"])
+def test_choice_order_is_the_actual_draw_order(name):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({
+        "mode": "ai", "initial_draw": False,
+        "players": [
+            {"hand": [name], "deck": ["Cura", "Sif", "Thor", "Cura", "Loki", "Muninn"]},
+            {"deck": ["Sif"]},
+        ],
+    })
+    player = session.engine.state.players[0]
+    before = list(reversed(player.deck))
+    result = session.action({"type": "play", "uid": player.hand[0], "target": "a1" if name == "Esploratrice" else ""})
+    decision = result["game"]["decision"]
+    if name == "Esploratrice":
+        result = session.resolve_decision({"id": decision["id"], "answer": before[1]})
+        assert before[1] in player.hand
+        before.remove(before[1])
+        decision = result["game"]["decision"]
+    assert decision["preserve_order"]
+    values = [o["value"] for o in decision["options"]]
+    n = 3 if name == "Esploratrice" else 5
+    assert values == before[:n]
+    invalid = session.resolve_decision({"id": decision["id"], "answer": [values[0]] * n})
+    assert not invalid["ok"]
+    order = values[1:] + values[:1]
+    result = session.resolve_decision({"id": decision["id"], "answer": order})
+    assert result["ok"] and not result["game"]["decision"]
+    expected = before[n:] + order if name == "Inventario" else order + before[n:]
+    assert list(reversed(player.deck)) == expected
+    session.engine.draw_cards(0, 1)
+    assert player.hand[-1] == expected[0]
+
+
+def test_anubi_selects_one_saint_then_only_requests_placement():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({
+        "mode": "ai", "initial_draw": False,
+        "players": [
+            {"attack": ["Anubi"], "graveyard": ["Sif", "Loki"], "deck": ["Cura"]},
+            {"graveyard": ["Thor"], "deck": ["Sif"]},
+        ],
+    })
+    player = session.engine.state.players[0]
+    source = player.attack[0]
+    target = player.graveyard[1]
+    steps = session.activation_options({"source": "a1"})["steps"]
+    assert len(steps) == 1
+    assert {o["value"] for o in steps[0]["candidates"]} == set(player.graveyard)
+    result = session.action({"type": "activate", "source": "a1", "target": target})
+    decision = result["game"]["decision"]
+    assert decision["kind"] == "summon_slot"
+    result = session.resolve_decision({"id": decision["id"], "answer": "a2"})
+    assert result["ok"] and not result["game"]["decision"]
+    assert source in player.graveyard and player.attack[1] == target
+
+
+def test_nefti_resumes_after_voragine_and_summons_in_chosen_slot():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game(dict(mode="local", initial_draw=False, players=[
+        dict(hand=["Voragine"], deck=["Cura"]),
+        dict(attack=["Nefti"], graveyard=["Set"], deck=["Sif"])]))
+    session.chain_enabled = False
+    actor, other = session.engine.state.players
+    chosen = other.graveyard[0]
+    result = session.action(dict(type="play", uid=actor.hand[0], target=other.attack[0]))
+    assert result["message"] == "Scelta richiesta."
+    for answer in (chosen, "a2"):
+        decision = result["game"]["decision"]
+        assert decision["player_index"] == 1
+        result = session.resolve_decision(dict(id=decision["id"], answer=answer))
+    assert other.attack[1] == chosen and chosen not in other.graveyard
+    assert "Set in Attacco 2" in result["message"]
+    assert result["game"]["decision"] is None
+
+
+def test_two_fari_get_independent_answers_before_next_draw():
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    session.chain_enabled = False
+    session.start_test_game(_draw_control_test_payload(
+        mode="local", active_player=1, player_artifacts=["Faro di Alessandria"] * 2))
+    assert not session.chain_enabled
+    first = session.snapshot()["game"]["decision"]
+    assert first["source_card"]["effect"]
+    second = session.resolve_decision(dict(id=first["id"], answer="no"))["game"]["decision"]
+    assert first["card_uid"] != second["card_uid"]
+    assert len(session.engine.state.players[1].hand) == 1
+    result = session.resolve_decision(dict(id=second["id"], answer="yes"))
+    assert result["ok"]
+    assert len(session.engine.state.flags["cards_drawn_this_turn"]["1"]) >= 2
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_seth_choice_with_chain_disabled(accept):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game(dict(mode="local", initial_draw=False, players=[
+        dict(hand=["Seth"], deck=["Osiride", "Cura"]), dict(deck=["Sif"])]))
+    session.chain_enabled = False
+    player = session.engine.state.players[0]
+    target = player.deck[0]
+    decision = session.action(dict(type="play", uid=player.hand[0], target="a1"))["game"]["decision"]
+    assert decision["kind"] == "confirm" and "Osiride" in decision["source_card"]["effect"]
+    session.resolve_decision(dict(id=decision["id"], answer=accept))
+    assert (target in player.graveyard) == accept
+
+
+@pytest.mark.parametrize("card, count", [("Cura", 1), ("Cura Rapida", 2), ("Cura Totale", 3)])
+def test_healing_message_matches_selected_saints(card, count):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    names = ["Sif", "Muninn", "Han Xiangzi"]
+    session.start_test_game(dict(mode="local", initial_draw=False, players=[
+        dict(hand=[card], attack=names, deck=["Cura"]), dict(deck=["Sif"])]))
+    player = session.engine.state.players[0]
+    result = session.action(dict(type="play", uid=player.hand[0], target=",".join(player.attack[:count])))
+    assert result["ok"]
+    assert [name in result["message"] for name in names] == [i < count for i in range(3)]
+    assert result["message"].count("Fede") == count
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_thor_can_decline_or_choose_the_second_rescue_card(accept):
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game(dict(mode="local", chain_enabled=False, initial_draw=False, players=[
+        dict(attack=["Ra"], deck=["Cura"]),
+        dict(attack=["Thor"], graveyard=["Tanngnjostr", "Tanngrisnir"], deck=["Sif"])]))
+    player = session.engine.state.players[1]
+    thor, sacrifice = player.attack[0], player.graveyard[1]
+    decision = session.action(dict(type="attack", source="a1", target="a1"))["game"]["decision"]
+    assert decision["card_uid"] == thor and decision["player_index"] == 1
+    result = session.resolve_decision(dict(id=decision["id"], answer=accept))
+    if accept:
+        decision = result["game"]["decision"]
+        result = session.resolve_decision(dict(id=decision["id"], answer=sacrifice))
+        assert player.excommunicated == [sacrifice]
+        assert player.attack[0] == thor and session.engine.state.instances[thor].current_faith == 4
+    else:
+        assert thor in player.graveyard and not player.excommunicated
+    assert result["game"]["decision"] is None
+
+
+def test_profanatore_confirms_before_choosing_an_artifact():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game(dict(mode="local", chain_enabled=False, initial_draw=False, players=[
+        dict(hand=["Profanatore"], graveyard=["Cura", "Radici", "Gungnir"], deck=["Cura"]),
+        dict(deck=["Sif"])]))
+    player = session.engine.state.players[0]
+    options = player.graveyard[1:]
+    decision = session.action(dict(type="play", uid=player.hand[0], target="a1"))["game"]["decision"]
+    assert decision["kind"] == "confirm"
+    decision = session.resolve_decision(dict(id=decision["id"], answer=True))["game"]["decision"]
+    assert decision["minimum"] == decision["maximum"] == 1
+    assert [o["value"] for o in decision["options"]] == options
+    result = session.resolve_decision(dict(id=decision["id"], answer=options[1]))
+    assert player.hand == [options[1]]
+    assert result["game"]["decision"] is None

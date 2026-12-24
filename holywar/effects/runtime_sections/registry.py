@@ -298,6 +298,7 @@ class RuntimeRegistryMixin:
                 target_payload_prefix=str(spec.get("target_payload_prefix", "")),
                 counter_tag=spec.get("counter_tag"),
                 on_play_mode=str(spec.get("on_play_mode", "auto")),
+                optional_enter=bool(spec.get("optional_enter", False)),
                 on_enter_mode=str(spec.get("on_enter_mode", "auto")),
                 on_activate_mode=str(spec.get("on_activate_mode", "auto")),
                 activate_once_per_turn=bool(spec.get("activate_once_per_turn", False)),

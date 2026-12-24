@@ -18,7 +18,7 @@ SCRIPT = {
                     "expansion_in": ["ANI-1"],
                 },
             },
-            "effect": {"action": "increase_faith", "amount": 2},
+            "effect": {"action": "increase_faith", "amount": 3},
         },
         {
             "target": {
@@ -30,7 +30,7 @@ SCRIPT = {
                     "expansion_in": ["ANI-1"],
                 },
             },
-            "effect": {"action": "increase_strength", "amount": 2},
+            "effect": {"action": "increase_strength", "amount": 3},
         },
     ],
 }

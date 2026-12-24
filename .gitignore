@@ -57,3 +57,37 @@ eos.settings.json
 *.key
 *.p12
 eos.public.json
+
+# Materiali locali del trailer
+/trailer/
+
+# Documenti personali e file temporanei di Office
+*.xlsx
+*.xls
+*.xlsm
+*.docx
+*.doc
+*.pptx
+*.ppt
+*.ods
+*.odt
+~$*
+.~lock.*#
+/*.pdf
+
+# Anteprime e screenshot locali. Le risorse del gioco restano versionabili.
+/Medaglie/
+/[Ss]creen/
+/[Ss]creens/
+/[Ss]creenshots/
+/[Aa]nteprime/
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+/*.mp4
+
+# Esportazioni personali dei mazzi. Il pacchetto base serve ai test.
+/Holy War - *.json
+!/Holy War - 33 mazzi.json

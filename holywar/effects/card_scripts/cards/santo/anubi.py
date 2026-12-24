@@ -10,14 +10,7 @@ SCRIPT = {
     "on_play_actions": [],
     "on_activate_actions": [
         {
-            "target": {
-                "type": "selected_target",
-                "zone": "graveyard",
-                "owner": "me",
-                "card_filter": {"card_type_in": ["santo"]},
-                "min_targets": 1,
-                "max_targets": 1,
-            },
+            "target": {"type": "source_card"},
             "effect": {"action": "move_source_to_zone", "to_zone": "graveyard"},
         },
         {

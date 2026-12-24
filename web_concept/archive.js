@@ -74,8 +74,8 @@ const matchArchive = (() => {
     Promise.all([access("put","games",recording),access("put","stats",stats)])
       .then(async () => {
         const games = (await access("getAll","stats")).reverse();
+        const summary=profiles.collectionFrom(games);
         if(stats.rating && ui.lobbyId) {
-          const summary=profiles.collectionFrom(games);
           api("/api/multiplayer/profile-update",{...profiles.current(),...summary,lobby_id:ui.lobbyId}).catch(()=>{});
         }
         const previous = milestones(games.filter(g=>g.id!==stats.id));

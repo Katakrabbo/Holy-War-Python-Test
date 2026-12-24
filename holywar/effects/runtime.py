@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -239,6 +240,7 @@ SUPPORTED_EFFECT_ACTIONS = {
 }
 
 # This set defines the supported effect conditions that can be used in card scripts or effect definitions. These conditions are used to determine whether certain effects should be applied based on the current game state, the event context, or other factors. The runtime will evaluate these conditions when processing effects to ensure that they are only applied when the specified conditions are met.
+@lru_cache(maxsize=4096)
 def _norm(text: str) -> str:
     value = unicodedata.normalize("NFKD", text or "")
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
@@ -380,6 +382,7 @@ class CardScript:
     target_payload_prefix: str = ""
     counter_tag: str | None = None
     on_play_mode: str = "auto"
+    optional_enter: bool = False
     on_enter_mode: str = "auto"
     on_activate_mode: str = "auto"
     activate_once_per_turn: bool = False

@@ -12,7 +12,7 @@ SCRIPT = {
             "controller_has_cards": {
                 "owner": "me",
                 "zone": "excommunicated",
-                "min_count": 10,
+                "min_count": 6,
             }
         }
     },

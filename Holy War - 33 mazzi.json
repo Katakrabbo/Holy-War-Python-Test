@@ -1,0 +1,3370 @@
+{
+  "format": "holywar-decks",
+  "version": 1,
+  "decks": [
+    {
+      "id": "hw847_01_1",
+      "religion": "Cristianesimo",
+      "name": "CRI 1 - Quattro elementi",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Acqua",
+          "qty": 2
+        },
+        {
+          "name": "Apparizione",
+          "qty": 2
+        },
+        {
+          "name": "Aria",
+          "qty": 2
+        },
+        {
+          "name": "Barriera Magica",
+          "qty": 2
+        },
+        {
+          "name": "Chiesa",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Cronologia Sacra",
+          "qty": 1
+        },
+        {
+          "name": "Dio, il Creatore",
+          "qty": 1
+        },
+        {
+          "name": "Elementi della Creazione",
+          "qty": 1
+        },
+        {
+          "name": "Fuoco",
+          "qty": 2
+        },
+        {
+          "name": "Il buon Samaritano",
+          "qty": 2
+        },
+        {
+          "name": "Impostore",
+          "qty": 3
+        },
+        {
+          "name": "Meditazione",
+          "qty": 3
+        },
+        {
+          "name": "Papa",
+          "qty": 1
+        },
+        {
+          "name": "Prete Anziano",
+          "qty": 3
+        },
+        {
+          "name": "Profanatore",
+          "qty": 3
+        },
+        {
+          "name": "Purificazione del Tempio",
+          "qty": 2
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 2
+        },
+        {
+          "name": "Ritorno Catastrofico",
+          "qty": 2
+        },
+        {
+          "name": "Terra",
+          "qty": 2
+        },
+        {
+          "name": "Vescovo della Città Buia",
+          "qty": 1
+        },
+        {
+          "name": "Vescovo della Città Lucente",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "id": "hw847_01_2",
+      "religion": "Cristianesimo",
+      "name": "CRI 2 - Settimo sigillo",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Altare dei Sette Sigilli",
+          "qty": 1
+        },
+        {
+          "name": "Araldo della Fine",
+          "qty": 2
+        },
+        {
+          "name": "Ascensione",
+          "qty": 2
+        },
+        {
+          "name": "Barriera Magica",
+          "qty": 2
+        },
+        {
+          "name": "Canti Religiosi",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Cronologia Sacra",
+          "qty": 1
+        },
+        {
+          "name": "Custode dei Sigilli",
+          "qty": 3
+        },
+        {
+          "name": "Guerriero Santificato",
+          "qty": 2
+        },
+        {
+          "name": "Impostore",
+          "qty": 2
+        },
+        {
+          "name": "Meditazione",
+          "qty": 3
+        },
+        {
+          "name": "Offerta ai Sigilli",
+          "qty": 3
+        },
+        {
+          "name": "Primo Sigillo",
+          "qty": 3
+        },
+        {
+          "name": "Quarto Sigillo: Morte",
+          "qty": 1
+        },
+        {
+          "name": "Quinto Sigillo: Rovina",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 1
+        },
+        {
+          "name": "Secondo Sigillo: Guerra",
+          "qty": 2
+        },
+        {
+          "name": "Sesto Sigillo: Ritorno",
+          "qty": 2
+        },
+        {
+          "name": "Settimo Sigillo: Apocalisse",
+          "qty": 1
+        },
+        {
+          "name": "Terzo Sigillo: Carestia",
+          "qty": 3
+        },
+        {
+          "name": "Trombe del Giudizio",
+          "qty": 1
+        },
+        {
+          "name": "Veggente dell'Apocalisse",
+          "qty": 1
+        },
+        {
+          "name": "Vescovo della Città Lucente",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_01_3",
+      "religion": "Cristianesimo",
+      "name": "CRI 3 - I sette giorni",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Arca della salvezza",
+          "qty": 1
+        },
+        {
+          "name": "Ascensione",
+          "qty": 2
+        },
+        {
+          "name": "Barriera Magica",
+          "qty": 1
+        },
+        {
+          "name": "Biblioteca Apostolica",
+          "qty": 1
+        },
+        {
+          "name": "Canti Religiosi",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Cronologia Sacra",
+          "qty": 1
+        },
+        {
+          "name": "Custode della Creazione",
+          "qty": 1
+        },
+        {
+          "name": "Frate Curatore",
+          "qty": 2
+        },
+        {
+          "name": "Genesi: Compimento",
+          "qty": 1
+        },
+        {
+          "name": "Giorno 1: Cieli e Terra",
+          "qty": 2
+        },
+        {
+          "name": "Giorno 2: Cielo Terrestre",
+          "qty": 2
+        },
+        {
+          "name": "Giorno 3: Terre e Mari",
+          "qty": 2
+        },
+        {
+          "name": "Giorno 4: Stelle",
+          "qty": 2
+        },
+        {
+          "name": "Giorno 5: Creature del Mare",
+          "qty": 3
+        },
+        {
+          "name": "Giorno 6: Creature di Terra",
+          "qty": 3
+        },
+        {
+          "name": "Giorno 7: Riposo",
+          "qty": 1
+        },
+        {
+          "name": "Giorno Festivo",
+          "qty": 3
+        },
+        {
+          "name": "Giudizio Universale",
+          "qty": 1
+        },
+        {
+          "name": "Impostore",
+          "qty": 2
+        },
+        {
+          "name": "Meditazione",
+          "qty": 3
+        },
+        {
+          "name": "Preghiera",
+          "qty": 2
+        },
+        {
+          "name": "Sacrificio",
+          "qty": 2
+        },
+        {
+          "name": "Vescovo della Città Buia",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_02_1",
+      "religion": "Taoismo",
+      "name": "TAO 1 - Otto immortali",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Altare delle Otto Reliquie",
+          "qty": 1
+        },
+        {
+          "name": "Banchetto dell'Immortalita",
+          "qty": 2
+        },
+        {
+          "name": "Borraccia di Li Tieguai",
+          "qty": 2
+        },
+        {
+          "name": "Cao Guojiu",
+          "qty": 1
+        },
+        {
+          "name": "Convocazione degli Otto",
+          "qty": 3
+        },
+        {
+          "name": "Eco dei Nomi Immortali",
+          "qty": 3
+        },
+        {
+          "name": "Giardino del Loto Inverso",
+          "qty": 1
+        },
+        {
+          "name": "Giudizio delle Otto Tracce",
+          "qty": 1
+        },
+        {
+          "name": "Han Xiangzi",
+          "qty": 2
+        },
+        {
+          "name": "He Xian'gu",
+          "qty": 2
+        },
+        {
+          "name": "Lan Caihe",
+          "qty": 2
+        },
+        {
+          "name": "Li Tieguai",
+          "qty": 3
+        },
+        {
+          "name": "Lu Dongbin",
+          "qty": 2
+        },
+        {
+          "name": "Otto Immortali attraversano il mare",
+          "qty": 1
+        },
+        {
+          "name": "Padiglione degli Immortali",
+          "qty": 1
+        },
+        {
+          "name": "Passo delle Nubi Gemelle",
+          "qty": 3
+        },
+        {
+          "name": "Patto dei Reishi",
+          "qty": 2
+        },
+        {
+          "name": "Ponte delle Opposte Rive",
+          "qty": 2
+        },
+        {
+          "name": "Ponte tra Cielo e Polvere",
+          "qty": 2
+        },
+        {
+          "name": "Sigillo dei Mortali",
+          "qty": 2
+        },
+        {
+          "name": "Sigillo di Yin e Yang",
+          "qty": 1
+        },
+        {
+          "name": "Spada Purificante di Lu Dongbin",
+          "qty": 1
+        },
+        {
+          "name": "Tavoletta del Ritorno",
+          "qty": 2
+        },
+        {
+          "name": "Ventaglio degli Otto Venti",
+          "qty": 1
+        },
+        {
+          "name": "Zhang Guolao",
+          "qty": 1
+        },
+        {
+          "name": "Zhongli Quan",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_02_2",
+      "religion": "Taoismo",
+      "name": "TAO 2 - Il sogno di Zhuangzi",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Barriera Magica",
+          "qty": 2
+        },
+        {
+          "name": "Campana del Vuoto Centrale",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Debito degli Eccessi",
+          "qty": 3
+        },
+        {
+          "name": "Diecimila cose, un solo soffio",
+          "qty": 1
+        },
+        {
+          "name": "Flauto di Han Xiangzi",
+          "qty": 2
+        },
+        {
+          "name": "Guardiana dello Yang",
+          "qty": 3
+        },
+        {
+          "name": "Guardiano dello Yin",
+          "qty": 3
+        },
+        {
+          "name": "Il pieno si svuota",
+          "qty": 1
+        },
+        {
+          "name": "Laozi, Custode del Vuoto",
+          "qty": 1
+        },
+        {
+          "name": "Mano che Cede",
+          "qty": 2
+        },
+        {
+          "name": "Padiglione dei Due Venti",
+          "qty": 2
+        },
+        {
+          "name": "Pescatore del Fiume Pu",
+          "qty": 2
+        },
+        {
+          "name": "Respiro Alterno",
+          "qty": 4
+        },
+        {
+          "name": "Ritorno alla radice",
+          "qty": 1
+        },
+        {
+          "name": "Sogno della farfalla",
+          "qty": 2
+        },
+        {
+          "name": "Tavoletta del Ritorno",
+          "qty": 3
+        },
+        {
+          "name": "Tempio del Grande Equilibrio",
+          "qty": 1
+        },
+        {
+          "name": "Traghettatore del Guado",
+          "qty": 2
+        },
+        {
+          "name": "Vuoto Fecondo",
+          "qty": 2
+        },
+        {
+          "name": "Wang Bi, interprete del Vuoto",
+          "qty": 1
+        },
+        {
+          "name": "Zhuangzi, Sognatore delle Farfalle",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "id": "hw847_02_3",
+      "religion": "Taoismo",
+      "name": "TAO 3 - Bilancia del vuoto",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Acqua che non contende",
+          "qty": 2
+        },
+        {
+          "name": "Barriera Magica",
+          "qty": 1
+        },
+        {
+          "name": "Bilancia dei Diecimila Esseri",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Contraccolpo del Vuoto",
+          "qty": 2
+        },
+        {
+          "name": "Corruzione",
+          "qty": 4
+        },
+        {
+          "name": "Debito degli Eccessi",
+          "qty": 2
+        },
+        {
+          "name": "Giardino del Loto Inverso",
+          "qty": 1
+        },
+        {
+          "name": "Guardiana dello Yang",
+          "qty": 2
+        },
+        {
+          "name": "Guardiano dello Yin",
+          "qty": 2
+        },
+        {
+          "name": "Laozi, Custode del Vuoto",
+          "qty": 1
+        },
+        {
+          "name": "Maestro del Tai Chi",
+          "qty": 2
+        },
+        {
+          "name": "Ponte delle Opposte Rive",
+          "qty": 2
+        },
+        {
+          "name": "Respiro Alterno",
+          "qty": 2
+        },
+        {
+          "name": "Rottura dell'Equilibrio",
+          "qty": 2
+        },
+        {
+          "name": "Sentiero dei Due Flussi",
+          "qty": 3
+        },
+        {
+          "name": "Sigillo di Yin e Yang",
+          "qty": 1
+        },
+        {
+          "name": "Tavoletta del Ritorno",
+          "qty": 2
+        },
+        {
+          "name": "Tempio del Grande Equilibrio",
+          "qty": 1
+        },
+        {
+          "name": "Vilipendio",
+          "qty": 1
+        },
+        {
+          "name": "Wang Bi, interprete del Vuoto",
+          "qty": 1
+        },
+        {
+          "name": "Yang Brucia Yin",
+          "qty": 3
+        },
+        {
+          "name": "Yin Sopprime Yang",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_03_1",
+      "religion": "Mitologia Norrena",
+      "name": "NOR 1 - Martello del tuono",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Bifrost",
+          "qty": 3
+        },
+        {
+          "name": "Brokkr",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Fenrir",
+          "qty": 1
+        },
+        {
+          "name": "Gungnir",
+          "qty": 2
+        },
+        {
+          "name": "Járngreipr",
+          "qty": 3
+        },
+        {
+          "name": "Jordh",
+          "qty": 3
+        },
+        {
+          "name": "Jormungandr",
+          "qty": 1
+        },
+        {
+          "name": "Loki",
+          "qty": 3
+        },
+        {
+          "name": "Megingjörð",
+          "qty": 2
+        },
+        {
+          "name": "Mjolnir",
+          "qty": 1
+        },
+        {
+          "name": "Morso del tafano",
+          "qty": 2
+        },
+        {
+          "name": "Odino",
+          "qty": 1
+        },
+        {
+          "name": "Ragnarok",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 1
+        },
+        {
+          "name": "Saga degli Eroi Caduti",
+          "qty": 2
+        },
+        {
+          "name": "Sif",
+          "qty": 2
+        },
+        {
+          "name": "Tanngnjostr",
+          "qty": 3
+        },
+        {
+          "name": "Tanngrisnir",
+          "qty": 2
+        },
+        {
+          "name": "Tempesta di Asgard",
+          "qty": 3
+        },
+        {
+          "name": "Thor",
+          "qty": 1
+        },
+        {
+          "name": "Valhalla",
+          "qty": 1
+        },
+        {
+          "name": "Yggdrasil",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_03_2",
+      "religion": "Mitologia Norrena",
+      "name": "NOR 2 - Schiera degli Einherjar",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Asce oltre gli scudi",
+          "qty": 2
+        },
+        {
+          "name": "Banchetto di Sæhrímnir",
+          "qty": 1
+        },
+        {
+          "name": "Bifrost",
+          "qty": 3
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Corno degli Einherjar",
+          "qty": 2
+        },
+        {
+          "name": "Dopo il Ragnarok",
+          "qty": 1
+        },
+        {
+          "name": "Einherjar della lancia",
+          "qty": 3
+        },
+        {
+          "name": "Einherjar della scure",
+          "qty": 2
+        },
+        {
+          "name": "Einherjar dello scudo",
+          "qty": 3
+        },
+        {
+          "name": "Fólkvangr",
+          "qty": 2
+        },
+        {
+          "name": "Freyja, signora di Fólkvangr",
+          "qty": 1
+        },
+        {
+          "name": "Heimdallr, guardiano del ponte",
+          "qty": 1
+        },
+        {
+          "name": "Hildr, valchiria della battaglia",
+          "qty": 3
+        },
+        {
+          "name": "Muro di scudi",
+          "qty": 3
+        },
+        {
+          "name": "Ragnarok",
+          "qty": 1
+        },
+        {
+          "name": "Rematore della lunga nave",
+          "qty": 3
+        },
+        {
+          "name": "Rinforzi",
+          "qty": 2
+        },
+        {
+          "name": "Scelta dei caduti",
+          "qty": 2
+        },
+        {
+          "name": "Sigrdrífa, maestra delle rune",
+          "qty": 2
+        },
+        {
+          "name": "Skuld, valchiria del destino",
+          "qty": 2
+        },
+        {
+          "name": "Valhalla",
+          "qty": 1
+        },
+        {
+          "name": "Yggdrasil",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_03_3",
+      "religion": "Mitologia Norrena",
+      "name": "NOR 3 - Forgia di Freyr",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Apprendista di Svartalfheim",
+          "qty": 3
+        },
+        {
+          "name": "Bifrost",
+          "qty": 3
+        },
+        {
+          "name": "Brokkr",
+          "qty": 3
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Custode della forgia",
+          "qty": 3
+        },
+        {
+          "name": "Doni per gli dèi",
+          "qty": 2
+        },
+        {
+          "name": "Draupnir",
+          "qty": 1
+        },
+        {
+          "name": "Eitri",
+          "qty": 3
+        },
+        {
+          "name": "Freyr, signore di Gullinbursti",
+          "qty": 1
+        },
+        {
+          "name": "Gullinbursti",
+          "qty": 2
+        },
+        {
+          "name": "I tre doni di Brokkr",
+          "qty": 1
+        },
+        {
+          "name": "Loki",
+          "qty": 2
+        },
+        {
+          "name": "Mantice dei nani",
+          "qty": 3
+        },
+        {
+          "name": "Metallo rifuso",
+          "qty": 2
+        },
+        {
+          "name": "Mjolnir",
+          "qty": 1
+        },
+        {
+          "name": "Morso del tafano",
+          "qty": 2
+        },
+        {
+          "name": "Ragnarok",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 2
+        },
+        {
+          "name": "Skíðblaðnir",
+          "qty": 2
+        },
+        {
+          "name": "Thor",
+          "qty": 1
+        },
+        {
+          "name": "Vischio",
+          "qty": 2
+        },
+        {
+          "name": "Yggdrasil",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_04_1",
+      "religion": "Animismo",
+      "name": "ANI 1 - Foresta eterna",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Albero di Pietra",
+          "qty": 2
+        },
+        {
+          "name": "Albero Fortunato",
+          "qty": 3
+        },
+        {
+          "name": "Albero Sacro",
+          "qty": 1
+        },
+        {
+          "name": "Albero Secolare",
+          "qty": 1
+        },
+        {
+          "name": "Anelli di crescita",
+          "qty": 2
+        },
+        {
+          "name": "Ciclicità Climatica",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Corteccia",
+          "qty": 2
+        },
+        {
+          "name": "Cuore della foresta",
+          "qty": 2
+        },
+        {
+          "name": "Disseminazione",
+          "qty": 2
+        },
+        {
+          "name": "Fioritura Primaverile",
+          "qty": 1
+        },
+        {
+          "name": "Foresta Sacra",
+          "qty": 1
+        },
+        {
+          "name": "Ghiandaia seminatrice",
+          "qty": 2
+        },
+        {
+          "name": "Legame Primordiale",
+          "qty": 1
+        },
+        {
+          "name": "Micelio del sottobosco",
+          "qty": 3
+        },
+        {
+          "name": "Pietra Bianca",
+          "qty": 3
+        },
+        {
+          "name": "Pietra Focaia",
+          "qty": 2
+        },
+        {
+          "name": "Pioggia",
+          "qty": 3
+        },
+        {
+          "name": "Radici",
+          "qty": 2
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 1
+        },
+        {
+          "name": "Ruscello Sacro",
+          "qty": 1
+        },
+        {
+          "name": "Sequoia",
+          "qty": 1
+        },
+        {
+          "name": "Tifone",
+          "qty": 3
+        },
+        {
+          "name": "Uragano",
+          "qty": 1
+        },
+        {
+          "name": "Voragine",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_04_2",
+      "religion": "Animismo",
+      "name": "ANI 2 - Magnitudo dieci",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Albero di Pietra",
+          "qty": 2
+        },
+        {
+          "name": "Ciclicità Climatica",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Meditazione",
+          "qty": 3
+        },
+        {
+          "name": "Pietra Bianca",
+          "qty": 3
+        },
+        {
+          "name": "Pietra Focaia",
+          "qty": 2
+        },
+        {
+          "name": "Pietra Levigata",
+          "qty": 1
+        },
+        {
+          "name": "Pietre Aguzze",
+          "qty": 3
+        },
+        {
+          "name": "Segno Del Passato",
+          "qty": 1
+        },
+        {
+          "name": "Seguace",
+          "qty": 1
+        },
+        {
+          "name": "Spirito della morena",
+          "qty": 2
+        },
+        {
+          "name": "Stalagmiti",
+          "qty": 4
+        },
+        {
+          "name": "Stalattiti",
+          "qty": 4
+        },
+        {
+          "name": "Tempesta",
+          "qty": 4
+        },
+        {
+          "name": "Terremoto: Magnitudo 10",
+          "qty": 1
+        },
+        {
+          "name": "Terremoto: Magnitudo 3",
+          "qty": 3
+        },
+        {
+          "name": "Tifone",
+          "qty": 3
+        },
+        {
+          "name": "Uragano",
+          "qty": 1
+        },
+        {
+          "name": "Voragine",
+          "qty": 2
+        },
+        {
+          "name": "Vulcano",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_04_3",
+      "religion": "Animismo",
+      "name": "ANI 3 - Incendio primordiale",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Albero Fortunato",
+          "qty": 3
+        },
+        {
+          "name": "Ciclicità Climatica",
+          "qty": 1
+        },
+        {
+          "name": "Colata di fango",
+          "qty": 2
+        },
+        {
+          "name": "Creature del Sottobosco",
+          "qty": 2
+        },
+        {
+          "name": "Disseminazione",
+          "qty": 2
+        },
+        {
+          "name": "Fiamma Primordiale",
+          "qty": 1
+        },
+        {
+          "name": "Incendio",
+          "qty": 4
+        },
+        {
+          "name": "Insetto della Palude",
+          "qty": 3
+        },
+        {
+          "name": "Insetto Dorato",
+          "qty": 3
+        },
+        {
+          "name": "Larva Pestilenziale",
+          "qty": 3
+        },
+        {
+          "name": "Licheni corrosivi",
+          "qty": 2
+        },
+        {
+          "name": "Monsone",
+          "qty": 3
+        },
+        {
+          "name": "Muschio Tossico",
+          "qty": 3
+        },
+        {
+          "name": "Pianta Carnivora",
+          "qty": 3
+        },
+        {
+          "name": "Pioggia",
+          "qty": 2
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 2
+        },
+        {
+          "name": "Tempesta",
+          "qty": 2
+        },
+        {
+          "name": "Tifone",
+          "qty": 3
+        },
+        {
+          "name": "Tornado",
+          "qty": 1
+        },
+        {
+          "name": "Uragano",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_05_1",
+      "religion": "Egiziane",
+      "name": "EGI 1 - Trono della Sfinge",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Anubi",
+          "qty": 1
+        },
+        {
+          "name": "Atum",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Grandi Costruzioni",
+          "qty": 1
+        },
+        {
+          "name": "Il Grande Sacrificio",
+          "qty": 1
+        },
+        {
+          "name": "Iside",
+          "qty": 1
+        },
+        {
+          "name": "Mummificazione Prematura",
+          "qty": 2
+        },
+        {
+          "name": "Nefti",
+          "qty": 3
+        },
+        {
+          "name": "Neith",
+          "qty": 3
+        },
+        {
+          "name": "Nun",
+          "qty": 1
+        },
+        {
+          "name": "Osiride",
+          "qty": 1
+        },
+        {
+          "name": "Passaggio all'Aldilà",
+          "qty": 2
+        },
+        {
+          "name": "Piramide: Chefren",
+          "qty": 1
+        },
+        {
+          "name": "Piramide: Cheope",
+          "qty": 1
+        },
+        {
+          "name": "Piramide: Micerino",
+          "qty": 1
+        },
+        {
+          "name": "Ra",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 2
+        },
+        {
+          "name": "Sabbia negli ingranaggi",
+          "qty": 2
+        },
+        {
+          "name": "Sacerdote Oroscopo",
+          "qty": 3
+        },
+        {
+          "name": "Schiavi",
+          "qty": 3
+        },
+        {
+          "name": "Schiavo Mutilato",
+          "qty": 3
+        },
+        {
+          "name": "Set",
+          "qty": 3
+        },
+        {
+          "name": "Sfinge",
+          "qty": 1
+        },
+        {
+          "name": "Ultima Offerta",
+          "qty": 1
+        },
+        {
+          "name": "Via della Piramide",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_05_2",
+      "religion": "Egiziane",
+      "name": "EGI 2 - Le dieci piaghe",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Anubi",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Custode della bilancia",
+          "qty": 2
+        },
+        {
+          "name": "Deriu-hebet",
+          "qty": 2
+        },
+        {
+          "name": "Guardia del Sarcofago",
+          "qty": 3
+        },
+        {
+          "name": "Meditazione",
+          "qty": 2
+        },
+        {
+          "name": "Mummificazione",
+          "qty": 2
+        },
+        {
+          "name": "Nefti",
+          "qty": 2
+        },
+        {
+          "name": "Neith",
+          "qty": 2
+        },
+        {
+          "name": "Osiride",
+          "qty": 1
+        },
+        {
+          "name": "Piaga delle Locuste",
+          "qty": 3
+        },
+        {
+          "name": "Piaga: Acque di Sangue",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Grandine di Fuoco",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Morte dei Primogeniti",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Morte del Bestiame",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Mosche d'Egitto",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Rane Invasive",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Tenebre d'Egitto",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Ulcere della Carne",
+          "qty": 1
+        },
+        {
+          "name": "Piaga: Zanzare del Deserto",
+          "qty": 1
+        },
+        {
+          "name": "Portatore delle Piaghe",
+          "qty": 1
+        },
+        {
+          "name": "Rito di Imbalsamazione Regale",
+          "qty": 2
+        },
+        {
+          "name": "Rito Funebre",
+          "qty": 2
+        },
+        {
+          "name": "Schiavo Mutilato",
+          "qty": 2
+        },
+        {
+          "name": "Scriba della Casa della Vita",
+          "qty": 3
+        },
+        {
+          "name": "Set",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_05_3",
+      "religion": "Egiziane",
+      "name": "EGI 3 - Giudizio di Ma'at",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ammit, divoratrice dei cuori",
+          "qty": 1
+        },
+        {
+          "name": "Anubi",
+          "qty": 1
+        },
+        {
+          "name": "Apertura della bocca",
+          "qty": 1
+        },
+        {
+          "name": "Bende Consacrate",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Fasciatura di lino",
+          "qty": 2
+        },
+        {
+          "name": "Inno al disco solare",
+          "qty": 2
+        },
+        {
+          "name": "Iside",
+          "qty": 1
+        },
+        {
+          "name": "Khepri, sole nascente",
+          "qty": 2
+        },
+        {
+          "name": "Ma'at, peso della verità",
+          "qty": 1
+        },
+        {
+          "name": "Medicina Egizia",
+          "qty": 2
+        },
+        {
+          "name": "Mummificazione",
+          "qty": 2
+        },
+        {
+          "name": "Nefti",
+          "qty": 3
+        },
+        {
+          "name": "Neith",
+          "qty": 1
+        },
+        {
+          "name": "Osiride",
+          "qty": 1
+        },
+        {
+          "name": "Passaggio all'Aldilà",
+          "qty": 2
+        },
+        {
+          "name": "Piuma di Ma'at",
+          "qty": 2
+        },
+        {
+          "name": "Ra",
+          "qty": 1
+        },
+        {
+          "name": "Rito di Imbalsamazione Regale",
+          "qty": 2
+        },
+        {
+          "name": "Rito Funebre",
+          "qty": 3
+        },
+        {
+          "name": "Schiavo Mutilato",
+          "qty": 2
+        },
+        {
+          "name": "Sekhmet, la Leonessa",
+          "qty": 2
+        },
+        {
+          "name": "Set",
+          "qty": 2
+        },
+        {
+          "name": "Thot, scriba del giudizio",
+          "qty": 1
+        },
+        {
+          "name": "Vasi Canopi",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "id": "hw847_06_1",
+      "religion": "Ph-DakGaph",
+      "name": "PHD 1 - Specchio del nulla",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Araldo di Ykknødar",
+          "qty": 1
+        },
+        {
+          "name": "Av'drna",
+          "qty": 3
+        },
+        {
+          "name": "Distorsione del Reliquiario",
+          "qty": 2
+        },
+        {
+          "name": "Dono di Kah",
+          "qty": 3
+        },
+        {
+          "name": "Faglia di Ph",
+          "qty": 1
+        },
+        {
+          "name": "Forgiatura Oscura",
+          "qty": 2
+        },
+        {
+          "name": "Frammento dello Specchio",
+          "qty": 3
+        },
+        {
+          "name": "Fujn'lyat",
+          "qty": 1
+        },
+        {
+          "name": "Fujn-dar",
+          "qty": 3
+        },
+        {
+          "name": "Furia di Llakhnal",
+          "qty": 3
+        },
+        {
+          "name": "Maledizione di Ykknødar",
+          "qty": 1
+        },
+        {
+          "name": "Manifestazione di Ph-Dak'Gaph",
+          "qty": 1
+        },
+        {
+          "name": "Paradosso di Ykknødar",
+          "qty": 1
+        },
+        {
+          "name": "Pkad-nok",
+          "qty": 3
+        },
+        {
+          "name": "Prigioniero Sacrificale",
+          "qty": 2
+        },
+        {
+          "name": "Proibizione di Ph",
+          "qty": 3
+        },
+        {
+          "name": "Protezione dall'Oscurità",
+          "qty": 2
+        },
+        {
+          "name": "Sacerdote del Vuoto",
+          "qty": 3
+        },
+        {
+          "name": "Sacrificio: Dolore",
+          "qty": 1
+        },
+        {
+          "name": "Specchio di Ykknødar",
+          "qty": 1
+        },
+        {
+          "name": "Taglio del riflesso",
+          "qty": 2
+        },
+        {
+          "name": "Volere di Ph",
+          "qty": 1
+        },
+        {
+          "name": "Ya-ner",
+          "qty": 2
+        },
+        {
+          "name": "Ykknødar",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_06_2",
+      "religion": "Ph-DakGaph",
+      "name": "PHD 2 - Covata Gub-ner",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Assalto Gub-ner",
+          "qty": 3
+        },
+        {
+          "name": "Covata incompleta",
+          "qty": 2
+        },
+        {
+          "name": "Dono di Kah",
+          "qty": 3
+        },
+        {
+          "name": "Fame della covata",
+          "qty": 3
+        },
+        {
+          "name": "Forgiatura Oscura",
+          "qty": 2
+        },
+        {
+          "name": "Fujn-dar",
+          "qty": 2
+        },
+        {
+          "name": "Gub-ner Antico",
+          "qty": 3
+        },
+        {
+          "name": "Gub-ner Bifronte",
+          "qty": 2
+        },
+        {
+          "name": "Gub-ner Cavo",
+          "qty": 3
+        },
+        {
+          "name": "Incisore di Ya-ner",
+          "qty": 3
+        },
+        {
+          "name": "Larva Gub-ner",
+          "qty": 4
+        },
+        {
+          "name": "Levatrice del Vuoto",
+          "qty": 2
+        },
+        {
+          "name": "Libro di Ya-ner",
+          "qty": 1
+        },
+        {
+          "name": "Mandibola Gub-ner",
+          "qty": 2
+        },
+        {
+          "name": "Proibizione di Ph",
+          "qty": 2
+        },
+        {
+          "name": "Ultima pagina di Ya-ner",
+          "qty": 1
+        },
+        {
+          "name": "Uovo di Ya-ner",
+          "qty": 3
+        },
+        {
+          "name": "Volere di Ph",
+          "qty": 1
+        },
+        {
+          "name": "Ya-ner",
+          "qty": 4
+        }
+      ]
+    },
+    {
+      "id": "hw847_06_3",
+      "religion": "Ph-DakGaph",
+      "name": "PHD 3 - Sacrificio del dolore",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Covata incompleta",
+          "qty": 2
+        },
+        {
+          "name": "Custode della frattura",
+          "qty": 2
+        },
+        {
+          "name": "Distorsione del Reliquiario",
+          "qty": 2
+        },
+        {
+          "name": "Dono di Kah",
+          "qty": 3
+        },
+        {
+          "name": "Forgiatura Oscura",
+          "qty": 2
+        },
+        {
+          "name": "Frammento dello Specchio",
+          "qty": 3
+        },
+        {
+          "name": "Fujn-dar",
+          "qty": 3
+        },
+        {
+          "name": "Furia di Llakhnal",
+          "qty": 3
+        },
+        {
+          "name": "Il mondo dietro il vetro",
+          "qty": 1
+        },
+        {
+          "name": "Lente incrinata",
+          "qty": 2
+        },
+        {
+          "name": "Lettore del rovescio",
+          "qty": 2
+        },
+        {
+          "name": "Maledizione di Ykknødar",
+          "qty": 1
+        },
+        {
+          "name": "Manifestazione di Ph-Dak'Gaph",
+          "qty": 1
+        },
+        {
+          "name": "Occhio di Ph",
+          "qty": 2
+        },
+        {
+          "name": "Pkad-nok",
+          "qty": 2
+        },
+        {
+          "name": "Prigioniero Sacrificale",
+          "qty": 2
+        },
+        {
+          "name": "Proibizione di Ph",
+          "qty": 2
+        },
+        {
+          "name": "Risveglio di Ph-Dak'Gaph",
+          "qty": 1
+        },
+        {
+          "name": "Sacerdote del Vuoto",
+          "qty": 3
+        },
+        {
+          "name": "Sacrificio: Dolore",
+          "qty": 1
+        },
+        {
+          "name": "Sacrificio: Esistenza",
+          "qty": 1
+        },
+        {
+          "name": "Scheggia vivente di Ykknødar",
+          "qty": 3
+        },
+        {
+          "name": "Taglio del riflesso",
+          "qty": 1
+        },
+        {
+          "name": "Volere di Ph",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_07_1",
+      "religion": "Ombre Maya",
+      "name": "MAY 1 - I gemelli del sole",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ah Puch",
+          "qty": 1
+        },
+        {
+          "name": "Arbitro dei Signori",
+          "qty": 2
+        },
+        {
+          "name": "Campo del gioco della palla",
+          "qty": 1
+        },
+        {
+          "name": "Cenote Sacro",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 2
+        },
+        {
+          "name": "Giocatore del sole",
+          "qty": 2
+        },
+        {
+          "name": "Giocatrice della luna",
+          "qty": 2
+        },
+        {
+          "name": "Hun Hunahpu",
+          "qty": 2
+        },
+        {
+          "name": "Hunahpu",
+          "qty": 3
+        },
+        {
+          "name": "Intagliatore di zucche",
+          "qty": 2
+        },
+        {
+          "name": "Ix Chel",
+          "qty": 1
+        },
+        {
+          "name": "Ixbalanque",
+          "qty": 2
+        },
+        {
+          "name": "Palla di caucciù",
+          "qty": 3
+        },
+        {
+          "name": "Passaggio di fianco",
+          "qty": 2
+        },
+        {
+          "name": "Promessa dell'oltretomba",
+          "qty": 1
+        },
+        {
+          "name": "Ragazzo del campo di gioco",
+          "qty": 3
+        },
+        {
+          "name": "Resurrezione del Sacerdote",
+          "qty": 1
+        },
+        {
+          "name": "Richiamo dei gemelli",
+          "qty": 2
+        },
+        {
+          "name": "Rituale Sepolcrale",
+          "qty": 1
+        },
+        {
+          "name": "Sacrificio della Fertilità",
+          "qty": 3
+        },
+        {
+          "name": "Spirito dei Sepolti",
+          "qty": 2
+        },
+        {
+          "name": "Testa di zucca",
+          "qty": 2
+        },
+        {
+          "name": "Tikal",
+          "qty": 1
+        },
+        {
+          "name": "Tiro nell’anello",
+          "qty": 1
+        },
+        {
+          "name": "Vittoria sui Signori",
+          "qty": 1
+        },
+        {
+          "name": "Xibalba",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_07_2",
+      "religion": "Ombre Maya",
+      "name": "MAY 2 - Sei case di Xibalba",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ah Puch",
+          "qty": 1
+        },
+        {
+          "name": "Camazotz",
+          "qty": 1
+        },
+        {
+          "name": "Casa dei giaguari",
+          "qty": 2
+        },
+        {
+          "name": "Casa dei pipistrelli",
+          "qty": 2
+        },
+        {
+          "name": "Casa del freddo",
+          "qty": 2
+        },
+        {
+          "name": "Casa del fuoco",
+          "qty": 2
+        },
+        {
+          "name": "Casa dell’oscurità",
+          "qty": 2
+        },
+        {
+          "name": "Casa delle lame",
+          "qty": 2
+        },
+        {
+          "name": "Cenote Sacro",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 2
+        },
+        {
+          "name": "Custode delle lame",
+          "qty": 2
+        },
+        {
+          "name": "Furia di Camazotz",
+          "qty": 2
+        },
+        {
+          "name": "Giaguaro delle prove",
+          "qty": 3
+        },
+        {
+          "name": "Guida del crocevia",
+          "qty": 3
+        },
+        {
+          "name": "Messaggero di Camazotz",
+          "qty": 2
+        },
+        {
+          "name": "Portatore di torce",
+          "qty": 3
+        },
+        {
+          "name": "Promessa dell'oltretomba",
+          "qty": 1
+        },
+        {
+          "name": "Prova superata",
+          "qty": 2
+        },
+        {
+          "name": "Resurrezione del Sacerdote",
+          "qty": 1
+        },
+        {
+          "name": "Sacrificio della Fertilità",
+          "qty": 3
+        },
+        {
+          "name": "Sentenza di Xibalba",
+          "qty": 1
+        },
+        {
+          "name": "Signore delle sei prove",
+          "qty": 1
+        },
+        {
+          "name": "Tikal",
+          "qty": 1
+        },
+        {
+          "name": "Torcia di ocote",
+          "qty": 2
+        },
+        {
+          "name": "Xibalba",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_07_3",
+      "religion": "Ombre Maya",
+      "name": "MAY 3 - Quattro colori del mais",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ah Puch",
+          "qty": 1
+        },
+        {
+          "name": "Cenote Sacro",
+          "qty": 3
+        },
+        {
+          "name": "Cesta del raccolto",
+          "qty": 2
+        },
+        {
+          "name": "Chaac, portatore di pioggia",
+          "qty": 1
+        },
+        {
+          "name": "Chicco di mais bianco",
+          "qty": 3
+        },
+        {
+          "name": "Chicco di mais giallo",
+          "qty": 2
+        },
+        {
+          "name": "Chicco di mais nero",
+          "qty": 2
+        },
+        {
+          "name": "Chicco di mais rosso",
+          "qty": 3
+        },
+        {
+          "name": "Dio del mais rinato",
+          "qty": 1
+        },
+        {
+          "name": "Germoglio dal cenote",
+          "qty": 2
+        },
+        {
+          "name": "Ix Chel",
+          "qty": 1
+        },
+        {
+          "name": "Ixquic, madre dei gemelli",
+          "qty": 2
+        },
+        {
+          "name": "Milpa sacra",
+          "qty": 2
+        },
+        {
+          "name": "Promessa dell'oltretomba",
+          "qty": 1
+        },
+        {
+          "name": "Quattro colori del mais",
+          "qty": 1
+        },
+        {
+          "name": "Resurrezione del Sacerdote",
+          "qty": 1
+        },
+        {
+          "name": "Ritorno Infame",
+          "qty": 1
+        },
+        {
+          "name": "Rituale dei Guardiani",
+          "qty": 1
+        },
+        {
+          "name": "Rituale Sepolcrale",
+          "qty": 1
+        },
+        {
+          "name": "Sacrificio della Fertilità",
+          "qty": 3
+        },
+        {
+          "name": "Semina nella cenere",
+          "qty": 2
+        },
+        {
+          "name": "Seminatore della milpa",
+          "qty": 3
+        },
+        {
+          "name": "Spirito dei Sepolti",
+          "qty": 2
+        },
+        {
+          "name": "Sussurro degli Antenati",
+          "qty": 2
+        },
+        {
+          "name": "Tessitrice di Ix Chel",
+          "qty": 2
+        },
+        {
+          "name": "Xibalba",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_09_1",
+      "religion": "Mitologia Greca",
+      "name": "GRE 1 - Persefone fra due mondi",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ade",
+          "qty": 1
+        },
+        {
+          "name": "Aratore di Eleusi",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Demetra",
+          "qty": 1
+        },
+        {
+          "name": "Ecate dei crocevia",
+          "qty": 3
+        },
+        {
+          "name": "Fiaccole di Ecate",
+          "qty": 2
+        },
+        {
+          "name": "Hermes Psicopompo",
+          "qty": 2
+        },
+        {
+          "name": "Meditazione",
+          "qty": 1
+        },
+        {
+          "name": "Mesi senza raccolto",
+          "qty": 1
+        },
+        {
+          "name": "Ospitalità di Celeo",
+          "qty": 2
+        },
+        {
+          "name": "Patto dell’oltretomba",
+          "qty": 1
+        },
+        {
+          "name": "Persefone",
+          "qty": 3
+        },
+        {
+          "name": "Portatore delle fiaccole",
+          "qty": 2
+        },
+        {
+          "name": "Primavera a Eleusi",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca di Demetra",
+          "qty": 3
+        },
+        {
+          "name": "Ritorno di Kore",
+          "qty": 1
+        },
+        {
+          "name": "Sacerdotessa di Eleusi",
+          "qty": 3
+        },
+        {
+          "name": "Seme di melagrana",
+          "qty": 3
+        },
+        {
+          "name": "Seminatrice di Eleusi",
+          "qty": 2
+        },
+        {
+          "name": "Solco fertile",
+          "qty": 2
+        },
+        {
+          "name": "Telesterion di Eleusi",
+          "qty": 1
+        },
+        {
+          "name": "Terra sterile",
+          "qty": 2
+        },
+        {
+          "name": "Trittolemo",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_09_2",
+      "religion": "Mitologia Greca",
+      "name": "GRE 2 - Castore e Polluce",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Argo, nave parlante",
+          "qty": 2
+        },
+        {
+          "name": "Atalanta di Argo",
+          "qty": 2
+        },
+        {
+          "name": "Cambio ai remi",
+          "qty": 2
+        },
+        {
+          "name": "Canto delle Sirene",
+          "qty": 1
+        },
+        {
+          "name": "Castore di Argo",
+          "qty": 3
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Eracle di Argo",
+          "qty": 1
+        },
+        {
+          "name": "Giasone di Argo",
+          "qty": 3
+        },
+        {
+          "name": "Medea di Colchide",
+          "qty": 1
+        },
+        {
+          "name": "Mozzo di Argo",
+          "qty": 3
+        },
+        {
+          "name": "Orfeo di Argo",
+          "qty": 2
+        },
+        {
+          "name": "Polluce di Argo",
+          "qty": 3
+        },
+        {
+          "name": "Rematore di Argo",
+          "qty": 2
+        },
+        {
+          "name": "Remo di frassino",
+          "qty": 2
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 2
+        },
+        {
+          "name": "Ritorno a Iolco",
+          "qty": 1
+        },
+        {
+          "name": "Rupi Simplegadi",
+          "qty": 2
+        },
+        {
+          "name": "Sonno del drago",
+          "qty": 2
+        },
+        {
+          "name": "Tifi, timoniere di Argo",
+          "qty": 2
+        },
+        {
+          "name": "Vedetta di Argo",
+          "qty": 2
+        },
+        {
+          "name": "Vello d’oro",
+          "qty": 1
+        },
+        {
+          "name": "Volo della colomba",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_09_3",
+      "religion": "Mitologia Greca",
+      "name": "GRE 3 - Il labirinto di Minosse",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ali di cera",
+          "qty": 2
+        },
+        {
+          "name": "Apprendista di Dedalo",
+          "qty": 2
+        },
+        {
+          "name": "Arianna",
+          "qty": 3
+        },
+        {
+          "name": "Ascia bipenne",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Crollo del Labirinto",
+          "qty": 1
+        },
+        {
+          "name": "Dedalo",
+          "qty": 3
+        },
+        {
+          "name": "Esploratore del Labirinto",
+          "qty": 3
+        },
+        {
+          "name": "Falsa uscita",
+          "qty": 2
+        },
+        {
+          "name": "Filo di Arianna",
+          "qty": 2
+        },
+        {
+          "name": "Fuga da Creta",
+          "qty": 1
+        },
+        {
+          "name": "Gomito del corridoio",
+          "qty": 2
+        },
+        {
+          "name": "Icaro",
+          "qty": 2
+        },
+        {
+          "name": "Labirinto di Cnosso",
+          "qty": 1
+        },
+        {
+          "name": "Minosse",
+          "qty": 1
+        },
+        {
+          "name": "Minotauro del Labirinto",
+          "qty": 1
+        },
+        {
+          "name": "Progetto di Dedalo",
+          "qty": 2
+        },
+        {
+          "name": "Ruggito nel Labirinto",
+          "qty": 1
+        },
+        {
+          "name": "Sentinella del Labirinto",
+          "qty": 2
+        },
+        {
+          "name": "Teseo",
+          "qty": 2
+        },
+        {
+          "name": "Tessitrice di Cnosso",
+          "qty": 3
+        },
+        {
+          "name": "Vicolo cieco",
+          "qty": 2
+        },
+        {
+          "name": "Zeus Olimpio",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_10_1",
+      "religion": "Shintoismo",
+      "name": "SHI 1 - Alba di Amaterasu",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Amaterasu",
+          "qty": 1
+        },
+        {
+          "name": "Ame no Tajikarao",
+          "qty": 3
+        },
+        {
+          "name": "Ame no Uzume",
+          "qty": 3
+        },
+        {
+          "name": "Campanelli suzu",
+          "qty": 3
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 2
+        },
+        {
+          "name": "Custode della grotta",
+          "qty": 2
+        },
+        {
+          "name": "Danza degli spiriti",
+          "qty": 1
+        },
+        {
+          "name": "Grotta celeste",
+          "qty": 3
+        },
+        {
+          "name": "Intagliatore di maschere",
+          "qty": 2
+        },
+        {
+          "name": "Ishikoridome",
+          "qty": 2
+        },
+        {
+          "name": "Kagura dei passi lievi",
+          "qty": 2
+        },
+        {
+          "name": "Kagura del ventaglio",
+          "qty": 2
+        },
+        {
+          "name": "Kagura dell’alba",
+          "qty": 2
+        },
+        {
+          "name": "Kagura delle campane",
+          "qty": 2
+        },
+        {
+          "name": "Maschera del Kagura",
+          "qty": 2
+        },
+        {
+          "name": "Miko del Kagura",
+          "qty": 2
+        },
+        {
+          "name": "Offerta al santuario",
+          "qty": 1
+        },
+        {
+          "name": "Omoikane",
+          "qty": 3
+        },
+        {
+          "name": "Ramo di sakaki",
+          "qty": 2
+        },
+        {
+          "name": "Risate degli innumerevoli kami",
+          "qty": 2
+        },
+        {
+          "name": "Suonatrice di kagura",
+          "qty": 3
+        },
+        {
+          "name": "Yata no Kagami",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_10_2",
+      "religion": "Shintoismo",
+      "name": "SHI 2 - Susanoo e le otto teste",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Ashinazuchi",
+          "qty": 3
+        },
+        {
+          "name": "Coda recisa",
+          "qty": 1
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Fabbro di Izumo",
+          "qty": 2
+        },
+        {
+          "name": "Fermentazione del riso",
+          "qty": 2
+        },
+        {
+          "name": "Giara di sake",
+          "qty": 3
+        },
+        {
+          "name": "Kusanagi",
+          "qty": 1
+        },
+        {
+          "name": "Kushinada-hime",
+          "qty": 3
+        },
+        {
+          "name": "Mastro del sake",
+          "qty": 3
+        },
+        {
+          "name": "Otto teste assopite",
+          "qty": 1
+        },
+        {
+          "name": "Otto tini di Izumo",
+          "qty": 3
+        },
+        {
+          "name": "Pettine di bambù",
+          "qty": 1
+        },
+        {
+          "name": "Pettine tra i capelli",
+          "qty": 1
+        },
+        {
+          "name": "Piena del fiume Hi",
+          "qty": 1
+        },
+        {
+          "name": "Raccoglitore di riso",
+          "qty": 2
+        },
+        {
+          "name": "Recinto degli otto varchi",
+          "qty": 2
+        },
+        {
+          "name": "Serpe del fiume Hi",
+          "qty": 2
+        },
+        {
+          "name": "Spada nella coda",
+          "qty": 2
+        },
+        {
+          "name": "Susanoo",
+          "qty": 1
+        },
+        {
+          "name": "Tenazuchi",
+          "qty": 2
+        },
+        {
+          "name": "Torpore del serpente",
+          "qty": 1
+        },
+        {
+          "name": "Vasaio di Izumo",
+          "qty": 2
+        },
+        {
+          "name": "Yamata no Orochi",
+          "qty": 1
+        },
+        {
+          "name": "Yasakani no Magatama",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_10_3",
+      "religion": "Shintoismo",
+      "name": "SHI 3 - Misogi del giudizio",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Assalto",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Corrente verso il mare",
+          "qty": 2
+        },
+        {
+          "name": "Corruzione",
+          "qty": 4
+        },
+        {
+          "name": "Custode del temizuya",
+          "qty": 3
+        },
+        {
+          "name": "Grande purificazione di fine anno",
+          "qty": 1
+        },
+        {
+          "name": "Inari",
+          "qty": 1
+        },
+        {
+          "name": "Izanagi",
+          "qty": 1
+        },
+        {
+          "name": "Izanami di Yomi",
+          "qty": 1
+        },
+        {
+          "name": "Katashiro di carta",
+          "qty": 1
+        },
+        {
+          "name": "Marea di impurità",
+          "qty": 1
+        },
+        {
+          "name": "Mestolo rituale",
+          "qty": 3
+        },
+        {
+          "name": "Misogi del mattino",
+          "qty": 2
+        },
+        {
+          "name": "Misogi della cascata",
+          "qty": 2
+        },
+        {
+          "name": "Pietra all’ingresso di Yomi",
+          "qty": 2
+        },
+        {
+          "name": "Portatrice di sale",
+          "qty": 2
+        },
+        {
+          "name": "Purificazione dell'anima",
+          "qty": 1
+        },
+        {
+          "name": "Sacerdote del grande harae",
+          "qty": 3
+        },
+        {
+          "name": "Santuario sul torrente",
+          "qty": 3
+        },
+        {
+          "name": "Seoritsuhime",
+          "qty": 3
+        },
+        {
+          "name": "Tsukuyomi",
+          "qty": 1
+        },
+        {
+          "name": "Vilipendio",
+          "qty": 1
+        },
+        {
+          "name": "Volpe bianca di Inari",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "id": "hw847_11_1",
+      "religion": "Mitologia Mesopotamica",
+      "name": "MES 1 - Sette porte di Ganzer",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Collana di lapislazzuli",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Corona della steppa",
+          "qty": 3
+        },
+        {
+          "name": "Custode dei paramenti",
+          "qty": 2
+        },
+        {
+          "name": "Dumuzi",
+          "qty": 2
+        },
+        {
+          "name": "Enki",
+          "qty": 1
+        },
+        {
+          "name": "Ereshkigal",
+          "qty": 1
+        },
+        {
+          "name": "Galla inseguitore",
+          "qty": 2
+        },
+        {
+          "name": "Geshtinanna",
+          "qty": 1
+        },
+        {
+          "name": "Inanna",
+          "qty": 1
+        },
+        {
+          "name": "La legge del Kur",
+          "qty": 1
+        },
+        {
+          "name": "Neti, custode delle porte",
+          "qty": 3
+        },
+        {
+          "name": "Ninshubur",
+          "qty": 2
+        },
+        {
+          "name": "Palazzo di Ganzer",
+          "qty": 1
+        },
+        {
+          "name": "Prima Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Quarta Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Quinta Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 1
+        },
+        {
+          "name": "Risalita di Inanna",
+          "qty": 1
+        },
+        {
+          "name": "Seconda Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Servitore di Uruk",
+          "qty": 3
+        },
+        {
+          "name": "Sesta Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Settima Porta del Kur",
+          "qty": 1
+        },
+        {
+          "name": "Sigillo cilindrico",
+          "qty": 1
+        },
+        {
+          "name": "Terza Porta del Kur",
+          "qty": 2
+        },
+        {
+          "name": "Verga e corda",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_11_2",
+      "religion": "Mitologia Mesopotamica",
+      "name": "MES 2 - Gilgamesh ed Enkidu",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Abbattimento dei cedri",
+          "qty": 1
+        },
+        {
+          "name": "Ascia dei cedri",
+          "qty": 3
+        },
+        {
+          "name": "Barcaiolo Urshanabi",
+          "qty": 2
+        },
+        {
+          "name": "Boscaiolo dei cedri",
+          "qty": 2
+        },
+        {
+          "name": "Cacciatore delle steppe",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Enkidu",
+          "qty": 3
+        },
+        {
+          "name": "Gilgamesh",
+          "qty": 1
+        },
+        {
+          "name": "Humbaba",
+          "qty": 1
+        },
+        {
+          "name": "Meditazione",
+          "qty": 1
+        },
+        {
+          "name": "Mura di Uruk",
+          "qty": 2
+        },
+        {
+          "name": "Muratore di Uruk",
+          "qty": 2
+        },
+        {
+          "name": "Ninsun",
+          "qty": 3
+        },
+        {
+          "name": "Pali da traghetto",
+          "qty": 2
+        },
+        {
+          "name": "Pane e birra",
+          "qty": 2
+        },
+        {
+          "name": "Patto dei compagni",
+          "qty": 2
+        },
+        {
+          "name": "Pianta della giovinezza",
+          "qty": 1
+        },
+        {
+          "name": "Ruggito nella foresta",
+          "qty": 1
+        },
+        {
+          "name": "Shamash",
+          "qty": 1
+        },
+        {
+          "name": "Shamhat",
+          "qty": 3
+        },
+        {
+          "name": "Siduri, la taverniera",
+          "qty": 2
+        },
+        {
+          "name": "Sogno della scure",
+          "qty": 2
+        },
+        {
+          "name": "Tredici venti di Shamash",
+          "qty": 1
+        },
+        {
+          "name": "Viaggio oltre le acque della morte",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_11_3",
+      "religion": "Mitologia Mesopotamica",
+      "name": "MES 3 - Diluvio di Eridu",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Adad, signore dei temporali",
+          "qty": 1
+        },
+        {
+          "name": "Adapa, saggio di Eridu",
+          "qty": 2
+        },
+        {
+          "name": "Apkallu delle sorgenti",
+          "qty": 3
+        },
+        {
+          "name": "Argilla bagnata",
+          "qty": 3
+        },
+        {
+          "name": "Barca del diluvio",
+          "qty": 1
+        },
+        {
+          "name": "Breccia nell’argine",
+          "qty": 2
+        },
+        {
+          "name": "Canale d’irrigazione",
+          "qty": 2
+        },
+        {
+          "name": "Chiusa di mattoni",
+          "qty": 2
+        },
+        {
+          "name": "Confluenza dei fiumi",
+          "qty": 2
+        },
+        {
+          "name": "Decreto sulla tavoletta",
+          "qty": 1
+        },
+        {
+          "name": "Diluvio di Shuruppak",
+          "qty": 1
+        },
+        {
+          "name": "Enki",
+          "qty": 1
+        },
+        {
+          "name": "Guardiano delle chiuse",
+          "qty": 3
+        },
+        {
+          "name": "Le acque primordiali",
+          "qty": 1
+        },
+        {
+          "name": "Piena dell’Eufrate",
+          "qty": 1
+        },
+        {
+          "name": "Portatore d’acqua",
+          "qty": 2
+        },
+        {
+          "name": "Scavatore di canali",
+          "qty": 2
+        },
+        {
+          "name": "Scriba delle piene",
+          "qty": 3
+        },
+        {
+          "name": "Siccità dei campi",
+          "qty": 1
+        },
+        {
+          "name": "Sigillo cilindrico",
+          "qty": 2
+        },
+        {
+          "name": "Tavoletta delle maree",
+          "qty": 2
+        },
+        {
+          "name": "Tempio di Eridu",
+          "qty": 1
+        },
+        {
+          "name": "Utnapishtim",
+          "qty": 2
+        },
+        {
+          "name": "Vasaia di Eridu",
+          "qty": 3
+        },
+        {
+          "name": "Vaso dell’Abzu",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_12_1",
+      "religion": "Induismo",
+      "name": "IND 1 - Nettare degli immortali",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Asura della corda",
+          "qty": 3
+        },
+        {
+          "name": "Asura della riva occidentale",
+          "qty": 3
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Deva della corda",
+          "qty": 3
+        },
+        {
+          "name": "Deva della riva orientale",
+          "qty": 4
+        },
+        {
+          "name": "Dhanvantari",
+          "qty": 2
+        },
+        {
+          "name": "Distribuzione dell’amrita",
+          "qty": 1
+        },
+        {
+          "name": "Gemma Kaustubha",
+          "qty": 1
+        },
+        {
+          "name": "Il medico degli dèi",
+          "qty": 1
+        },
+        {
+          "name": "Il prezzo dell'immortalità",
+          "qty": 1
+        },
+        {
+          "name": "Inganno di Mohini",
+          "qty": 1
+        },
+        {
+          "name": "Kurma, sostegno del monte",
+          "qty": 2
+        },
+        {
+          "name": "Mohini",
+          "qty": 2
+        },
+        {
+          "name": "Monte Mandara",
+          "qty": 2
+        },
+        {
+          "name": "Oceano di latte",
+          "qty": 1
+        },
+        {
+          "name": "Patto degli avversari",
+          "qty": 2
+        },
+        {
+          "name": "Shiva, gola blu",
+          "qty": 1
+        },
+        {
+          "name": "Tiro della corda",
+          "qty": 2
+        },
+        {
+          "name": "Vaso di amrita",
+          "qty": 3
+        },
+        {
+          "name": "Vasuki",
+          "qty": 3
+        },
+        {
+          "name": "Veleno Halahala",
+          "qty": 2
+        },
+        {
+          "name": "Vishnu",
+          "qty": 1
+        },
+        {
+          "name": "Vortice del Mandara",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "hw847_12_2",
+      "religion": "Induismo",
+      "name": "IND 2 - Il ponte di Hanuman",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Anello di Rama",
+          "qty": 2
+        },
+        {
+          "name": "Angada, principe Vanara",
+          "qty": 3
+        },
+        {
+          "name": "Arciere di Ayodhya",
+          "qty": 2
+        },
+        {
+          "name": "Arco di Rama",
+          "qty": 1
+        },
+        {
+          "name": "Assedio di Lanka",
+          "qty": 1
+        },
+        {
+          "name": "Balzo sull’oceano",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 4
+        },
+        {
+          "name": "Consiglio di Jambavan",
+          "qty": 2
+        },
+        {
+          "name": "Erba Sanjivani",
+          "qty": 1
+        },
+        {
+          "name": "Esploratore Vanara",
+          "qty": 3
+        },
+        {
+          "name": "Freccia infallibile",
+          "qty": 2
+        },
+        {
+          "name": "Hanuman, eroe Vanara",
+          "qty": 1
+        },
+        {
+          "name": "Incendio di Lanka",
+          "qty": 1
+        },
+        {
+          "name": "Jambavan",
+          "qty": 2
+        },
+        {
+          "name": "Lakshmana",
+          "qty": 2
+        },
+        {
+          "name": "Nala, architetto Vanara",
+          "qty": 3
+        },
+        {
+          "name": "Pietra del ponte",
+          "qty": 3
+        },
+        {
+          "name": "Ponte verso Lanka",
+          "qty": 2
+        },
+        {
+          "name": "Portatore di pietre Vanara",
+          "qty": 2
+        },
+        {
+          "name": "Rama",
+          "qty": 1
+        },
+        {
+          "name": "Ricerca Archeologica",
+          "qty": 1
+        },
+        {
+          "name": "Ritorno ad Ayodhya",
+          "qty": 1
+        },
+        {
+          "name": "Sita",
+          "qty": 2
+        },
+        {
+          "name": "Sugriva, re Vanara",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "hw847_12_3",
+      "religion": "Induismo",
+      "name": "IND 3 - I cinque Pandava",
+      "allow_over_45": true,
+      "cards": [
+        {
+          "name": "Abhimanyu",
+          "qty": 2
+        },
+        {
+          "name": "Anni di esilio",
+          "qty": 2
+        },
+        {
+          "name": "Araldo dei Pandava",
+          "qty": 3
+        },
+        {
+          "name": "Arjuna, fratello Pandava",
+          "qty": 1
+        },
+        {
+          "name": "Bhima, fratello Pandava",
+          "qty": 2
+        },
+        {
+          "name": "Concentrazione",
+          "qty": 3
+        },
+        {
+          "name": "Consiglio sul carro",
+          "qty": 2
+        },
+        {
+          "name": "Dadi di Shakuni",
+          "qty": 2
+        },
+        {
+          "name": "Draupadi",
+          "qty": 2
+        },
+        {
+          "name": "Duello delle mazze",
+          "qty": 1
+        },
+        {
+          "name": "Formazione a ruota",
+          "qty": 1
+        },
+        {
+          "name": "Gandiva",
+          "qty": 1
+        },
+        {
+          "name": "Giuramento dei cinque fratelli",
+          "qty": 1
+        },
+        {
+          "name": "Krishna, auriga di Arjuna",
+          "qty": 1
+        },
+        {
+          "name": "Kunti",
+          "qty": 3
+        },
+        {
+          "name": "Mazza di Bhima",
+          "qty": 2
+        },
+        {
+          "name": "Meditazione",
+          "qty": 1
+        },
+        {
+          "name": "Nakula, fratello Pandava",
+          "qty": 3
+        },
+        {
+          "name": "Palazzo di Indraprastha",
+          "qty": 1
+        },
+        {
+          "name": "Partita a dadi",
+          "qty": 2
+        },
+        {
+          "name": "Richiamo della conchiglia",
+          "qty": 2
+        },
+        {
+          "name": "Sahadeva, fratello Pandava",
+          "qty": 3
+        },
+        {
+          "name": "Scudiero di Indraprastha",
+          "qty": 2
+        },
+        {
+          "name": "Yudhishthira, fratello Pandava",
+          "qty": 2
+        }
+      ]
+    }
+  ]
+}

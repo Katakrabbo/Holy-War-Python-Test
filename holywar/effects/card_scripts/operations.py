@@ -43,7 +43,11 @@ def dispatch(engine, event, actor, value=None, **data):
     u = data.get("card") or data.get("saint")
     key = "listen:" + event
     pending = []
-    for side in (actor, 1 - actor):
+    # Setup events and continuous modifiers are local to the acting side.
+    preparing = state.phase == "preparation"
+    if preparing and event in {"on_opponent_saint_enters_field", "both_drawn"}:
+        return value
+    for side in ((actor,) if preparing else (actor, 1 - actor)):
         listeners = active(engine, side)
         listeners += [
             v for v in state.flags.get("lingering", []) if v in state.players[side].excommunicated
@@ -83,7 +87,8 @@ def dispatch(engine, event, actor, value=None, **data):
             continue
         stack.add(token)
         try:
-            result = fn(ctx, value)
+            with engine.achievements.effect(engine, side, uid):
+                result = fn(ctx, value)
             if result is not None:
                 value = result
         finally:
@@ -225,10 +230,16 @@ class Effect:
 
     def pool(self, zones, pattern=None):
         """Lower case is controller, upper case opponent. s=both ranks, f=entire field."""
+        preparing = self.e.state.phase == "preparation"
+        if preparing and self.i != self.e.state.active_player:
+            return []
         if not isinstance(zones, str):
-            return [u for u in zones if self.iscard(u, pattern)]
+            return [u for u in zones if self.iscard(u, pattern)
+                    and (not preparing or self.owner(u) == self.i)]
         out = []
         for z in zones:
+            if preparing and z.isupper():
+                continue
             p = self.q if z.isupper() else self.p
             items = {
                 "a": p.attack,
@@ -283,7 +294,7 @@ class Effect:
         ]
         if not options:
             return None
-        if optional and not self.ask("Vuoi scegliere una carta?"):
+        if optional and not self.ask(f"Vuoi attivare l’effetto di {self.name(self.u)}?"):
             return None
         selected = self.flags.get("_runtime_selected_target")
         if selected in options:
@@ -356,6 +367,8 @@ class Effect:
         self.e.reduce_sin(self.i, n)
 
     def draw(self, n=1, other=False):
+        if other and self.e.state.phase == "preparation":
+            return 0
         return self.e.draw_cards(self.j if other else self.i, n)
 
     def inspire(self, n):
@@ -534,6 +547,11 @@ class Effect:
 
     def order(self, units, top=True):
         remaining = list(units)
+        choose_order = getattr(self.e, "choose_order", None)
+        if choose_order and len(remaining) > 1:
+            order = choose_order(self.i, self.u, remaining, top)
+            self.move_many(reversed(order) if top else order, "top" if top else "bottom")
+            return
         order = []
         while remaining:
             u = self.pick(remaining, prompt="Scegli la prossima carta in ordine di pescata")
@@ -854,6 +872,8 @@ def respond(engine, event, side, card, **data):
     """Offer reactions to cards in hand and active permanents, in controller order."""
     from holywar.effects.runtime import runtime_cards
 
+    if engine.state.phase == "preparation":
+        return False
     turn = engine.state.flags.setdefault("rule_turn", {})
     previous = turn.pop("cancelled", False)
     try:
@@ -864,7 +884,8 @@ def respond(engine, event, side, card, **data):
             if handler:
                 ctx = Effect(engine, side, uid, 1 - side, event, dict(card=card, **data))
                 if not ctx.disabled(uid):
-                    handler(ctx, None)
+                    with engine.achievements.effect(engine, side, uid):
+                        handler(ctx, None)
                 if turn.get("cancelled"):
                     return True
         return False
@@ -876,6 +897,8 @@ def update_auras(engine):
     flags = engine.state.flags
     bonuses = flags.setdefault("persistent_faith", {})
     for i in range(2):
+        if engine.state.phase == "preparation" and i != engine.state.active_player:
+            continue
         for u in engine.all_saints_on_field(i):
             value = dispatch(engine, "aura", i, 0, card=u)
             delta = value - bonuses.get(u, 0)

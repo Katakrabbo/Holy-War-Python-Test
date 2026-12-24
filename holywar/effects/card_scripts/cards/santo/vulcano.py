@@ -3,11 +3,17 @@ from __future__ import annotations
 CARD_NAME = "Vulcano"
 
 SCRIPT = {
+    "play_cost_fixed": 9,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "scripted",
     "activate_once_per_turn": True,
-    "can_play_from_hand": False,
+    "play_requirements": {
+        "controller_has_cards": {
+            "owner": "me", "zone": "graveyard", "min_count": 3,
+            "card_filter": {"card_type_in": ["artefatto", "edificio"]},
+        }
+    },
     "activate_targeting": "board_card",
     "triggered_effects": [],
     "on_play_actions": [],

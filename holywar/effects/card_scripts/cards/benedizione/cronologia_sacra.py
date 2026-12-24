@@ -22,7 +22,7 @@ SCRIPT = {
         {
             "effect": {
                 "action": "draw_cards",
-                "amount": 5,
+                "amount": 6,
             },
         },
     ],

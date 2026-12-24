@@ -130,7 +130,9 @@ def validate_play_constraints(
     if ctype in SAINT_TYPES:
         if _norm(runtime_cards.get_play_owner(card.effect_name)) in {"opponent", "enemy", "other"}:
             place_owner_idx = 1 - player_idx
-        if ctype == "santo" and _has_invert_saint_summon_aura(engine):
+        if engine.state.phase == "preparation" and place_owner_idx != player_idx:
+            return False, "Campo avversario protetto durante la preparazione.", place_owner_idx, zone, slot
+        if engine.state.phase != "preparation" and ctype == "santo" and _has_invert_saint_summon_aura(engine):
             place_owner_idx = 1 - place_owner_idx
         zone, slot = engine._parse_zone_target(target)
         if zone not in {"attack", "defense"}:
@@ -226,6 +228,8 @@ def _collect_requirement_cards(engine: "GameEngine", owner_idx: int, requirement
     else:
         owners = [owner_idx]
 
+    if engine.state.phase == "preparation":
+        owners = [idx for idx in owners if idx == owner_idx]
     zones = list(requirement.get("zones", []) or [])
     if not zones:
         zones = [str(requirement.get("zone", "field"))]
@@ -417,6 +421,8 @@ def calculate_play_cost(engine: "GameEngine", player_idx: int, hand_index: int, 
     double_turns = engine.state.flags.get("double_cost_turns", {"0": 0, "1": 0})
     if int(double_turns.get(str(player_idx), 0)) > 0:
         cost *= 2
+    if engine.state.phase == "preparation":
+        return max(0, dispatch(engine, "cost", player_idx, cost, card=card.uid))
     opponent = engine.state.players[1 - player_idx]
     enemy_field_uids = [uid for uid in opponent.attack + opponent.defense + opponent.artifacts if uid]
     if opponent.building:

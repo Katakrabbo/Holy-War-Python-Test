@@ -9,7 +9,7 @@ SCRIPT = {
     "play_targeting": "none",
     "triggered_effects": [],
     "on_play_actions": [
-        {"effect": {"action": "remove_sin", "amount": 2, "target_player": "me"}},
-        {"effect": {"action": "inflict_sin", "amount": 2, "target_player": "opponent"}},
+        {"effect": {"action": "remove_sin", "amount": 3, "target_player": "me"}},
+        {"effect": {"action": "inflict_sin", "amount": 3, "target_player": "opponent"}},
     ],
 }

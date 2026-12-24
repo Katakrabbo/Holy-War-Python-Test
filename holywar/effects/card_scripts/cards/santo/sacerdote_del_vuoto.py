@@ -4,6 +4,7 @@ CARD_NAME = """Sacerdote del Vuoto"""
 
 SCRIPT = {
     "on_play_mode": "noop",
+    "optional_enter": True,
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",
     "triggered_effects": [
@@ -21,7 +22,7 @@ SCRIPT = {
                 "zone": "excommunicated",
                 "owner": "me",
             },
-            "effect": {"action": "choose_targets", "min_targets": 0, "max_targets": 1},
+            "effect": {"action": "choose_targets", "min_targets": 1, "max_targets": 1},
         },
         {
             "target": {

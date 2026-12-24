@@ -238,9 +238,13 @@ dialog#catalogue[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);
 .board .battlefield:is(.own-innate,.rival-innate) {
   box-shadow:inset 0 42px 65px -24px var(--aura-top,transparent),inset 0 -42px 65px -24px var(--aura-bottom,transparent);
 }
-.innate-seals {display:flex;position:absolute;right:12px;gap:4px;z-index:16}
-.innate-seals.own {top:calc(50% - 10px)}
-.innate-seals.rival {top:calc(50% - 10px);right:60px}
+.board .support-grid {position:relative}
+.board .support-grid > .innate-seals {
+  position:absolute;left:50%;transform:translateX(-50%);z-index:16;
+  display:flex;justify-content:center;gap:4px;width:max-content;height:auto;
+}
+.innate-seals.rival {top:10px}
+.innate-seals.own {bottom:10px}
 .board .innate-seals button {width:31px;height:31px;padding:1px;border-radius:50%!important;color:var(--gold-2)!important;box-shadow:0 0 12px var(--gold)!important;cursor:pointer}
 .innate-seals svg {width:100%;height:100%}
 .summon-prompt {position:absolute;top:50%;left:45%;transform:translate(-50%,-50%);z-index:24;background:var(--bg);color:var(--gold-2);border:1px solid var(--gold);padding:6px 14px;border-radius:6px;font-size:14px;white-space:nowrap}

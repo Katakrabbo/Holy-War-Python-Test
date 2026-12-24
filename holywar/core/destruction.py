@@ -237,12 +237,13 @@ def destroy_saint_by_uid(
         # Note: the "excommunicate_card_from_graveyard" mode is intentionally checked after the token sacrifice mode, so that if a card has both modes it will try to sacrifice a token first before excommunicating from the graveyard.
         if survival_mode == "excommunicate_card_from_graveyard":
             rescue_names = {_norm(name) for name in runtime_cards.get_battle_survival_names(inst.effect_name)}
-            rescue_uid = None
-            for g_uid in list(board_player.graveyard):
-                g_name = _norm(engine.state.instances[g_uid].definition.name)
-                if g_name in rescue_names:
-                    rescue_uid = g_uid
-                    break
+            choices = [g for g in board_player.graveyard
+                       if _norm(engine.state.instances[g].definition.name) in rescue_names]
+            rescue_uid = choices[0] if choices else None
+            choose = engine.choose_battle_survival_from_graveyard
+            if choices and callable(choose):
+                selected = choose(board_owner_idx, uid, choices)
+                rescue_uid = selected if selected in choices and selected in board_player.graveyard else None
             # If a valid card is found in the graveyard, excommunicate it to prevent the destruction of the saint, restore the saint's faith as needed, and promote any defense slots if applicable. This allows the card to survive the battle by excommunicating a specific card from the graveyard, while also applying any relevant effects such as restoring faith or adjusting the board state based on the excommunication.
             if rescue_uid is not None:
                 board_player.graveyard.remove(rescue_uid)

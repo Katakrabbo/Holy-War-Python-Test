@@ -14,7 +14,7 @@ SCRIPT = {
             "target": {"type": "source_card"},
             "effect": {
                 "action": "increase_faith",
-                "amount": 4
+                "amount": 6
             },
         }
     ],

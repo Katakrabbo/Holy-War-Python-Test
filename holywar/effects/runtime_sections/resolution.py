@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from holywar.core import state
+from holywar.core.achievements import track_sequence
 from holywar.core.state import MAX_HAND, CardInstance
 from holywar.effects.card_scripts_loader import iter_card_scripts
 from holywar.scripting_api import RuleEventContext
@@ -374,6 +375,16 @@ class RuntimeResolutionMixin:
             prepared.append(action)
         return prepared
 
+    @staticmethod
+    def _take_pending_choice(flags):
+        # Keep each simultaneous trigger's choices and continuation together.
+        return {key: flags.pop(key) for key in list(flags)
+                if key != "_runtime_choice_queue" and key.startswith((
+                    "_runtime_choice_", "_runtime_trigger_", "_runtime_resume_",
+                    "_runtime_waiting_for_reveal", "_runtime_pending_mode",
+                    "_runtime_reveal_card", "_runtime_redraw_event_card",
+                    "_runtime_action_index_resume", "_runtime_selected_"))}
+
     def _apply_sequence_step(self, engine, owner_idx, source_uid, targets, effect, mode, index):
         """Keep a summoning effect suspended until its summoned card finishes entering."""
         flags = engine.state.flags
@@ -381,7 +392,7 @@ class RuntimeResolutionMixin:
                                                   "_runtime_selected_option")}
         flags.pop("_runtime_resume_source", None)
         self._apply_effect(engine, owner_idx, source_uid, targets, effect)
-        if (flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_pending_mode") == "enter"
+        if (flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_pending_mode") in ("enter", "trigger_action")
                 and flags.get("_runtime_resume_source") not in (None, source_uid)):
             parent.update(_runtime_pending_mode=mode, _runtime_resume_owner=str(owner_idx),
                           _runtime_resume_source=source_uid, _runtime_action_index_resume=str(index + 1))
@@ -391,6 +402,7 @@ class RuntimeResolutionMixin:
             flags["_runtime_pending_mode"] = mode
         return False
 
+    @track_sequence
     def _run_play_actions(
         self,
         engine: GameEngine,
@@ -567,6 +579,7 @@ class RuntimeResolutionMixin:
         return "Nessun effetto scriptato."
 
     # This method executes the on-activate actions defined in a card's script when the card's effect is activated. It iterates through the list of actions, checks any conditions for each action, resolves targets, and applies effects accordingly. If at any point an action requires a player input or reveal that cannot be immediately resolved, it sets flags to indicate that it is waiting for a reveal and stores the current state of the resolution so that it can be resumed later when the necessary input is provided. This allows for complex interactions and timing during the activation of card effects.
+    @track_sequence
     def _run_activate_actions(
         self,
         engine: GameEngine,
@@ -769,7 +782,14 @@ class RuntimeResolutionMixin:
                 flags.pop("_runtime_copied_play_card", None)
                 flags.pop("_runtime_force_manual_selected_target", None)
 
-    # This method executes the on-enter actions defined in a card's script when the card enters the field. It iterates through the list of actions, checks any conditions for each action, resolves targets, and applies effects accordingly. If at any point an action requires a player input or reveal that cannot be immediately resolved, it sets flags to indicate that it is waiting for a reveal and stores the current state of the resolution so that it can be resumed later when the necessary input is provided. This allows for complex interactions and timing during the resolution of card effects when a card enters the field.
+        # Resolve simultaneous choices in event order before resuming the parent action.
+        while not flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_choice_queue"):
+            pending = flags["_runtime_choice_queue"].pop(0)
+            event_card = pending.get("_runtime_redraw_event_card")
+            if event_card and not any(event_card in player.hand for player in engine.state.players):
+                continue
+            flags.update(pending)
+            return
         if not flags.get("_runtime_waiting_for_reveal") and flags.get("_runtime_parents"):
             parent = flags["_runtime_parents"].pop()
             for key, value in parent.items():
@@ -778,7 +798,11 @@ class RuntimeResolutionMixin:
                 else:
                     flags[key] = value
             self.resume_pending_effect(engine)
+            if not flags.get("_runtime_waiting_for_reveal"):
+                flags.pop("_runtime_selected_target", None)
+                flags.pop("_runtime_selected_target_sequence", None)
 
+    @track_sequence
     def _run_enter_actions(
         self,
         engine: GameEngine,
@@ -804,6 +828,18 @@ class RuntimeResolutionMixin:
             ):
                 continue
             targets = self._resolve_targets(engine, owner_idx, action.target)
+            if i == 0 and not flags.get("_runtime_choice_ready"):
+                script = self.get_script(engine.state.instances[source_uid].effect_name)
+                if script and script.optional_enter:
+                    player = engine.state.players[owner_idx]
+                    if action.effect.action == "swap_attack_defense":
+                        if not any(player.attack) or not any(player.defense):
+                            return
+                    elif not targets:
+                        return
+                    ask = getattr(engine, "choose_effect", None)
+                    if ask and not ask(owner_idx, source_uid, "Vuoi attivare l’effetto di ingresso?", None):
+                        return
             self._log_script_action(engine, source_uid, action.effect, targets)
             if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "enter", i):
                 break
@@ -910,6 +946,8 @@ class RuntimeResolutionMixin:
                     # Resolve the controller's mandatory choice before applying
                     # sibling effects from this same trigger event.
                     return
+                flags = ctx.engine.state.flags
+                suspended = self._take_pending_choice(flags) if flags.get("_runtime_waiting_for_reveal") else {}
                 source_inst = ctx.engine.state.instances.get(_source)
                 source_name = source_inst.definition.name if source_inst is not None else _source
                 ctx.engine.state.log(f"{source_name} attiva il suo effetto.")
@@ -977,6 +1015,11 @@ class RuntimeResolutionMixin:
                                 else:
                                     self._apply_effect(ctx.engine, _owner, _source, follow_targets, follow_te.effect)
                 finally:
+                    if suspended:
+                        if flags.get("_runtime_waiting_for_reveal"):
+                            choice = self._take_pending_choice(flags)
+                            flags.setdefault("_runtime_choice_queue", []).append(choice)
+                        flags.update(suspended)
                     for key in context_keys:
                         if key in previous_context:
                             ctx.engine.state.flags[key] = previous_context[key]

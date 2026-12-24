@@ -156,6 +156,18 @@ class RuntimeEffectsBoardMixin:
                 defense_slot = next((i for i, uid in enumerate(player.defense) if uid is not None), None)
                 if attack_slot is None or defense_slot is None:
                     return True
+                choose = getattr(engine, "choose_effect", None)
+                if choose:
+                    for row, label in ((player.attack, "attacco"), (player.defense, "difesa")):
+                        options = [u for u in row if u]
+                        if len(options) > 1:
+                            selected = choose(owner_idx, source_uid, f"Scegli il Santo in {label} da scambiare.", options)
+                            if selected not in options:
+                                return True
+                            if row is player.attack:
+                                attack_slot = row.index(selected)
+                            else:
+                                defense_slot = row.index(selected)
                 player.attack[attack_slot], player.defense[defense_slot] = player.defense[defense_slot], player.attack[attack_slot]
                 return True
             if action == "swap_selected_attack_defense":

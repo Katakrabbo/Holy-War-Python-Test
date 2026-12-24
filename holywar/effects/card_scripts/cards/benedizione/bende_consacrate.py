@@ -35,7 +35,13 @@ def prevent_destruction(runtime, engine, prevented, *, uid, **context):
     tags = [tag for tag in inst.blessed if str(tag).startswith("bende_consacrate")]
     if not tags:
         return False
-    used_tag = tags[0]
+    choose = getattr(engine, "choose_effect", None)
+    for used_tag in tags:
+        card_uid = used_tag.partition(":")[2]
+        if not choose or not card_uid or choose(inst.owner, card_uid, f"Vuoi salvare {inst.definition.name}?", None):
+            break
+    else:
+        return False
     inst.blessed.remove(used_tag)
     if ":" in used_tag:
         source = engine.state.instances.get(used_tag.split(":", 1)[1].strip())
