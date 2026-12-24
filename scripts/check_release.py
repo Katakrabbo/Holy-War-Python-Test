@@ -36,8 +36,11 @@ def audit(folder, allowed, secrets, public=None):
         if path.is_dir():
             continue
         name = path.relative_to(folder).as_posix()
-        if name not in remaining or path.name.lower() == "eos.settings.json":
-            raise ValueError("File non autorizzato nel pacchetto")
+        if path.name.lower() == "eos.settings.json":
+            raise ValueError(f"File privato vietato nel pacchetto: {name}")
+
+        if name not in remaining:
+            raise ValueError(f"File non autorizzato nel pacchetto: {name}")
         remaining.remove(name)
         data = path.read_bytes()
         if name == client:
@@ -48,7 +51,10 @@ def audit(folder, allowed, secrets, public=None):
         if any(s in data for s in secrets) or PRIVATE.search(data) or PRIVATE.search(data.replace(b"\0", b"")):
             raise ValueError(f"Possibili dati privati in {name}")
     if remaining:
-        raise ValueError("Pacchetto incompleto, verificare public_files.txt")
+        raise ValueError(
+            "File mancanti nel pacchetto:\n" +
+            "\n".join(sorted(remaining))
+        )
 
 
 def audit_git(secrets):
