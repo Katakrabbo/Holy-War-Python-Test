@@ -37,7 +37,7 @@ function milestones(history) {
     const rank=tiers.filter(n=>value>=n).length;
     const earned=rank===tiers.length;
     const target=tiers[rank]??tiers.at(-1);
-    entries.push({name,record:value,description:text.replace("{}",target),value:Math.min(value,target),target,earned,rank,tiers,onlineOnly});
+    entries.push({name,record:value,template:text,description:text.replace("{}",target),value:Math.min(value,target),target,earned,rank,tiers,onlineOnly});
   }
   function quick(list,onlineOnly){
     const turns=list.map(g=>g.turns).filter(t=>Number.isInteger(t) && t>=0);
@@ -46,7 +46,7 @@ function milestones(history) {
     const level=steps.filter(t=>best!==null && best<t).length;
     add(onlineOnly?"Lampo in arena":"Prima dell’alba","Vinci in meno di "+(steps[level]??5)+" turni",level,[1,2,3,4,5],onlineOnly);
     entries.at(-1).record=best;
-    entries.at(-1).progress="Record · "+(best??"—")+" turni";
+    entries.at(-1).progress=(best??"—")+" turni";
   }
   add("Primo Duello","Concludi il primo duello",games.length);
   add("La prima corona","Vinci un duello",wins.length);
@@ -127,8 +127,8 @@ function milestones(history) {
     games.reduce((sum,g)=>sum+(g.whiteSummons||0),0),[10,25,50,100],"carte");
   challenge("Sopravvissuto","Vinci dopo aver subito almeno {} Peccato complessivi in un duello",
     winningMax("received"),[100,125,150,200],"Peccato");
-  challenge("Senza pietà","Vinci infliggendo almeno 30 Peccato nell’ultimo turno",
-    winningMax("lastTurnSin"),[30],"Peccato");
+  challenge("Senza pietà","Vinci infliggendo almeno {} Peccato nell’ultimo turno",
+    winningMax("lastTurnSin"),[30,45,70,100],"Peccato");
   return entries.map((m,id)=>({...m,id}));
 }
 // Paths in a 24×24 seal, indexed by the persistent achievement IDs.
@@ -257,12 +257,11 @@ function medalArt(id,rank,single){
   </svg>`;
 }
 
-function medalRecord(m, value=m.record){
-  if(value==null) return "Record · —";
-  if(m.id===29) return "Record · "+(ladder()[value-1]?.name||"Non classificato");
-  const unit=m.unit || ({25:"turni",30:"turni"})[m.id] || "";
-  const singular={carte:"carta",vittorie:"vittoria",turni:"turno",Santi:"Santo"};
-  return ("Record · "+value+" "+(value===1 ? singular[unit]||unit : unit)).trim();
+function medalDescription(m,rank){
+  const level=Math.max(0,rank-1);
+  if(m.id===25 || m.id===30) return "Vinci in meno di "+[25,20,15,10,5][level]+" turni";
+  if(m.id===29) return "Raggiungi "+(ladder()[m.tiers[level]-1]?.name.split(" ")[0]||"Bronzo");
+  return m.template.replace("{}",m.tiers[level]).replace("Vinci 1 volte","Vinci una volta");
 }
 function medalName(m){
   return m.name+(m.tiers.length>1 && m.rank?" · "+(m.tiers.length===5 && m.rank===5?"Diamante":medalGrades[m.rank]):"");
@@ -276,9 +275,25 @@ function displayMilestones(games) {
   pane.append(total);
   const grid = document.createElement("div");
   grid.className = "medal-grid";
-  const pvp = document.createElement("div");
-  pvp.className = "medal-grid";
-  for (const medal of medals) {
+  const status=$("#medal-status"), order=$("#medal-order"), search=$("#medal-search");
+  const empty=document.createElement("p");
+  empty.textContent="Nessun achievement trovato.";
+  pane.append(grid,empty);
+  function update(){
+    const query=search.value.trim().toLocaleLowerCase("it");
+    const visible=medals.filter(m=>{
+      if(status.value==="earned" && !m.rank || status.value==="locked" && m.rank) return false;
+      return !query || [m.name,m.description,...m.tiers.map((_,i)=>medalDescription(m,i+1))]
+        .some(text=>text.toLocaleLowerCase("it").includes(query));
+    });
+    const direction=order.value==="desc" ? -1 : 1;
+    visible.sort((a,b)=>direction*a.name.localeCompare(b.name,"it",{numeric:true}));
+    empty.hidden=visible.length>0;
+    grid.replaceChildren(...visible.map(section));
+  }
+  status.onchange=order.onchange=search.oninput=update;
+  update();
+  function section(medal){
     const item = document.createElement("section");
     item.className = medal.earned ? "earned" : "";
     const title = document.createElement("h3"), desc = document.createElement("p"), bar = document.createElement("progress");
@@ -302,18 +317,8 @@ function displayMilestones(games) {
     bar.value = medal.value;
     count.textContent = medal.earned ? (grade||"Ottenuta") : medal.progress || medal.value+" / "+medal.target;
     if(grade && !medal.earned) count.textContent=grade+" · "+count.textContent;
-    if(medal.unit){
-      const record=document.createElement("small");
-      record.className="medal-record";
-      record.textContent=medalRecord(medal);
-      count.append(record);
-    }
-    item.dataset.tip=[medalRecord(medal),item.dataset.tip].filter(Boolean).join(" · ");
+    item.dataset.tip=[seal.dataset.tip,item.dataset.tip].filter(Boolean).join("\n");
     item.append(title,desc,bar,count);
-    (medal.onlineOnly ? pvp : grid).append(item);
+    return item;
   }
-  const heading = document.createElement("h3");
-  heading.className = "pvp-heading";
-  heading.textContent = "PvP · Solo online";
-  pane.append(grid, heading, pvp);
 }

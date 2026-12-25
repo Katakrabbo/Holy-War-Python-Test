@@ -91,7 +91,7 @@ const profiles=(()=>{
     node.dataset.tier=String(rank);
     node.innerHTML=medalArt(id,rank,medal.tiers.length===1);
     const grade=rank ? (medal.tiers.length===1?"Ottenuta":medalGrades[rank]) : "Da sbloccare";
-    node.dataset.tip=medal.name+" · "+medalRecord(medal,record)+" · "+grade;
+    node.dataset.tip=medal.name+" · "+medalDescription(medal,rank)+" · "+grade;
     node.setAttribute("aria-label",node.dataset.tip);
     return node;
   }

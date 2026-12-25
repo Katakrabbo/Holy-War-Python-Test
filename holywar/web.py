@@ -20,6 +20,7 @@ from urllib.request import urlopen
 from holywar.ai.simple_ai import choose_action, choose_pending_effect, hidden_opponent_cards
 from holywar.multiplayer.rating import LADDER
 from holywar.app_paths import appdata_dir, bundled_data_dir, bundled_project_root, local_appdata_dir
+from holywar.ai import elite
 from holywar.core import card_play
 from holywar.core.engine import GameEngine, initial_match_flags
 from holywar.core.state import CardInstance, GameState, PlayerState
@@ -29,6 +30,7 @@ from holywar.data.deck_builder import (
     available_religions,
     delete_runtime_decks,
     export_runtime_decks,
+    get_runtime_premade,
     import_runtime_deck_documents,
     max_copies_for_crosses,
     register_premades_from_json,
@@ -64,6 +66,8 @@ class WebGameSession:
         self.ai_steps = 0
         self.chain_start_seq = 0
         self.chain_active = False
+        self._chain_shift = [False, False]
+        self._match_decks = (None, None)
         self._chain_enabled = [True, True]
         self._chain_auto = [False, False]
         self.chain_participants: list[int] = []
@@ -376,14 +380,33 @@ class WebGameSession:
             mode = str(payload.get("mode") or "ai").strip().lower()
             if mode not in {"ai", "local", "online"}:
                 raise ValueError("Modalita sconosciuta.")
-            self.mode = mode
+            choice = payload.get("ai_deck_mode")
+            if choice is not None and (mode != "ai" or online_decks is not None
+                                       or choice not in ("random", "manual", "elite")):
+                raise ValueError("Selezione del mazzo IA non valida.")
             if online_decks is not None:
                 p1_deck = p2_deck = None
                 religions = (online_decks[0]["religion"], online_decks[1]["religion"])
             else:
                 p1_deck = self._resolve_deck_id(payload.get("player_deck"), DEFAULT_PLAYER_DECK)
-                p2_deck = self._resolve_deck_id(payload.get("opponent_deck"), DEFAULT_AI_DECK, offset=1)
-                religions = (self._deck_religion(p1_deck), self._deck_religion(p2_deck))
+                if choice == "elite":
+                    # Use the engine's per-match configs without registering either deck.
+                    player = get_runtime_premade(p1_deck)
+                    if player is None:
+                        raise ValueError("Mazzo del giocatore non disponibile.")
+                    opponent = elite.random_opponent()
+                    online_decks = (player, opponent)
+                    religions = (player["religion"], opponent["religion"])
+                    p1_deck = p2_deck = None
+                else:
+                    requested = payload.get("opponent_deck")
+                    if choice == "random":
+                        requested = random.choice(available_premade_decks())[0]
+                    if choice == "manual" and not get_runtime_premade(str(requested)):
+                        raise ValueError("Scegli un mazzo disponibile nella tua libreria.")
+                    p2_deck = self._resolve_deck_id(requested, DEFAULT_AI_DECK, offset=1)
+                    religions = (self._deck_religion(p1_deck), self._deck_religion(p2_deck))
+            self.mode = mode
             p1_name = str(payload.get("player_name") or "Pellegrino").strip() or "Pellegrino"
             default_p2_name = "Custode" if mode == "ai" else "Giocatore 2"
             p2_name = str(payload.get("opponent_name") or default_p2_name).strip() or default_p2_name
@@ -398,9 +421,11 @@ class WebGameSession:
                 p2_premade_deck_id=p2_deck,
                 seed=self.seed,
             )
+            self._match_decks = online_decks or (get_runtime_premade(p1_deck), get_runtime_premade(p2_deck))
             self.religions = religions
             self.rng = random.Random(self.seed)
             self.match_id = uuid.uuid4().hex
+            self._chain_shift = [False, False]
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [bool(payload.get("chain_enabled", True)), True]
@@ -563,7 +588,9 @@ class WebGameSession:
             self.mode = mode
             self.religions = ("", "")
             self.rng = random.Random(self.seed)
+            self._match_decks = (None, None)
             self.match_id = uuid.uuid4().hex
+            self._chain_shift = [False, False]
             self.ai_steps = 0
             self.chain_active = False
             self._chain_enabled = [bool(payload.get("chain_enabled", self.chain_enabled))] * 2
@@ -1450,6 +1477,8 @@ class WebGameSession:
                 allowed, reason = runtime_cards.can_play(self.engine, player_idx, uid, None)
                 if not allowed and ("condizioni attuali" in str(reason) or "impedisce questa attivazione" in str(reason)):
                     continue
+                if self._chain_shift[player_idx] and not allowed and not str(reason).startswith("Devi selezionare"):
+                    continue
                 if self._chain_auto[player_idx] and not allowed and str(reason).startswith("Nessun bersaglio valido"):
                     continue
                 indexes.append(index)
@@ -1485,7 +1514,7 @@ class WebGameSession:
         turn_owner = int(self.engine.state.active_player)
         participants = [
             player_idx for player_idx in (turn_owner, 1 - turn_owner)
-            if self._chain_enabled[player_idx] and self._quick_hand_indexes(player_idx)
+            if (self._chain_enabled[player_idx] or self._chain_shift[player_idx]) and self._quick_hand_indexes(player_idx)
         ]
         if not participants:
             return
@@ -1499,7 +1528,7 @@ class WebGameSession:
         self.chain_pass_count = 0
         self.chain_participants = [
             idx for idx in (1 - actor, actor)
-            if self._chain_enabled[idx] and self._quick_hand_indexes(idx)
+            if (self._chain_enabled[idx] or self._chain_shift[idx]) and self._quick_hand_indexes(idx)
         ]
         self.chain_active = bool(self.chain_participants)
         if self.chain_active:
@@ -1618,8 +1647,13 @@ class WebGameSession:
                     event for event in self.engine.table_events[-40:]
                     if not hide_opponent_field or event["actor"] == viewer_idx
                 ],
+                "duration_seconds": self.engine.achievements.finish() if state.winner is not None else None,
+                "own_deck": self._match_decks[viewer_idx] if state.winner is not None and not spectator else None,
                 "records": [
                     dict(row, opponentTurn=state.active_player != seat,
+                         drawn=self.engine.draw_counts[seat]["deck"],
+                         maxTurnSin=max((amount for (_, actor), amount in self.engine.achievements.turn_sin.items()
+                                         if actor == seat), default=0),
                          lastTurnSin=self.engine.achievements.turn_sin.get((state.turn_number, seat), 0),
                          finalExcommunicated=len(player.excommunicated),
                          finalGraveyard=len(player.graveyard), finalDeck=len(player.deck))
@@ -1677,6 +1711,15 @@ class WebGameSession:
                 return {"ok": False, "message": "Partita non inizializzata."}
             state = self.engine.state
             kind = str(payload.get("type") or "").strip().lower()
+            if kind == "chain_shift":
+                # Local priority may have changed between keydown and keyup.
+                seat = network_actor_idx if network_actor_idx is not None else (
+                    payload.get("seat") if self.mode == "local" else 0
+                )
+                if payload.get("match_id") != self.match_id or seat not in (0, 1):
+                    return {"ok": False, "message": "Partita o giocatore non valido."}
+                self._chain_shift[seat] = bool(payload.get("held")) and not self._chain_enabled[seat]
+                return {"ok": True}
             if kind == "set_chain":
                 setting_actor = network_actor_idx if network_actor_idx is not None else (
                     (self.chain_priority_idx if self.chain_active else state.active_player)
@@ -1685,6 +1728,7 @@ class WebGameSession:
                 if setting_actor not in {0, 1}:
                     return self.snapshot(ok=False, message="Identita giocatore non valida.")
                 enabled = bool(payload.get("enabled"))
+                self._chain_shift[setting_actor] = False
                 self._chain_enabled[setting_actor] = enabled
                 self._chain_auto[setting_actor] = bool(payload.get("auto", False))
                 status = "attivata" if enabled else "disattivata"
@@ -1830,6 +1874,11 @@ class WebGameSession:
             self.engine.start_turn()
             state = self.engine.state
             if state.flags.get("runtime_state", {}).get("phase") != "setup":
+                if any(self._chain_shift) and state.winner is None:
+                    if self._runtime_decision() is not None:
+                        self.post_runtime_chain_actor = state.active_player
+                    else:
+                        self._start_chain(state.active_player)
                 return
             if state.turn_number == 1 and state.coin_toss_winner in (0, 1):
                 self._finish_turn_transition()
@@ -1860,7 +1909,7 @@ class WebGameSession:
                 result = choose_action(self.engine, 1, self.rng)
                 if self.engine.state.active_player != 1:
                     return result
-                if result.ok and result.message != "AI passa." and len(self.engine.state.logs) > log_count_before:
+                if result.ok and result.message != "AI passa." and (any(self._chain_shift) or len(self.engine.state.logs) > log_count_before):
                     if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
                         self.post_runtime_chain_actor = 1
                     else:

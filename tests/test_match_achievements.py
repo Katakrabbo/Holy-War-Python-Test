@@ -33,6 +33,7 @@ def test_david_uses_effective_strength_and_actual_kill():
     e.state.instances[defender].definition.strength = e.get_effective_strength(attacker) + 24
     e.state.instances[defender].current_faith = 1
     assert e.attack(0, 0, 0).ok
+    assert [r["battleKills"] for r in e.records] == [1, 0]
     assert e.records[0]["strengthGap"] == 24
     assert e.records[0]["attackDeclarations"] == 1
     assert not e.records[1]["strengthGap"]
@@ -47,6 +48,7 @@ def test_exiles_are_attributed_to_effect_and_stays_reset_on_revival():
         e.achievements.end_turn(e.state)
     runtime_cards._apply_effect(e, 0, saint, [victim], EffectSpec(action="excommunicate_card_no_sin"))
     assert [r["enemyExiled"] for r in e.records] == [1, 0]
+    assert [r["saintsExiled"] for r in e.records] == [1, 0]
     e.send_to_graveyard(0, saint)
     for uid in (saint, white):
         runtime_cards._apply_effect(e, 0, uid, [uid], EffectSpec(action="summon_target_to_field"))
@@ -68,6 +70,7 @@ def test_last_turn_and_counterattack_follow_seat():
     e.state.winner = 1
     a, b = w.snapshot(viewer_idx=1)["game"]["records"]
     assert a["received"] == 100 and not a["opponentTurn"]
+    assert b["maxTurnSin"] == 60 and b["hit"] == 60
     assert b["lastTurnSin"] == 40 and b["opponentTurn"]
 
 
@@ -98,3 +101,23 @@ def test_separate_effects_cannot_combine_to_earn_armageddon():
         runtime_cards._apply_effect(e, 0, p.deck[0], units, EffectSpec(action="send_to_graveyard"))
     assert not any(p.attack + p.defense + q.attack + q.defense)
     assert e.records[0]["wipeSize"] == 0
+
+
+def test_final_report_times_freeze_and_decks_are_private(monkeypatch):
+    now = 100
+    monkeypatch.setattr("holywar.core.achievements.monotonic", lambda: now)
+    w = duel({}, {})
+    w._match_decks = ({"name": "A"}, {"name": "B"})
+    assert w.snapshot()["game"]["own_deck"] is None
+    now += 13
+    w.action({"type": "end_turn"})
+    now += 7
+    w.engine.state.winner = 1
+    game = w.snapshot(viewer_idx=1)["game"]
+    assert game["duration_seconds"] == 20
+    assert [row["turnsPlayed"] for row in game["records"]] == [1, 1]
+    assert [row["turnSeconds"] for row in game["records"]] == [13, 7]
+    assert game["own_deck"] == {"name": "B"}
+    now += 50
+    assert w.snapshot(viewer_idx=0)["game"]["duration_seconds"] == 20
+    assert w.snapshot(spectator=True)["game"]["own_deck"] is None

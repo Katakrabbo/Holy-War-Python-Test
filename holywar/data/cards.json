@@ -1716,7 +1716,7 @@
     "crosses": "White",
     "faith": 16,
     "strength": 9,
-    "effect_text": "Puoi giocarlo dalla mano per 9 Ispirazione se nel tuo cimitero ci sono almeno 3 Artefatti o Edifici in totale. “Terremoto: Magnitudo 10” può ancora evocarlo gratuitamente. Una volta per turno, puoi distruggere una carta sul campo.",
+    "effect_text": "Puoi giocarlo dalla mano per 9 Ispirazione se nel tuo cimitero ci sono almeno 3 Artefatti o Edifici in totale. Una volta per turno, puoi distruggere una carta sul campo.",
     "expansion": "ANI-1",
     "is_token": false,
     "aliases": []
@@ -3652,7 +3652,7 @@
   {
     "name": "Cao Guojiu",
     "card_type": "Santo",
-    "crosses": "white",
+    "crosses": "White",
     "faith": 10,
     "strength": 15,
     "effect_text": "Finche questa carta e sul terreno, i tuoi Ba Xian non possono essere bersagliati da effetti di carte avversarie. Se controlli almeno 4 Ba Xian diversi, il tuo avversario non puo attivare Benedizioni o Maledizioni. Se controlli 6 Ba Xian diversi, ogni carta del tuo avversario avro il proprio effetto bloccato o negato all'attivazione.",

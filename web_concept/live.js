@@ -364,6 +364,10 @@ function render(data) {
   const previous = ui.state;
   const oldCards = captureTable();
   ui.state = data.game;
+  if(shiftOwner && shiftOwner.match_id!==ui.state.match_id){
+    shiftOwner=null;
+    shiftKeys.clear();
+  }
   statHint.hidden = true;
   matchArchive.record(ui.state);
   window.updatePractice(ui.state);
@@ -414,13 +418,7 @@ function render(data) {
   const chainPass = $("#chain-pass-button");
   chainPass.hidden = !ui.state.chain?.active || ui.state.chain.priority !== 0;
   $("#end-turn-button").hidden = Boolean(ui.state.chain?.active);
-  const chainEnabled = ui.state.chain?.enabled !== false;
-  const selectedMode = !chainEnabled ? "disable" : ui.state.chain.auto ? "auto" : "enable";
-  for (const mode of ["auto", "enable", "disable"]) {
-    const button = $("#chain-" + mode + "-button");
-    button.setAttribute("aria-pressed", String(mode === selectedMode));
-    button.disabled = mode === selectedMode;
-  }
+  updateChainButtons();
   const bar = $("#response-bar");
   bar.hidden = chainPass.hidden || !ui.state.can_act;
   const links = (ui.state.events || []).filter(e => e.seq >= ui.state.chain.start_seq);
@@ -478,7 +476,7 @@ function scheduleAiStep() {
     try {
       if ($(".app-shell").hidden) return;
       if ($("dialog[open]")) return scheduleAiStep();
-      const data = await api("/api/ai-step", {});
+      const data = await gameRequest("/api/ai-step", {});
       render(data);
       if (data.message && data.message !== "AI passa.") setMessage(data.message, !data.ok);
     } catch (error) {
@@ -756,7 +754,7 @@ async function submitRuntimeDecision(answer) {
   const decision = ui.state?.decision;
   if (!decision) return;
   try {
-    const data = await api("/api/decision", { id: decision.id, answer });
+    const data = await gameRequest("/api/decision", { id: decision.id, answer });
     ui.decisionId = null;
     if ($("#runtime-decision-dialog").open) $("#runtime-decision-dialog").close();
     render(data);
@@ -796,10 +794,68 @@ function fitCardName(label) {
   else if (length >= 18) label.classList.add("name-long");
 }
 
+// Keep key transitions and game actions in input order, even on a slow connection.
+let lastGameRequest=Promise.resolve();
+function gameRequest(path,payload){
+  const request=lastGameRequest.then(()=>api(path,payload));
+  lastGameRequest=request.catch(()=>{});
+  return request;
+}
+
+let shiftOwner=null;
+const shiftKeys=new Set();
+function updateChainButtons(){
+  const held=shiftOwner?.match_id===ui.state.match_id && shiftOwner?.seat===ui.state.viewer_index;
+  const chainEnabled = ui.state.chain?.enabled !== false || held;
+  const selectedMode = !chainEnabled ? "disable" : ui.state.chain.auto ? "auto" : "enable";
+  for (const mode of ["auto", "enable", "disable"]) {
+    const button = $("#chain-" + mode + "-button");
+    button.setAttribute("aria-pressed", String(mode === selectedMode));
+    button.disabled = held || mode === selectedMode;
+  }
+}
+
+function sendChainShift(owner,held){
+  gameRequest("/api/action",{type:"chain_shift",...owner,held}).then(data=>{
+    if(!data.ok) throw new Error(data.message);
+  }).catch(error=>{
+    if(owner.match_id!==ui.state?.match_id) return;
+    if(held && owner===shiftOwner) releaseChainShift();
+    setMessage(error.message,true);
+  });
+}
+function releaseChainShift(){
+  shiftKeys.clear();
+  if(!shiftOwner) return;
+  const owner=shiftOwner;
+  shiftOwner=null;
+  if(ui.state) updateChainButtons();
+  sendChainShift(owner,false);
+}
+window.addEventListener("keydown",event=>{
+  if(event.key!=="Shift" || event.repeat) return;
+  const game=ui.state;
+  if(!game || game.spectator || game.winner!=null || game.chain?.enabled!==false ||
+     $(".app-shell").hidden || event.target.closest?.("input,textarea,[contenteditable=true]")) return;
+  shiftKeys.add(event.code);
+  if(shiftOwner) return;
+  shiftOwner={match_id:game.match_id,seat:game.viewer_index};
+  updateChainButtons();
+  sendChainShift(shiftOwner,true);
+});
+window.addEventListener("keyup",event=>{
+  if(event.key!=="Shift") return;
+  shiftKeys.delete(event.code);
+  if(!shiftKeys.size) releaseChainShift();
+});
+window.addEventListener("blur",releaseChainShift);
+window.addEventListener("pagehide",releaseChainShift);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) releaseChainShift();});
+
 async function sendAction(payload) {
   clearInteractionState();
   try {
-    const data = await api("/api/action", payload);
+    const data = await gameRequest("/api/action", payload);
     render(data);
     setMessage(data.message, !data.ok);
     return data.ok;
@@ -2273,6 +2329,7 @@ async function performRoomAction(payload) {
   $("#room-error").textContent = "";
   try {
     await api("/api/multiplayer/room-action", payload);
+    if(payload.action==="select_deck") ui.onlineDeck=ui.config.decks.find(d=>d.id===payload.deck);
     const status = await api("/api/multiplayer/status");
     if (generation === roomGeneration) renderRoom(status);
   } catch (error) {
@@ -2298,7 +2355,7 @@ $("#setup-form").addEventListener("submit", async event => {
       player_name: $("#player-name").value,
       opponent_name: $("#opponent-name").value,
       player_deck: $("#player-deck").value,
-      opponent_deck: staging.opponentDeckId(),
+      ...staging.opponentSelection(),
       chain_auto: Boolean(ui.options?.chain_auto), chain_enabled: ui.options?.chain_enabled !== false
     });
     ui.selectedUid = null;

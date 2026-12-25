@@ -64,7 +64,9 @@ const matchArchive = (() => {
       recording.rating=player.rating;
       profiles.updateRating(player.rating);
     }
+    const selected=game.mode==="online" ? ui.onlineDeck : game.own_deck;
     const stats = {
+      deck:game.own_deck && {name:selected?.name || game.own_deck.name, id:selected?.id, cards:game.own_deck.cards},
       endedAt:Date.now(), turns:game.turn, rating:recording.rating, ...game.records?.[seat],
       id:recording.id, mode:game.mode, duration:Math.max(0,Date.now()-recording.id),
       won:game.players[game.winner]?.index === seat, opponent:game.players.find(p=>p.index!==seat).name,
@@ -245,6 +247,54 @@ const matchArchive = (() => {
       $("#rank-road").showModal();
     };
   }
+  function favorites(games,decks){
+    const groups=new Map();
+    for(const g of games){
+      const name=decks ? g.deck?.name : g.religion;
+      if(!name) continue;
+      const key=decks ? g.deck.id || JSON.stringify([name,g.religion,g.deck.cards]) : name;
+      if(!groups.has(key)) groups.set(key,{name,played:0,wins:0,cards:decks ? g.deck.cards : null});
+      const row=groups.get(key);
+      row.played++;
+      if(g.won) row.wins++;
+    }
+    return [...groups.values()].sort((a,b)=>b.played-a.played || b.wins-a.wins ||
+      a.name.localeCompare(b.name,"it")).slice(0,5);
+  }
+  function showFavorites(parent,games,decks){
+    const panel=node("section","",parent);
+    node("h3",decks?"Mazzi più usati":"Religioni preferite",panel);
+    const table=node("table","",panel);
+    const header=node("tr","",node("thead","",table));
+    for(const label of ["Top 5","Giocate","Vinte","Perse"]) node("th",label,header);
+    const body=node("tbody","",table);
+    const rows=favorites(games,decks);
+    for(const [index,entry] of rows.entries()){
+      const row=node("tr","",body);
+      const cell=node("th","",row);
+      const title=(index+1)+". "+entry.name;
+      if(decks && entry.cards?.length){
+        const trigger=node("button",title,cell,"deck-name");
+        const list=node("div","",cell,"deck-breakdown");
+        node("strong","Ultima composizione giocata",list);
+        const cards=node("div","",list);
+        for(const [name,count] of entry.cards) node("span",count+" × "+name,cards);
+        const place=()=>{
+          const rect=trigger.getBoundingClientRect();
+          const above=rect.top>innerHeight/2;
+          list.style.left=Math.max(8,Math.min(innerWidth-list.offsetWidth-8,rect.left))+"px";
+          list.style.maxHeight=Math.max(100,(above?rect.top:innerHeight-rect.bottom)-10)+"px";
+          list.style.top=(above ? rect.top-list.offsetHeight : rect.bottom)+"px";
+        };
+        trigger.onpointerenter=trigger.onfocus=place;
+        trigger.onclick=()=>{trigger.focus();place();};
+        trigger.onkeydown=e=>{if(e.key==="Escape"){e.preventDefault();trigger.blur();}};
+      }else cell.textContent=title;
+      for(const value of [entry.played,entry.wins,entry.played-entry.wins]) node("td",value,row);
+    }
+    if(!rows.length) node("p","Nessuna partita registrata.",panel);
+    if(decks && games.some(g=>!g.deck)) node("small","Le partite senza dati sul mazzo sono escluse.",panel);
+  }
   async function statistics(mode="all") {
     const pane = $("#records");
     pane.replaceChildren();
@@ -317,6 +367,9 @@ const matchArchive = (() => {
         line.append("  ·  "+new Date(game.id).toLocaleDateString("it")+"  ·  "+game.opponent+"  ·  "+game.mode.toUpperCase()+(game.rating?" · "+signed(game.rating.delta)+" ELO":""));
         line.dataset.tip=line.textContent;
       }
+      const rankings=node("div","",pane,"favorite-tables");
+      showFavorites(rankings,games,true);
+      showFavorites(rankings,games,false);
       totals.dataset.tip="Duelli IA e online, rese incluse. Tempo comprensivo delle pause. Il Peccato include solo le fonti attribuite.";
       reset.onclick = async () => {
         if (!confirm("Azzerare tutte le statistiche, ELO, achievement e medaglie del profilo? Storico e replay saranno conservati.")) return;
@@ -331,11 +384,6 @@ const matchArchive = (() => {
     statistics();
   };
   $("#statistics").onclose = openMainMenu;
-  $("#menu-history").onclick = () => {
-    $("#main-menu-dialog").close();
-    panel.showModal();
-    list();
-  };
   panel.onclose = () => { clearInterval(timer); openMainMenu(); };
   return {start,record,stats:()=>access("getAll","stats"),medals:async()=>milestones(await access("getAll","stats")),stop:()=>{ recording = null; }};
 })();

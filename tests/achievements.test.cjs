@@ -68,7 +68,7 @@ test("Record per duello, totali e vittorie speciali restano distinti", ()=>{
     summonedSaints:0,attackDeclarations:0};
   const list=medals([duel,{...duel,won:false,received:280,lastTurnSin:55}]).slice(-11);
   assert.deepEqual(Array.from(list,m=>m.record),[23,17,1,37,22,11,1,1,14,207,46]);
-  assert.deepEqual(Array.from(list,m=>m.rank),[1,4,1,4,4,1,1,1,1,4,1]);
+  assert.deepEqual(Array.from(list,m=>m.rank),[1,4,1,4,4,1,1,1,1,4,2]);
   assert.equal(list[3].value,30);
   assert.ok(medals([{...win,won:false}]).slice(-11).every(m=>m.record===0));
   const below=medals([{...duel,strengthGap:19,received:99,lastTurnSin:29,
@@ -76,30 +76,52 @@ test("Record per duello, totali e vittorie speciali restano distinti", ()=>{
   for(const i of [0,2,6,7,9,10]) assert.equal(below[i].rank,0);
 });
 
-test("Il tooltip di Inquisitore mostra 37 anche dopo il Platino a 30", ()=>{
+test("Senza pietà avanza a 30, 45, 70 e 100 Peccato nell’ultimo turno", ()=>{
+  for(const [i,threshold] of [30,45,70,100].entries()){
+    assert.equal(medals([{...win,lastTurnSin:threshold-1}]).at(-1).rank,i);
+    assert.equal(medals([{...win,lastTurnSin:threshold}]).at(-1).rank,i+1);
+  }
+});
+
+test("Filtri, ordinamento e descrizione del grado ottenuto", ()=>{
   const element=()=>({
     children:[], dataset:{}, style:{setProperty(){}}, classList:{add(){}},
     append(...nodes){this.children.push(...nodes);},
     prepend(...nodes){this.children.unshift(...nodes);},
-    replaceChildren(){this.children=[];},setAttribute(){}
+    replaceChildren(...nodes){this.children=nodes;},setAttribute(){}
   });
-  const pane=element();
+  const pane=element(), status={value:"all"}, order={value:"asc"}, search={value:""};
+  const controls={"#medals":pane,"#medal-status":status,"#medal-order":order,"#medal-search":search};
   const source=fs.readFileSync(require.resolve("../web_concept/achievements.js"),"utf8");
   const profile=fs.readFileSync(require.resolve("../web_concept/profile.js"),"utf8");
   const badge=profile.slice(profile.indexOf("function badge("),profile.indexOf("function show("));
   vm.runInNewContext(source+"\n"+badge+"\nconst profiles={badge}; displayMilestones(games);",{
     ui:{config:{religions:Array.from({length:11},(_,i)=>"Rel "+i),ladder}},
-    document:{createElement:element},$:()=>pane,games:[{...win,enemyExiled:37}]
+    document:{createElement:element},$:id=>controls[id],games:[{...win,enemyExiled:37,lastTurnSin:30}]
   });
   const sections=pane.children[1].children;
-  assert.equal(sections.length,55);
-  assert.equal(pane.children[2].textContent,"PvP · Solo online");
-  const pvp=pane.children[3].children;
-  assert.deepEqual(pvp.map(row=>row.children[0].textContent),
-    ["Sfidante","Conquistatore","Dominio","Ascesa","Lampo in arena"]);
-  const item=sections.find(row=>row.children[0].textContent==="Inquisitore");
-  assert.match(item.dataset.tip,/Record · 37 carte/);
-  assert.match(item.children[0].children[0].dataset.tip,/Inquisitore · Record · 37 carte/);
+  assert.equal(sections.length,60);
+  const names=()=>pane.children[1].children.map(row=>row.children[0].textContent);
+  const asc=names();
+  assert.deepEqual(asc,[...asc].sort((a,b)=>a.localeCompare(b,"it",{numeric:true})));
+  order.value="desc";
+  order.onchange();
+  assert.deepEqual(names(),asc.reverse());
+  status.value="earned";
+  search.value="ULTIMO TURNO";
+  search.oninput();
+  assert.deepEqual(names(),["Senza pietà"]);
+  assert.match(pane.children[1].children[0].dataset.tip,/almeno 30 Peccato nell’ultimo turno · Bronzo/);
+  status.value="locked";
+  status.onchange();
+  assert.deepEqual(names(),[]);
+  status.value="all";
+  search.value="inquisitore";
+  search.oninput();
+  assert.deepEqual(names(),["Inquisitore"]);
+  const item=pane.children[1].children[0];
+  assert.doesNotMatch(item.dataset.tip,/Record/);
+  assert.equal(item.children[0].children[0].dataset.tip,"Inquisitore · Scomunica 30 carte avversarie in un duello · Platino");
   assert.equal(item.children[2].value,30);
 });
 

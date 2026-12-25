@@ -665,7 +665,8 @@ class RuntimeResolutionMixin:
                 else:
                     self._run_play_actions(engine, owner_idx, source_uid, script.on_play_actions, start_index=start_index)
             elif mode == "enter":
-                self._run_enter_actions(engine, owner_idx, source_uid, script.on_enter_actions, start_index=start_index)
+                self._run_enter_actions(engine, owner_idx, source_uid, script.on_enter_actions,
+                                        start_index=start_index, resuming=True)
             elif mode == "activate":
                 self._run_activate_actions(engine, owner_idx, source_uid, script.on_activate_actions, start_index=start_index)
             elif mode == "trigger_action":
@@ -810,6 +811,7 @@ class RuntimeResolutionMixin:
         source_uid: str,
         actions: list[ActionSpec],
         start_index: int = 0,
+        *, resuming: bool = False,
     ) -> None:
         flags = engine.state.flags
         flags["_runtime_pending_mode"] = "enter"
@@ -828,7 +830,8 @@ class RuntimeResolutionMixin:
             ):
                 continue
             targets = self._resolve_targets(engine, owner_idx, action.target)
-            if i == 0 and not flags.get("_runtime_choice_ready"):
+            # A choice from the summoning effect is not consent for the new card.
+            if i == 0 and not (resuming and flags.get("_runtime_choice_ready")):
                 script = self.get_script(engine.state.instances[source_uid].effect_name)
                 if script and script.optional_enter:
                     player = engine.state.players[owner_idx]

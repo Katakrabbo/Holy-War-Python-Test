@@ -47,7 +47,7 @@
      "Cura Rapida dà +3 Fede a due tuoi Santi. Quale scelta funziona?", ["Lo stesso Santo due volte", "Un alleato e un nemico", "Due alleati distinti"], 2,
      "Servono due tuoi Santi diversi. Con un solo alleato manca un bersaglio."],
     ["Risposte e catena",
-     "Il regolamento permette risposte anche nel turno avversario. Nel gioco digitale attiva Catena per ricevere le finestre di risposta disponibili. Quando hai la priorità, usa una rapida in mano oppure passa. Con Catena disattivata rinunci alle finestre facoltative.",
+     "Il regolamento permette risposte anche nel turno avversario. Nel gioco digitale attiva Catena per ricevere le finestre di risposta disponibili. Quando hai la priorità, usa una rapida in mano oppure passa. Con Catena su No, tieni premuto Shift per ricevere le richieste facoltative finché non lo rilasci.",
      "Auto salta le carte per cui il motore segnala che manca un bersaglio valido. Scegli una carta dalla barra delle risposte o premi Spazio per passare. Dopo una risposta la priorità può cambiare. Quando tutti passano di seguito la catena si chiude. Una scelta obbligatoria di un effetto può comparire anche con Catena disattivata.",
      "Vuoi conservare la carta rapida per dopo ma ricevere ancora le prossime richieste.", ["Passo questa volta", "Disattivo la catena"], 0,
      "Passare cede la priorità attuale senza cambiare la preferenza."],
@@ -228,7 +228,7 @@
     stopDemo();
     book.scrollTop=0;
     const [title, intro, details, question, answers, right, reason] = chapters[index];
-    $("#book-title").textContent = tutorial ? "Tutorial" : "Guida di gioco";
+    $("#book-title").textContent = "Tutorial";
     $("#chapters").replaceChildren(...chapters.map(([name], n) => {
       const button = document.createElement("button");
       button.className = "button button-quiet";
@@ -317,7 +317,6 @@
     index = 0;
     draw();
   };
-  $("#menu-guide").onclick = () => open(false, true);
   $("#menu-tutorial").onclick = () => open(true, true);
   $("#pause-help-button").onclick = () => { $("#pause-dialog").close(); open(false, false); };
   book.onclose = () => {

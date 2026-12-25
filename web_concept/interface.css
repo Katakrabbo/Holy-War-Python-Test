@@ -132,14 +132,13 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
 #profile-form #profile-preview {width:clamp(55px,9vh,100px);margin:0 auto}
 #profile-form :is(#avatar-picker,#rank-picker) {max-width:70vh;margin-inline:auto;gap:4px}
 #profile-form #badge-picker {
-  flex:1 1 0;min-height:68px;min-width:0;max-height:32dvh;
+  flex:1 1 0;min-height:193px;min-width:0;max-height:32dvh;
   display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));
   justify-items:center;align-content:start;gap:4px 0;
   overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;
   scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--trim,#ccab67) transparent;
   padding:5px 0;margin-top:5px;border-top:1px solid var(--line);touch-action:pan-y;
 }
-#profile-form #badge-picker:empty {min-height:0;border:0}
 #profile-form #badge-picker button {width:60px;height:58px;min-width:0;display:grid;place-items:center}
 @media (max-width:800px){
   #profile-form .profile-layout {grid-template-columns:minmax(0,1fr)}
@@ -149,7 +148,7 @@ html[data-theme]:not([data-theme=original]) body button:is(.selected,.active,[ar
   #profile-dialog[open] {padding-block:10px}
   #profile-form .dialog-heading {margin-bottom:6px}
   #profile-form .dialog-heading h2 {font-size:32px}
-  #profile-form .profile-layout section:first-child {display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:repeat(7,auto) minmax(70px,1fr);column-gap:8px;align-content:start}
+  #profile-form .profile-layout section:first-child {display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:repeat(7,auto) minmax(193px,1fr);column-gap:8px;align-content:start}
   #profile-form #profile-preview {grid-row:1/4;grid-column:1}
   #profile-form :is(#profile-elo,#rank-distance,#profile-best) {grid-column:2;text-align:left;margin:1px 0}
   #profile-form .profile-layout section:first-child > :nth-child(n+5) {grid-column:1/-1}
@@ -334,17 +333,20 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 #stat-hint::first-line {color:var(--gold-2);font-weight:bold}
 
 /* Achievement overview */
-#achievements[open] {display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;padding:2.5vh 3vw}
+#achievements[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden;padding:2.5vh 3vw}
 #achievements .dialog-heading {align-items:center;margin-bottom:0}
 #achievements h2 {font-size:clamp(24px,3.8vh,40px);margin:0}
-#medals {display:grid;grid-template-rows:auto 1fr;min-height:0;overflow:auto;scrollbar-width:thin}
+#medals {display:block;min-height:0;overflow:auto;scrollbar-width:thin}
 #medals>p {font-size:clamp(13px,1.55vh,17px);margin:1vh 0 1.5vh;color:var(--muted)}
 #medals .medal-grid {grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(5px,.8vh,10px);grid-auto-rows:auto}
 #medals section {align-content:center;padding:clamp(5px,.8vh,11px) clamp(8px,.86vw,16px);min-width:0;line-height:1.15}
 #medals h3 {font-size:clamp(15px,1.28vw,22px);margin:0}
 #medals section p {margin:.38vh 0;font-size:clamp(13px,1.03vw,17px);color:var(--paper)}
 #medals section small {font-size:clamp(12px,.92vw,15px);color:var(--muted)}
-#medals .medal-record {display:block;margin-top:4px;font-variant-numeric:tabular-nums}
+.medal-filters {margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.medal-filters input {flex:1 1 240px;min-width:0}
+.medal-filters :is(input,select) {padding:8px 12px;color:var(--paper);background:var(--depth);border:1px solid var(--trim);border-radius:5px;font:inherit}
+#stat-hint.medal-hint::first-line {color:inherit;font-weight:inherit}
 #medals section progress {width:40%;margin-right:7px;height:7px;vertical-align:middle}
 #medals h3.pvp-heading {display:flex;align-items:center;gap:14px;margin:22px 0 12px;color:var(--gold-2);font-size:clamp(16px,1.3vw,21px)}
 #medals .pvp-heading::after {content:"";flex:1;height:1px;background:var(--trim,#b99757);opacity:.5}
@@ -354,3 +356,45 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
 @media(min-width:1500px){#medals .medal-grid {grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:1050px){#medals .medal-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:740px){#medals .medal-grid {grid-template-columns:repeat(2,minmax(0,1fr))}.collection-body:not([hidden]) {grid-template-columns:1fr}}
+
+/* Match history and final comparison */
+.favorite-tables {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.favorite-tables section {padding:16px;border:1px solid var(--edge);background:var(--panel);border-radius:10px}
+.favorite-tables h3,#duel-report h3 {margin:0;color:var(--metal);font-size:clamp(20px,1.65vw,28px)}
+.favorite-tables table,#report-table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--paper)}
+.favorite-tables th,.favorite-tables td,#report-table :is(th,td) {text-align:center;padding:7px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.favorite-tables th:first-child,#report-table th:first-child {text-align:left}
+.favorite-tables thead,#report-table thead {color:var(--gold-2);font-size:.92em}
+#statistics .favorite-tables .deck-name {color:var(--paper);font:inherit;text-align:left;background:none;box-shadow:none;padding:0;min-height:0;border:0;text-decoration:underline dotted var(--trim);text-underline-offset:4px;cursor:help;overflow-wrap:anywhere}
+.deck-breakdown {display:none;position:fixed;z-index:10;width:min(560px,92vw);background:var(--depth);color:var(--paper);padding:14px;border:1px solid var(--trim);box-shadow:0 10px 32px #000b;border-radius:8px;overflow:auto;overscroll-behavior:contain}
+.deck-breakdown strong {color:var(--gold-2)}
+.deck-breakdown div {columns:2 200px;line-height:1.55;font-size:15px;margin-top:8px;font-weight:normal}
+.deck-breakdown span {display:block;break-inside:avoid}
+.deck-name:is(:hover,:focus)+.deck-breakdown,.deck-breakdown:hover {display:block}
+#result-dialog[open]:has(#duel-report:not([hidden])) {display:grid;grid-template-columns:minmax(0, .85fr) minmax(0,1.55fr);align-items:center;width:min(1110px,96vw);max-height:95dvh;padding:clamp(16px,2vw,32px);gap:0 28px;color:var(--paper);background:linear-gradient(115deg,var(--panel),var(--depth));border-radius:15px;overflow:auto}
+#result-dialog:has(#duel-report:not([hidden])) .confirm-actions {grid-column:1;grid-row:2;margin:16px 0 0;align-self:start;flex-wrap:wrap}
+#result-dialog:has(#duel-report:not([hidden])) .outcome-summary {align-self:end}
+#result-dialog .outcome-summary {overflow-wrap:anywhere}
+#outcome-mode {line-height:1.6}
+#outcome-medals:empty {display:none}
+#duel-report {grid-column:2;grid-row:1/3;min-width:0;text-align:left;padding-left:24px;border-left:1px solid var(--line)}
+.report-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.report-heading div {display:flex;gap:4px;padding:3px;background:var(--depth);border-radius:8px;border:1px solid var(--line)}
+.report-heading button {padding:7px 13px;border:0;border-radius:5px;font:inherit;color:var(--paper);background:transparent;cursor:pointer}
+#result-dialog #duel-report button[aria-pressed=true] {color:var(--depth);background:var(--gold-2);font-weight:bold}
+.report-scroll {max-height:calc(95dvh - 180px);min-height:180px;overflow:auto;scrollbar-width:thin}
+#report-table {table-layout:fixed;font-size:clamp(14px,1.14vw,17px)}
+#report-table th:first-child {width:53%}
+#report-table thead th {position:sticky;top:0;background:var(--panel)}
+#report-table tbody th {font-weight:normal}
+#report-table tbody tr:nth-child(even) {background:#ffffff06}
+#report-table tbody tr:hover {background:#ffffff10}
+#report-table .report-high {color:var(--gold-2);font-weight:bold}
+#duel-report>small {display:block;color:var(--muted);margin-top:12px;line-height:1.35}
+@media(max-width:850px){
+  .favorite-tables {grid-template-columns:1fr}
+  #result-dialog[open]:has(#duel-report:not([hidden])) {display:flex;flex-direction:column;align-items:stretch}
+  #result-dialog:has(#duel-report:not([hidden])) .outcome-summary {align-self:stretch}
+  #duel-report {border:0;padding:16px 0 0}
+  .favorite-tables :is(th,td) {padding:6px 3px;font-size:13px}
+}

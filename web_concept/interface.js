@@ -62,6 +62,7 @@ function hoverHint(event,ready=false){
   hintOwner=node;
   // A modal lives in the browser top layer. Its hints need the same parent.
   (node.closest("dialog[open]") || document.body).append(statHint);
+  statHint.classList.toggle("medal-hint", Boolean(node.closest("#medals,.profile-badge,#badge-picker")));
   statHint.textContent=node.dataset.tip;
   statHint.hidden=false;
   const rect=node.getBoundingClientRect();
@@ -85,6 +86,70 @@ for(const event of ["pointerdown","dragstart","scroll","focusout","close","keydo
   document.addEventListener(event,hideHint,true);
 window.addEventListener("blur",hideHint);
 
+function formatDuelTime(seconds){
+  return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+}
+
+function duelMetrics(game,players){
+  const data=players.map(p=>{
+    const row=game.records[p.index], totals=game.totals[p.index];
+    return {...row,sin:totals.sin,plays:Object.values(totals.plays).reduce((a,b)=>a+b,0),
+      average:row.turnsPlayed ? Math.round(row.turnSeconds/row.turnsPlayed) : null};
+  });
+  return [
+    ["Peccato inflitto","sin"],["Danno massimo in un colpo","hit"],
+    ["Danno massimo in un turno","maxTurnSin"],["Attacchi dichiarati","attackDeclarations"],
+    ["Santi avversari distrutti in battaglia","battleKills"],
+    ["Santi avversari scomunicati","saintsExiled"],["Carte avversarie scomunicate","enemyExiled"],
+    ["Santi evocati","summonedSaints"],["Santi rievocati dal cimitero","revived"],
+    ["Carte White evocate","whiteSummons"],["Carte giocate","plays"],["Carte pescate dal mazzo","drawn"],
+    ["Peccato ricevuto","received",true],["Turni giocati","turnsPlayed"],
+    ["Tempo medio per turno","average",true]
+  ].map(([label,key,lower])=>{
+    const values=data.map(row=>row[key]??null);
+    const valid=values.filter(v=>v!=null);
+    const best=valid.length ? (lower?Math.min:Math.max)(...valid) : null;
+    const format=v=>v==null?"—":key==="average"?formatDuelTime(v):String(v);
+    const leader=best==null || values[0]===values[1] ? -1 : values.indexOf(best);
+    return {label,values:values.map(format),leader,best:format(best),
+      owner:best==null?"—":leader===-1?"Pari":players[leader].name};
+  });
+}
+
+function showDuelReport(game,players){
+  const report=$("#duel-report"), table=$("#report-table");
+  report.hidden=!game.records || !game.totals;
+  if(report.hidden) return;
+  const metrics=duelMetrics(game,players);
+  const both=$("#report-both"), best=$("#report-best");
+  function display(compare){
+    both.setAttribute("aria-pressed",String(compare));
+    best.setAttribute("aria-pressed",String(!compare));
+    table.replaceChildren();
+    const header=table.createTHead().insertRow();
+    for(const text of ["Statistica",...(compare?players.map(p=>p.name):["Valore","Giocatore"])]){
+      const th=document.createElement("th");
+      th.textContent=text;
+      header.append(th);
+    }
+    const body=table.createTBody();
+    for(const metric of metrics){
+      const row=body.insertRow(), label=document.createElement("th");
+      label.scope="row";
+      label.textContent=metric.label;
+      row.append(label);
+      (compare?metric.values:[metric.best,metric.owner]).forEach((value,i)=>{
+        const cell=row.insertCell();
+        cell.textContent=value;
+        if(compare ? metric.leader===i : i===0) cell.className="report-high";
+      });
+    }
+  }
+  both.onclick=()=>display(true);
+  best.onclick=()=>display(false);
+  display(true);
+}
+
 function showOutcome(game) {
   if (game.winner != null && !$("#coaching").hidden) return window.practiceMenu(game);
   const dialog = $("#result-dialog");
@@ -99,6 +164,8 @@ function showOutcome(game) {
   const resigned = game.surrendered != null;
   dialog.dataset.result = shared ? "shared" : game.winner ? "loss" : "win";
   $("#outcome-mode").textContent = "Turno " + game.turn + "  ·  " + (resigned ? "Resa" : "Fine del duello");
+  if(game.duration_seconds!=null) $("#outcome-mode").textContent+=" · "+formatDuelTime(game.duration_seconds);
+  showDuelReport(game,[winner,loser]);
   $("#outcome").textContent = shared ? "Vince "+winner.name : game.winner ? "Sconfitta" : "Vittoria";
   const special = game.logs.findLast(line=>line.includes("vince il duello per effetto carta"));
   $("#outcome-reason").textContent = resigned ? loser.name+" si è arreso." :

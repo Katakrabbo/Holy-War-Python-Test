@@ -66,7 +66,7 @@
       cards = (await api("/api/test-editor")).cards;
       filters.forEach((filter, i) => {
         const values = new Set(cards.map(card => card[fields[i]]).filter(Boolean));
-        for (const value of [...values].sort()) filter.add(new Option(i === 2 ? "Croci " + value : value, value));
+        for (const value of [...values].sort(i === 2 ? (a,b) => String(a).localeCompare(String(b), "it", {numeric:true}) : undefined)) filter.add(new Option(i === 2 ? "Croci " + value : value, value));
       });
       refresh();
     } catch (error) {

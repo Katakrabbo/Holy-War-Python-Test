@@ -1172,6 +1172,51 @@ def test_chain_can_be_disabled_and_reenabled_from_topbar_setting() -> None:
     assert session.chain_priority_idx == 1
 
 
+def test_new_entry_still_requests_consent_after_another_choice_with_chain_off():
+    session = WebGameSession(Path("holywar/data/cards.json"))
+    data = session.start_test_game({
+        "mode": "ai", "initial_draw": False, "chain_enabled": False,
+        "players": [
+            {"hand": ["Paladino della Fede"], "defense": ["Sif"], "deck": ["Sif"]},
+            {"deck": ["Sif"]},
+        ],
+    })
+    uid = data["game"]["players"][0]["hand"][0]["uid"]
+    session.engine.state.flags.update(_runtime_choice_ready=True, _runtime_choice_source="other")
+    played = session.action({"type": "play", "uid": uid, "target": "a1"})
+    assert played["game"]["decision"]["kind"] == "confirm"
+    result = session.resolve_decision({"id": played["game"]["decision"]["id"], "answer": False})
+    assert result["game"]["players"][0]["attack"][0]["uid"] == uid
+    assert not result["game"]["chain"]["active"]
+
+
+def test_chain_shift_only_opens_for_playable_responses_and_preserves_pending_priority():
+    session = WebGameSession(Path("holywar/data/cards.json"))
+    data = session.start_test_game({
+        "mode": "ai", "initial_draw": False, "chain_enabled": False,
+        "players": [
+            {"hand": ["Guerriero Santificato", "Preghiera"], "deck": ["Sif"], "sin": 5},
+            {"deck": ["Sif"]},
+        ],
+    })
+    warrior, prayer = data["game"]["players"][0]["hand"]
+    shift = {"type": "chain_shift", "match_id": session.match_id}
+    session._start_chain(0)
+    assert not session.chain_active
+    assert session.action(dict(shift, held=True))["ok"]
+    played = session.action({"type": "play", "uid": warrior["uid"], "target": "a1"})
+    assert played["game"]["chain"]["quick_cards"] == [prayer["uid"]]
+    assert session.action(dict(shift, held=False))["ok"]
+    assert session.chain_active and not session.chain_enabled
+    session.action({"type": "chain_pass"})
+    session._start_chain(0)
+    assert not session.chain_active
+    session.action(dict(shift, held=True))
+    session.engine.state.players[0].hand.clear()
+    session._start_chain(1)
+    assert not session.chain_active
+
+
 def test_chain_never_opens_during_preparation() -> None:
     session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
     assert session.engine is not None

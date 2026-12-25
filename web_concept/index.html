@@ -38,7 +38,7 @@
           <span>CATENA</span>
           <button class="chain-setting-button" id="chain-auto-button" data-tip="Salta le rapide senza bersagli validi" type="button" aria-pressed="false">Auto</button>
           <button class="chain-setting-button" id="chain-enable-button" type="button" aria-pressed="true">Sì</button>
-          <button class="chain-setting-button" id="chain-disable-button" type="button" aria-pressed="false">No</button>
+          <button class="chain-setting-button" id="chain-disable-button" data-tip="Tieni premuto Shift per attivare temporaneamente la catena" type="button" aria-pressed="false">No</button>
         </div>
         <button class="button button-quiet" id="menu-button" type="button">Menu <kbd>ESC</kbd></button>
       </div>
@@ -260,9 +260,7 @@
       <button class="button button-quiet" id="menu-test-field" type="button">Campo di prova</button>
       <button class="button button-quiet" id="menu-statistics">Statistiche</button>
       <button class="button button-quiet" id="menu-tutorial">Tutorial</button>
-      <button class="button button-quiet" id="menu-guide">Guida di gioco</button>
       <button class="button button-quiet" id="menu-achievements">Achievement</button>
-      <button class="button button-quiet" id="menu-history">Storico e replay</button>
       <button class="button button-quiet" id="menu-profile">Profilo</button>
       <button class="button button-quiet" id="menu-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="menu-bug-report" type="button">Segnala un bug</button>
@@ -470,6 +468,13 @@
           <legend>Avversario</legend>
           <label class="setup-field"><span id="opponent-name-label">Nome CPU</span><input id="opponent-name"
               name="opponent_name" value="Custode" maxlength="28"></label>
+          <label class="setup-field" hidden id="ai-deck-options"><span>Mazzo IA</span>
+            <select id="ai-deck-mode">
+              <option value="random">Casuale · I miei mazzi</option>
+              <option value="manual">A scelta · I miei mazzi</option>
+              <option value="elite">Casuale Elite</option>
+            </select>
+          </label>
           <label class="setup-field"><span>Mazzo</span><select id="opponent-deck" name="opponent_deck"></select></label>
         </fieldset>
       </div>
@@ -662,20 +667,41 @@
   </dialog>
 
   <dialog id="help-dialog" class="codex">
-    <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2 id="book-title">Guida di gioco</h2></div>
+    <div class="dialog-heading"><div><p class="eyebrow">HOLY WAR</p><h2 id="book-title">Tutorial</h2></div>
       <button class="button button-danger" id="reset-lessons" hidden>Azzera tutorial</button>
       <button class="button button-quiet" data-close-dialog>Indietro</button></div>
-    <div class="book-layout"><div class="book-index"><input id="book-search" aria-label="Cerca nella guida" type="search" placeholder="Cerca una regola…">
+    <div class="book-layout"><div class="book-index"><input id="book-search" aria-label="Cerca nel tutorial" type="search" placeholder="Cerca una regola…">
         <nav id="chapters"></nav><p id="no-results" hidden>Nessun capitolo trovato.</p></div><article id="lesson"></article></div>
   </dialog>
   <dialog id="achievements" class="codex">
     <div class="dialog-heading"><h2>Achievement</h2><button class="button button-quiet" data-close-dialog>Indietro</button></div>
+    <div class="medal-filters">
+      <select id="medal-status" aria-label="Stato achievement">
+        <option value="all">Tutti</option><option value="earned">Solo ottenuti</option><option value="locked">Non ottenuti</option>
+      </select>
+      <label>Ordina per <select id="medal-order">
+        <option value="asc">A–Z crescente</option><option value="desc">Z–A decrescente</option>
+      </select></label>
+      <input id="medal-search" type="search" aria-label="Cerca achievement" placeholder="Cerca per nome o descrizione">
+    </div>
     <div id="medals"></div>
   </dialog>
   <dialog id="result-dialog" aria-labelledby="outcome">
+    <div class="outcome-summary">
     <div id="winner-avatar"></div><p class="eyebrow" id="outcome-mode"></p><h2 id="outcome"></h2>
     <p id="outcome-reason"></p><div id="outcome-score"></div>
     <p id="outcome-medals"></p>
+    </div>
+    <section id="duel-report" hidden>
+      <div class="report-heading"><h3>Analisi del duello</h3>
+        <div role="group" aria-label="Vista statistiche">
+          <button type="button" id="report-best">Migliori</button>
+          <button type="button" id="report-both">Entrambi</button>
+        </div>
+      </div>
+      <div class="report-scroll"><table id="report-table"></table></div>
+      <small>Il tempo medio esclude la preparazione e include pause e risposte.</small>
+    </section>
     <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
     <button class="button button-primary" id="result-home">Menu principale</button></div>
   </dialog>
@@ -747,7 +773,7 @@
       <button class="button button-primary" id="resume-button" type="button">Riprendi partita</button>
       <button class="button button-quiet" id="new-game-button" type="button">Torna al menu principale</button>
       <button class="button button-quiet" id="pause-deck-editor-button" type="button">Deck Editor</button>
-      <button class="button button-quiet" id="pause-help-button" type="button">Guida di gioco</button>
+      <button class="button button-quiet" id="pause-help-button" type="button">Tutorial</button>
       <button class="button button-quiet" id="pause-log-button" type="button">Log partita</button>
       <button class="button button-quiet" id="bug-report-button" type="button">Segnala un bug</button>
       <button class="button button-danger" id="pause-surrender-button" type="button">Abbandona partita</button>

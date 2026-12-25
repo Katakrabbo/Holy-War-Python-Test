@@ -139,3 +139,7 @@ html body #deck-picker .deck-row[aria-pressed=true] {outline:2px solid var(--foi
 #elo-games div {display:grid;grid-template-columns:1fr auto 60px;row-gap:2px}
 #elo-games small {grid-column:1/-1;color:var(--metal)}
 #stat-hint {white-space:pre-line}
+
+#ai-deck-mode {min-width:0;width:100%;font-size:16px}
+#setup-form .automatic-deck:disabled {opacity:1;cursor:default;filter:none}
+#setup-form .automatic-deck .deck-change {cursor:default}
