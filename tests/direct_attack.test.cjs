@@ -33,7 +33,7 @@ test("Il colpo diretto raggiunge la mano del difensore in entrambe le direzioni"
       animate(frames){hits.push({id,frames}); return {finished:Promise.resolve()};}
     });
     const document = {body:node("body"), createElement:()=>node("flight")};
-    const motion = Function("$","document","reduceMotion",source("motion.js")+";return duelMotion")(node,document,()=>false);
+    const motion = Function("$","document","reduceMotion","gameFrames",source("motion.js")+";return duelMotion")(node,document,()=>false,{animate:(target,...args)=>target.animate(...args)});
     const previous = {viewer_index:0,match_id:1,players:[],events:[]};
     const game = {...previous,events:[{seq:1,kind:"attack",uid:"u",actor,target:null}]};
     const cards = new Map([["u",{node:node("attacker"),rect:{left:200,top:350,width:100,height:70}}]]);

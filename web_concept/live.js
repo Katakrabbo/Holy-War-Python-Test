@@ -338,10 +338,10 @@ function animateTable(before, skip) {
       const origin = rival ? $(".enemy-hand").getBoundingClientRect() : old?.rect;
       const dx = origin ? origin.left + (origin.width - rect.width)/2 - rect.left : 0;
       const dy = origin ? origin.top - rect.top : 22;
-      node.animate([{translate:dx+"px "+dy+"px",opacity:.25,scale:.82},
+      gameFrames.animate(node,[{translate:dx+"px "+dy+"px",opacity:.25,scale:.82},
         {translate:"0 0",opacity:1,scale:1}], {duration:rival ? 740 : 340,easing:"ease-out"});
     } else if (node.textContent !== old.node.textContent) {
-      node.animate([{filter:"brightness(2)"},{filter:"brightness(1)"}], 380);
+      gameFrames.animate(node,[{filter:"brightness(2)"},{filter:"brightness(1)"}], 380);
     }
   }
   for (const [uid,{node,rect}] of before) {
@@ -352,7 +352,7 @@ function animateTable(before, skip) {
     Object.assign(ghost.style,{position:"fixed",left:rect.left+"px",top:rect.top+"px",
       width:rect.width+"px",height:rect.height+"px",pointerEvents:"none",zIndex:25});
     document.body.append(ghost);
-    const fade = ghost.animate([{opacity:.95},{opacity:0,translate:"0 -24px",scale:.7}],300);
+    const fade = gameFrames.animate(ghost,[{opacity:.95},{opacity:0,translate:"0 -24px",scale:.7}],300);
     fade.finished.finally(() => ghost.remove());
   }
 }
@@ -2532,10 +2532,10 @@ async function boot() {
       const menu=$("#main-menu-dialog");
       menu.showModal();
       if(window.splashDone){
-        menu.animate([{opacity:0},{opacity:1}],{duration:280});
-        $("#citadel").animate([{opacity:0},{opacity:1}],{duration:380});
+        gameFrames.animate(menu,[{opacity:0},{opacity:1}],{duration:280});
+        gameFrames.animate($("#citadel"),[{opacity:0},{opacity:1}],{duration:380});
         menu.querySelectorAll(".main-menu-actions button").forEach((button,i)=>
-          button.animate([{opacity:0,translate:"0 7px"},{opacity:1,translate:"0 0"}],
+          gameFrames.animate(button,[{opacity:0,translate:"0 7px"},{opacity:1,translate:"0 0"}],
             {duration:185,delay:35+i*17,fill:"backwards",easing:"ease-out"}));
       }
     }

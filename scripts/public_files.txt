@@ -95,6 +95,7 @@ _internal/web_concept/live.js
 _internal/web_concept/motion.js
 _internal/web_concept/profile.js
 _internal/web_concept/screens.css
+_internal/web_concept/frames.js
 _internal/web_concept/splash.js
 _internal/web_concept/staging.css
 _internal/web_concept/staging.js

@@ -3,7 +3,7 @@ const duelMotion = (() => {
   const running = new Set();
   let until = 0;
   function play(node, frames, duration, delay=0, cleanup=()=>{}) {
-    const animation=node.animate(frames,{duration,delay,fill:"backwards",easing:"ease-in-out"});
+    const animation=gameFrames.animate(node,frames,{duration,delay,fill:"backwards",easing:"ease-in-out"});
     running.add(animation);
     const done=()=>{running.delete(animation);cleanup();};
     animation.finished.then(done,done);

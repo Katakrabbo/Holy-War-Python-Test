@@ -74,9 +74,9 @@
       box(0,0,320,180,"#100e20");
       c.globalAlpha=1;
     }
-    requestAnimationFrame(frame);
+    gameFrames.splash(frame);
   }
   canvas.onclick = finish;
   setTimeout(finish,2200);
-  requestAnimationFrame(frame);
+  gameFrames.splash(frame);
 })();

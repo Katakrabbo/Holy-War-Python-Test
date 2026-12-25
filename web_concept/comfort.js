@@ -126,7 +126,7 @@ function presentActions(previous,game) {
       if (event.kind !== "play" && event.kind !== "attack" && !reduceMotion()) {
         const node = $(".battlefield [data-uid='" + CSS.escape(event.uid) + "']");
 
-        node?.animate([{filter:"brightness(1)"},{filter:"brightness(1.7)"},{filter:"brightness(1)"}],700);
+        if (node) gameFrames.animate(node,[{filter:"brightness(1)"},{filter:"brightness(1.7)"},{filter:"brightness(1)"}],700);
       }
       continue;
     }
@@ -164,7 +164,7 @@ function nextAction(zone,queue) {
   const duration = Number(preferences.spellTime);
   if (!reduceMotion()) {
     const direction = zone.classList.contains("rival") ? -1 : 1;
-    zone.animate([{opacity:0,translate:"0 "+direction*36+"px"},{opacity:1,translate:"0 0",offset:.2},
+    gameFrames.animate(zone,[{opacity:0,translate:"0 "+direction*36+"px"},{opacity:1,translate:"0 0",offset:.2},
       {opacity:1,offset:.87},{opacity:0}],{duration,fill:"forwards"});
   }
   queue.timer = setTimeout(()=>nextAction(zone,queue),duration);

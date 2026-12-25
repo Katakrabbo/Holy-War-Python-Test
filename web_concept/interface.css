@@ -398,3 +398,52 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
   #duel-report {border:0;padding:16px 0 0}
   .favorite-tables :is(th,td) {padding:6px 3px;font-size:13px}
 }
+
+/* Full-screen statistics, including five favorites and ten recent games. */
+@media (min-aspect-ratio: 5/4) {
+  dialog#statistics[open] {
+    padding:2.5vh 3vw 2vh;
+    display:flex;
+    flex-direction:column;
+    gap:1vh;
+    font-size:min(1.85vh,1.28vw);
+    line-height:1.15;
+  }
+  #statistics .dialog-heading h2 {margin:0;font-size:3.8vh}
+  #statistics #records {display:flex;flex:1;flex-direction:column;justify-content:space-between;gap:1vh}
+  #statistics #records > * {margin:0;flex:none}
+  #statistics .button {font-size:1em;min-height:0;padding:.75vh 1vw}
+  #statistics #records > .rating-panel {
+    flex:auto;max-height:21vh;grid-template-columns:1.65fr 1.2fr 1.15fr auto;
+    gap:1.5vw;padding:1vh 1.5vw;
+  }
+  #statistics .rank-overview {gap:1.2vw}
+  #statistics .rating-panel progress {height:1.35vh;margin:.8vh 0}
+  #statistics .rating-panel .button {font-size:1.1em;padding:1.2vh 1.5vw}
+  #statistics .rank-overview .portrait {width:min(11vh,7vw);height:min(11vh,7vw);flex:none}
+  #statistics .rating-panel strong {font-size:1.32em;margin:.4vh 0}
+  #statistics .rating-panel :is(small,.rating-changes) {font-size:1.02em}
+  #statistics .rating-changes div {padding:.65vh 0}
+  #statistics .record-grid {grid-template-columns:repeat(6,1fr);gap:.7vw}
+  #statistics .record-grid div {padding:.8vh .7vw}
+  #statistics .record-grid strong {margin-top:.4vh;font-size:1.55em}
+  #statistics .record-columns {grid-template-columns:1fr 1.05fr 1.1fr;font-size:.88em}
+  #statistics .favorite-tables {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #statistics :is(.record-columns,.favorite-tables) {gap:.8vw}
+  #statistics :is(.record-columns,.favorite-tables) section {padding:1vh .85vw;min-width:0}
+  #statistics :is(.record-columns,.favorite-tables) h3 {margin:0 0 .7vh;font-size:1.4em}
+  #statistics .record-item {
+    grid-template-columns:3.35vh minmax(0,1fr) auto;
+    font-size:1em;line-height:1.08;gap:.6vw;padding:.25vh .5vw;margin:0 0 .35vh;
+  }
+  #statistics .record-item:last-child {margin:0}
+  #statistics .record-item b {font-size:1.35em}
+  #statistics .record-seal {height:3.35vh;padding:.2vh}
+  #statistics .field-record {font-size:1em;padding:.45vh 0}
+  #statistics .record-columns section:last-child p {font-size:1em;margin:0;line-height:2.45vh}
+  #statistics .favorite-tables :is(th,td) {font-size:1em;padding:.45vh .5vw}
+  #statistics .favorite-tables table {table-layout:fixed}
+  #statistics .favorite-tables th:first-child {width:55%}
+  #statistics .favorite-tables .deck-name {max-width:100%}
+  #statistics :is(.record-item strong,.deck-name) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
