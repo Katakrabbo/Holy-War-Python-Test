@@ -2126,6 +2126,11 @@ def _show_startup_error(log_path: Path) -> None:
 
 
 def _open_desktop_window(url: str, *, smoke_test: bool = False) -> None:
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HolyWar.Desktop")
+
     import webview
 
     class DesktopApi:
@@ -2173,6 +2178,7 @@ def _open_desktop_window(url: str, *, smoke_test: bool = False) -> None:
     storage_dir.mkdir(parents=True, exist_ok=True)
     webview.start(
         gui="edgechromium",
+        icon=str(bundled_project_root() / "web_concept" / "holywar.ico"),
         private_mode=False,
         storage_path=str(storage_dir),
         debug=False,

@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
+  <link rel="icon" href="holywar.ico">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Interfaccia locale del gioco di carte Holy War">
   <title>Holy War</title>
@@ -630,6 +631,25 @@
           <section class="deck-pane">
             <div class="deck-pane-heading">
               <div><small>CATALOGO</small><strong id="deck-catalogue-count">0 carte</strong></div>
+              <button type="button" class="button button-quiet" id="deck-stat-toggle" popovertarget="deck-stat-panel">Statistiche</button>
+              <section id="deck-stat-panel" popover aria-label="Statistiche del catalogo">
+                <label>Ordina per
+                  <select id="deck-stat-sort">
+                    <option value="">Nome A–Z</option>
+                    <option value="crosses:1">Croci ↑</option>
+                    <option value="crosses:-1">Croci ↓</option>
+                    <option value="faith:1">Fede ↑</option>
+                    <option value="faith:-1">Fede ↓</option>
+                    <option value="strength:1">Forza ↑</option>
+                    <option value="strength:-1">Forza ↓</option>
+                  </select>
+                </label>
+                <div id="deck-stat-ranges"></div>
+                <footer>
+                  <button type="button" class="button button-quiet" id="deck-stat-reset">Ripristina</button>
+                  <button type="button" class="button button-primary" popovertarget="deck-stat-panel" popovertargetaction="hide">Fatto</button>
+                </footer>
+              </section>
               <button type="button" class="button button-quiet" id="reset-filters">Azzera filtri</button>
             </div>
             <div class="deck-filters">

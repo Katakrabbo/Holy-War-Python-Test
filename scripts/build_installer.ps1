@@ -59,6 +59,7 @@ if (-not $SkipPyInstaller) {
         --clean `
         --windowed `
         --name HolyWar `
+        --icon "web_concept\holywar.ico" `
         --collect-submodules holywar.effects.card_scripts.cards `
         --add-data "holywar\data\cards.json;holywar\data" `
         --add-data "holywar\data\premade_decks.json;holywar\data" `

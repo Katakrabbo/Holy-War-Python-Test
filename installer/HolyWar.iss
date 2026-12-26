@@ -6,6 +6,7 @@
 #endif
 
 [Setup]
+SetupIconFile=..\web_concept\holywar.ico
 AppId={{9B11A38C-9033-4CF0-8F25-33E819E4BA7A}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -34,8 +35,8 @@ Source: "..\dist\HolyWar\*"; Excludes: "eos.settings.json,*.pdb,*.log,*.key,*.pe
 Source: "vendor\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsWebView2Installed
 
 [Icons]
-Name: "{autoprograms}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"
+Name: "{autoprograms}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"
+Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installazione di Microsoft WebView2..."; Flags: waituntilterminated; Check: not IsWebView2Installed

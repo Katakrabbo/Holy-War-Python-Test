@@ -23,6 +23,37 @@ function cardRank(card) {
   return `<span class="cross-rank" aria-label="${rank} ${rank === "1" ? "croce" : "croci"}">✝ ${rank}</span>`;
 }
 
+// Compact silhouettes for the deck lists, indexed by expansion.
+const deckFaithMarks = {
+  "CRI-1": ["Cristianesimo", "#ffe1a3", "M12 2v20M5 9h14"],
+  "NOR-1": ["Mitologia Norrena", "#99dafa", "M10 10V3h4v7l7 2v7l-9 3-9-3v-7zM4 16h16M9 4h6"],
+  "ANI-1": ["Animismo", "#88e1ad", "M12 22V10M12 18Q2 18 2 7q10 1 10 11ZM12 14Q12 4 22 2q0 11-10 12Z"],
+  "EGI-1": ["Egiziane", "#ffbb74", "M12 11C-2-1 26-1 12 11ZM12 11v11M4 11h16"],
+  "PHD-1": ["Ph-DakGaph", "#d0aaff", "M2 9Q12-3 22 9Q12 21 2 9ZM12 6a3 3 0 1 0 .01 0M6 13C8 20 1 15 2 21M10 15C11 19 6 19 8 22M14 15C13 20 19 18 16 22M18 13C16 20 24 15 22 21"],
+  "MAY-1": ["Ombre Maya", "#66eac6", "M2 21v-4h3v-5h3V8h1V3h6v5h1v4h3v5h3v4ZM9 8h6M10 21l2-9 2 9"],
+  "TAO-1": ["Taoismo", "#e6eaff", "M12 2a10 10 0 1 0 .01 0M12 2a5 5 0 0 1 0 10 5 5 0 0 0 0 10M12 7h.1M12 17h.1"],
+  "GRE-1": ["Mitologia Greca", "#8db4ff", "M2 9l10-6 10 6ZM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20"],
+  "SHI-1": ["Shintoismo", "#ff9287", "M2 4q10 3 20 0M3 11h18M7 6 5 21M17 6l2 15M12 6v5"],
+  "MES-1": ["Mitologia Mesopotamica", "#ffce67", "M12 1l2 7 6-4-4 6 7 2-7 2 4 6-6-4-2 7-2-7-6 4 4-6-7-2 7-2-4-6 6 4Z"],
+  "IND-1": ["Induismo", "#ffa46b", "M12 20Q2 13 12 2q10 11 0 18ZM8 10 2 7q0 13 10 13T22 7l-6 3M5 22h14"],
+  "NEU-1": ["Neutre", "#b8c5cc", "M12 4l8 8-8 8-8-8Z"]
+};
+
+const deckFaithByName = new Map(Object.values(deckFaithMarks).map(mark => [mark[0], mark]));
+
+function deckFaithIcon(religionOrExpansion) {
+  const [name, color, path] = deckFaithByName.get(religionOrExpansion) ||
+    deckFaithMarks[religionOrExpansion] || deckFaithMarks["NEU-1"];
+  const icon = document.createElement("span");
+  icon.className = "deck-faith-icon";
+  icon.dataset.tip = name;
+  icon.style.color = color;
+  icon.innerHTML = `<svg viewBox="0 0 24 24" role="img" aria-label="${name}" fill="none"
+    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${path}"/></svg>`;
+  return icon;
+}
+
 function addCounterBadges(button, card) {
   const entries = Object.entries(card.counters || {}).filter(([, count]) => count > 0);
   if (!entries.length) return;

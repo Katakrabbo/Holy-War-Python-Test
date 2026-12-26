@@ -1485,9 +1485,7 @@ function renderDeckLibrary() {
     button.setAttribute("aria-selected", deck.id === ui.deckDraft?.id ? "true" : "false");
     const name = document.createElement("strong");
     name.textContent = deck.name;
-    const religion = document.createElement("small");
-    religion.textContent = deck.religion;
-    button.append(name, religion);
+    button.append(deckFaithIcon(deck.religion), name);
     button.addEventListener("click", () => { if (confirmDiscard()) loadDeckDraft(deck); });
     row.append(selection, button);
     list.append(row);
@@ -1529,6 +1527,7 @@ function showDeckCardInfo(card) {
   if (card.faith != null) stats.push(`Fede ${card.faith}`);
   effect.textContent = [stats.join(" · "), card.effect_text || "Nessun testo effetto."].filter(Boolean).join(" — ");
   info.append(label, name, effect);
+  info.scrollTop = 0;
 }
 
 function catalogueCardStats(card, quantity = null) {
@@ -1553,17 +1552,17 @@ function makeDeckCardRow(card, currentOnly = false) {
   const qty = ui.deckDraft.cards.get(card.name) || 0;
   const row = document.createElement("div");
   row.className = "deck-card-row";
-  const main = document.createElement("div");
+  const main = document.createElement("button");
+  main.type = "button";
   main.className = "deck-card-row-main";
-  main.tabIndex = 0;
+  main.setAttribute("aria-controls", "deck-card-info");
   const title = document.createElement("strong");
   title.textContent = card.name;
   const meta = document.createElement("small");
   meta.className = "catalogue-card-stats";
   meta.innerHTML = catalogueCardStats(card);
-  main.append(title, meta);
-  main.addEventListener("mouseenter", () => showDeckCardInfo(card));
-  main.addEventListener("focus", () => showDeckCardInfo(card));
+  main.append(deckFaithIcon(card.expansion), title, meta);
+  main.addEventListener("click", () => showDeckCardInfo(card));
   const actions = document.createElement("div");
   actions.className = "deck-row-actions";
   if (currentOnly) {
@@ -1588,11 +1587,109 @@ function makeDeckCardRow(card, currentOnly = false) {
   return row;
 }
 
+const deckStatFields = { crosses: "Croci", faith: "Fede", strength: "Forza" };
+const deckRanges = new Map();
+
+// The two special positions precede zero on the range controls.
+function deckStatValue(card, field) {
+  const value = card[field];
+  if (value == null || value === "") return -2;
+  return String(value).toLowerCase() === "white" ? -1 : Number(value);
+}
+
+function deckStatLabel(value) {
+  return value === -2 ? "Assente" : value === -1 ? "Bianca" : String(value);
+}
+
+function setupDeckRanges(cards) {
+  const container = $("#deck-stat-ranges");
+  container.replaceChildren();
+  deckRanges.clear();
+  for (const [field, title] of Object.entries(deckStatFields)) {
+    const values = [...new Set(cards.map(card => deckStatValue(card, field)))].sort((a,b) => a-b);
+    if (values.length < 2) continue;
+    const last = values.length - 1;
+    const row = document.createElement("div");
+    row.innerHTML = `<div>${title}<output></output></div><div class="deck-range">
+      <input type="range" min="0" max="${last}" value="0" aria-label="${title}, minimo">
+      <input type="range" min="0" max="${last}" value="${last}" aria-label="${title}, massimo">
+    </div>`;
+    const track = row.querySelector(".deck-range");
+    const [low, high] = track.querySelectorAll("input");
+    const range = { values, low, high, last };
+    deckRanges.set(field, range);
+    function update(handle) {
+      if (+low.value > +high.value) handle.value = handle === low ? high.value : low.value;
+      range.min = values[low.value];
+      range.max = values[high.value];
+      range.active = +low.value !== 0 || +high.value !== last;
+      const a = deckStatLabel(range.min), b = deckStatLabel(range.max);
+      low.setAttribute("aria-valuetext", a);
+      high.setAttribute("aria-valuetext", b);
+      const special = values.slice(+low.value, +high.value + 1).filter(v => v < 0).map(deckStatLabel);
+      const first = values.find(v => v >= Math.max(0, range.min));
+      if (first <= range.max) special.push(first === range.max ? b : first + " – " + b);
+      row.querySelector("output").textContent = range.active ? special.join(" · ") : "Tutti";
+      track.style.setProperty("--start", 100 * low.value / last + "%");
+      track.style.setProperty("--end", 100 * high.value / last + "%");
+    }
+    range.reset = () => { low.value = 0; high.value = last; update(); };
+    track.addEventListener("input", event => { update(event.target); refreshDeckCatalogue(); });
+    // Choose the closest handle, including when both occupy the same stop.
+    let handle;
+    function drag(event) {
+      const rect = track.getBoundingClientRect();
+      const position = (event.clientX - rect.left - 8) * last / (rect.width - 16);
+      if (!handle) {
+        if (+low.value === +high.value && Math.round(position) === +low.value) return;
+        handle = position <= (+low.value + +high.value) / 2 ? low : high;
+        handle.focus({preventScroll:true});
+      }
+      const next = Math.max(0, Math.min(last, Math.round(position)));
+      if (next === +handle.value) return;
+      handle.value = next;
+      handle.dispatchEvent(new Event("input", { bubbles:true }));
+    }
+    track.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      track.setPointerCapture(event.pointerId);
+      handle = null;
+      drag(event);
+    });
+    track.addEventListener("pointermove", event => {
+      if (track.hasPointerCapture(event.pointerId)) drag(event);
+    });
+    update();
+    container.append(row);
+  }
+  resetDeckStats();
+}
+
+function resetDeckStats() {
+  $("#deck-stat-sort").value = "";
+  for (const range of deckRanges.values()) range.reset();
+  $("#deck-stat-toggle").textContent = "Statistiche";
+}
+
+function refreshDeckCatalogue() {
+  const active = [...deckRanges.values()].filter(range => range.active).length;
+  const sort = $("#deck-stat-sort");
+  const label = sort.value ? sort.selectedOptions[0].textContent : "Statistiche";
+  $("#deck-stat-toggle").textContent = active ? `${label} · ${active}` : label;
+  $("#deck-catalogue-list").scrollTop = 0;
+  renderDeckCatalogue();
+}
+
+$("#deck-stat-sort").addEventListener("change", refreshDeckCatalogue);
+$("#deck-stat-reset").addEventListener("click", () => { resetDeckStats(); refreshDeckCatalogue(); });
+
 $("#reset-filters").addEventListener("click", () => {
   $("#deck-search").value = "";
   $("#deck-type-filter").value = "";
   $("#deck-expansion-filter").value = "";
-  renderDeckLists();
+  resetDeckStats();
+  refreshDeckCatalogue();
   $("#deck-search").focus();
 });
 
@@ -1600,10 +1697,22 @@ function filteredDeckCatalogue() {
   const search = $("#deck-search").value.trim().toLocaleLowerCase("it");
   const type = $("#deck-type-filter").value;
   const expansion = $("#deck-expansion-filter").value;
-  return (ui.deckEditor?.cards || []).filter(card =>
+  const ranges = [...deckRanges].filter(([, range]) => range.active);
+  const cards = (ui.deckEditor?.cards || []).filter(card =>
     (!search || card.name.toLocaleLowerCase("it").includes(search) || (card.effect_text || "").toLocaleLowerCase("it").includes(search)) &&
-    (!type || card.card_type === type) && (!expansion || card.expansion === expansion)
+    (!type || card.card_type === type) && (!expansion || card.expansion === expansion) &&
+    ranges.every(([field, range]) => {
+      const value = deckStatValue(card, field);
+      return value >= range.min && value <= range.max;
+    })
   );
+  const [field, direction] = $("#deck-stat-sort").value.split(":");
+  if (field) cards.sort((a,b) => {
+    const x = deckStatValue(a, field), y = deckStatValue(b, field);
+    if (x < 0 || y < 0) return (y < 0) - (x < 0) || y - x;
+    return (x - y) * Number(direction);
+  });
+  return cards;
 }
 
 function deckPayload() {
@@ -1632,9 +1741,7 @@ async function validateDeckDraft() {
   }
 }
 
-function renderDeckLists() {
-  if (!ui.deckDraft) return;
-  const cardsByName = new Map((ui.deckEditor.cards || []).map(card => [card.name, card]));
+function renderDeckCatalogue() {
   const catalogue = filteredDeckCatalogue();
   $("#deck-catalogue-count").textContent = `${catalogue.length} carte`;
   const catalogueList = $("#deck-catalogue-list");
@@ -1642,6 +1749,12 @@ function renderDeckLists() {
   if (!catalogue.length) {
     const empty = document.createElement("div"); empty.className = "deck-empty"; empty.textContent = "Nessuna carta corrisponde ai filtri."; catalogueList.append(empty);
   }
+}
+
+function renderDeckLists() {
+  if (!ui.deckDraft) return;
+  const cardsByName = new Map((ui.deckEditor.cards || []).map(card => [card.name, card]));
+  renderDeckCatalogue();
   const selected = [...ui.deckDraft.cards.entries()].filter(([, qty]) => qty > 0).map(([name]) => cardsByName.get(name)).filter(Boolean);
   selected.sort((a, b) => a.name.localeCompare(b.name, "it"));
   renderDeckStats(selected);
@@ -1658,6 +1771,7 @@ function renderDeckLists() {
 }
 
 function populateDeckEditorFilters() {
+  setupDeckRanges(ui.deckEditor.cards);
   const data = ui.deckEditor;
   const religion = $("#deck-editor-religion");
   religion.replaceChildren(...data.religions.map(value => new Option(value, value)));
@@ -1763,9 +1877,9 @@ $("#deck-export-button").addEventListener("click", async () => {
     updateDeckSelectionControls();
   }
 });
-$("#deck-search").addEventListener("input", renderDeckLists);
-$("#deck-type-filter").addEventListener("change", renderDeckLists);
-$("#deck-expansion-filter").addEventListener("change", renderDeckLists);
+$("#deck-search").addEventListener("input", refreshDeckCatalogue);
+$("#deck-type-filter").addEventListener("change", refreshDeckCatalogue);
+$("#deck-expansion-filter").addEventListener("change", refreshDeckCatalogue);
 $("#deck-editor-name").addEventListener("input", () => { if (ui.deckDraft) ui.deckDraft.name = $("#deck-editor-name").value; });
 $("#deck-editor-religion").addEventListener("change", () => { if (ui.deckDraft) ui.deckDraft.religion = $("#deck-editor-religion").value; });
 $("#deck-save-button").onclick = () => saveDraft(false);

@@ -17,21 +17,95 @@ dialog:is(#options-dialog,#setup-dialog,#pause-dialog) {
 .main-menu-actions #menu-options {margin:0;grid-column:auto}
 .main-menu-actions .button {min-height:clamp(38px,6.4vh,58px)}
 #deck-editor-dialog {padding:16px 2.4vw}
-#deck-editor-dialog .deck-editor-shell {height:calc(100% - 60px);min-height:590px;margin-top:12px;grid-template-columns:clamp(225px,18vw,315px) minmax(710px,1fr)}
+#deck-editor-dialog .deck-editor-shell {height:calc(100% - 60px);min-height:590px;margin-top:12px;grid-template-columns:clamp(225px,18vw,315px) minmax(690px,1fr)}
 #deck-feedback {flex:1; margin:0 24px; text-align:right;max-height:46px;overflow:auto;color:#98efcb}
 #deck-feedback.error {color:#ffb1a6}
 #deck-editor-dialog .deck-workspace {grid-template-rows:auto auto minmax(180px,1fr) auto}
 #deck-editor-dialog .deck-library {background:color-mix(in srgb,var(--shade,#0b1425) 72%,transparent)}
-#deck-editor-dialog .deck-saved-entry {background:var(--panel,#17233b);border-color:var(--edge,#374761); border-radius:3px}
+#deck-editor-dialog .deck-saved-entry {
+  display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;
+  background:var(--panel,#17233b);border-color:var(--edge,#374761);border-radius:3px;
+}
 #deck-editor-dialog .deck-saved-entry.active {background:#383249;border-color:var(--gold);color:var(--gold-2)}
 #deck-editor-dialog .deck-saved-entry:hover {border-color:var(--trim,#ae9368)}
-#deck-editor-dialog .deck-card-row {border-bottom:1px solid color-mix(in srgb,var(--paper,#ffffff) 6%,transparent); border-radius:0}
-#deck-editor-dialog .deck-card-row-main strong {font:600 .94rem Georgia,serif}
-#deck-editor-dialog .deck-row-actions button {width:30px;height:30px}
+#deck-stat-toggle {margin-left:auto;margin-right:6px;anchor-name:--deck-stats-button}
+#deck-editor-dialog :is(#deck-stat-toggle,#reset-filters) {padding:6px 9px;font-size:13px}
+#deck-stat-panel {
+  width:310px;max-width:95vw;padding:15px 18px;font-size:14px;
+  color:var(--paper,#fff);background:var(--shade,#101c28);
+  border:1px solid var(--trim,#aa965c);border-radius:8px;box-shadow:0 10px 32px #0009;
+}
+@supports (position-area:bottom) {
+  #deck-stat-panel {position-anchor:--deck-stats-button;position-area:bottom;margin:6px 0 0;position-try-fallbacks:flip-block}
+}
+#deck-stat-panel :is(label,footer),#deck-stat-ranges>div>div:first-child {
+  display:flex;align-items:center;justify-content:space-between;
+}
+#deck-stat-panel select {padding:5px 10px;background:var(--panel,#18283a);color:inherit;border:1px solid var(--edge,#536572)}
+#deck-stat-ranges>div {margin:12px 0}
+#deck-stat-panel output {color:var(--metal,#ffe5a0)}
+#deck-stat-panel .deck-range {position:relative;height:24px;touch-action:none;cursor:pointer}
+.deck-range::before {
+  content:"";position:absolute;inset:10px 8px;border-radius:4px;
+  background:linear-gradient(to right,var(--edge,#536572) var(--start),var(--trim,#cbb36e) var(--start) var(--end),var(--edge,#536572) var(--end));
+}
+#deck-stat-panel input[type=range] {
+  position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;
+  appearance:none;pointer-events:none;background:transparent;border:none;box-shadow:none;
+}
+.deck-range input::-webkit-slider-thumb {
+  appearance:none;width:16px;height:16px;border:2px solid var(--shade,#101c28);
+  background:var(--metal,#ffe5a0);border-radius:50%;
+}
+.deck-range input:focus-visible::-webkit-slider-thumb {outline:2px solid var(--trim,#cbb36e)}
+#deck-stat-panel .button {padding:6px 12px}
+#deck-editor-dialog .deck-card-list {container-type:inline-size}
+#deck-editor-dialog .deck-card-row {
+  min-height:36px;padding:4px 6px 4px 10px;
+  border-bottom:1px solid color-mix(in srgb,var(--paper,#fff) 8%,transparent);
+  border-radius:0;
+}
+#deck-editor-dialog .deck-card-row:nth-child(even):not(:hover,:focus-within) {
+  background:color-mix(in srgb,var(--paper,#fff) 3%,transparent);
+}
+#deck-editor-dialog .deck-card-row-main {
+  background:none;border:0;padding:0;text-align:left;cursor:pointer;
+  display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:2px 8px;min-height:28px;
+}
+#deck-editor-dialog .deck-faith-icon {grid-row:span 2;display:flex}
+#deck-editor-dialog .deck-faith-icon svg {width:20px;height:20px;pointer-events:none}
+#deck-editor-dialog .deck-card-row-main strong {font:600 .9375rem/1.25 Georgia,serif;white-space:normal;overflow-wrap:anywhere}
+#deck-editor-dialog .deck-card-row-main .catalogue-card-stats {
+  margin:0;gap:2px 9px;line-height:1.25;font-variant-numeric:tabular-nums;
+}
+#deck-editor-dialog .catalogue-card-stats>span {white-space:nowrap}
+#deck-editor-dialog .catalogue-card-stats>span::after {content:none}
+#deck-editor-dialog .catalogue-card-stats .inspiration-symbol {width:.8em;height:.9em}
+@container (min-width:470px) {
+  #deck-editor-dialog .deck-card-row-main {grid-template-columns:20px minmax(0,1fr) auto;gap:8px}
+  #deck-editor-dialog .deck-faith-icon {grid-row:auto}
+  #deck-editor-dialog .deck-card-row-main .catalogue-card-stats {display:grid;grid-template-columns:repeat(4,2.4em) 3.4em;gap:4px}
+  /* Keep the stat columns aligned when a card has no rank. */
+  #deck-editor-dialog .catalogue-card-stats>span:first-child:nth-last-child(4) {grid-column:2}
+}
+#deck-editor-dialog :is(.deck-saved-entry,.deck-card-info,.deck-pane-heading) strong {font-size:1rem}
+#deck-editor-dialog :is(small,.deck-select-all,.deck-validity,.setup-field span,.curve span) {font-size:.8125rem}
+#deck-editor-dialog :is(input,select,.button,.deck-qty,.deck-rules,.deck-card-info p) {font-size:.875rem}
+#deck-editor-dialog .deck-card-info p {max-height:none;line-height:1.45}
+#deck-editor-dialog .deck-columns {grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+#deck-editor-dialog .deck-filters {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#deck-editor-dialog .deck-filters input {grid-column:1/-1}
+#deck-editor-dialog .deck-filters :is(input,select) {width:100%;padding:7px}
+@media (min-width:1350px) {
+ #deck-editor-dialog .deck-filters {grid-template-columns:1fr .85fr 1.1fr}
+ #deck-editor-dialog .deck-filters input {grid-column:auto}
+}
+#deck-editor-dialog .deck-row-actions button {width:27px;height:27px}
 #deck-editor-dialog .deck-card-list,#deck-saved-list,.codex nav {scrollbar-color:var(--edge,#50617b) transparent;scrollbar-width:thin}
-#deck-editor-dialog .deck-card-info,#deck-rules {max-height:clamp(96px,15vh,185px); overflow:auto}
+#deck-editor-dialog .deck-card-info {height:clamp(116px,16vh,170px);overflow:auto;overflow-wrap:anywhere}
+#deck-rules {max-height:clamp(96px,15vh,185px);overflow:auto}
 #restore-decks,#find-deck {min-height:34px;margin-bottom:8px;font-size:.81rem;padding:6px 10px}
-#deck-stats {display:flex;align-items:center;gap:14px;background:var(--shade,#121e35);border-block:1px solid var(--edge,#36425b);padding:7px 14px;font-size:.8rem;color:var(--paper,#cbd6ef)}
+#deck-stats {display:flex;align-items:center;gap:14px;background:var(--shade,#121e35);border-block:1px solid var(--edge,#36425b);padding:7px 14px;font-size:.875rem;color:var(--paper,#cbd6ef)}
 #deck-stats strong {color:var(--gold-2)}
 .curve {display:flex;gap:5px;flex:1;align-items:end}
 .curve span {text-align:center;flex:1;font-size:.72rem;background:linear-gradient(to top,var(--edge,#366077) var(--bar),var(--panel,#1c2a43) var(--bar));padding:4px 0;color:var(--metal,#ffefce)}
