@@ -88,16 +88,45 @@ def audit_git(secrets):
             raise ValueError("Verifica Git incompleta")
 
 
-def verify_installer(folder, installer, version):
-    with tempfile.TemporaryDirectory(prefix="HolyWar-check-") as temp:
-        target = Path(temp) / "game"
+def verify_shortcuts(target):
+    script = r"""
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Drawing
+    $shell = New-Object -ComObject WScript.Shell
+    $exe = Join-Path $env:HW_CHECK_DIR 'HolyWar.exe'
+    foreach ($kind in 'start','desktop') {
+        $path = Join-Path $env:HW_CHECK_DIR "check-links\$kind\Holy War.lnk"
+        if (!(Test-Path -LiteralPath $path)) { throw "Missing $kind shortcut" }
+        $link = $shell.CreateShortcut($path)
+        if ($link.TargetPath -ne $exe -or $link.WorkingDirectory -ne $env:HW_CHECK_DIR) {
+            throw "Wrong $kind shortcut destination"
+        }
+        if ($link.IconLocation -notin @("$exe,0", "$exe, 0")) {
+            throw "Wrong $kind icon: $($link.IconLocation)"
+        }
+    }
+    $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+    if (!$icon) { throw 'Missing executable icon' }
+    $icon.Dispose()
+    """
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                   env=dict(os.environ, HW_CHECK_DIR=str(target)), check=True, timeout=30,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def verify_installer(folder, installer, version, *, temp_root=None):
+    with tempfile.TemporaryDirectory(prefix="HolyWar-check-", dir=temp_root) as temp:
+        target = Path(temp) / "Giochi e avventure à" / "Holy War"
         subprocess.run([
             str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
             "/NOCLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/HOLYWARCHECK=1",
-            f"/DIR={target}",
+            "/TASKS=desktopicon", f"/DIR={target}",
         ], check=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
+        verify_shortcuts(target)
         expected = {p.relative_to(folder) for p in folder.rglob("*") if p.is_file()}
         actual = {p.relative_to(target) for p in target.rglob("*") if p.is_file()}
+        for kind in ("start", "desktop"):
+            actual.remove(Path("check-links", kind, "Holy War.lnk"))
         if expected != actual:
             raise ValueError(f"File mancanti o inattesi nel setup: {expected ^ actual}")
         for name in expected:

@@ -12,6 +12,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\Holy War
+DisableDirPage=no
 DefaultGroupName=Holy War
 UninstallDisplayIcon={app}\{#AppExeName}
 ArchitecturesAllowed=x64compatible
@@ -37,8 +38,8 @@ Source: "..\dist\release\HolyWar\*"; Excludes: "eos.settings.json,*.pdb,*.log,*.
 Source: "vendor\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsWebView2Installed
 
 [Icons]
-Name: "{autoprograms}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"; Check: not IsPackageCheck
-Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"; Check: not IsPackageCheck
+Name: "{code:ShortcutFolder|start}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "HolyWar.Desktop"
+Name: "{code:ShortcutFolder|desktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "HolyWar.Desktop"
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installazione di Microsoft WebView2..."; Flags: waituntilterminated; Check: not IsWebView2Installed
@@ -53,6 +54,16 @@ Type: filesandordirs; Name: "{localappdata}\Temp\HolyWar"
 function IsPackageCheck: Boolean;
 begin
   Result := ExpandConstant('{param:HOLYWARCHECK|0}') = '1';
+end;
+
+function ShortcutFolder(Kind: String): String;
+begin
+  if IsPackageCheck then
+    Result := ExpandConstant('{app}') + '\check-links\' + Kind
+  else if Kind = 'desktop' then
+    Result := ExpandConstant('{autodesktop}')
+  else
+    Result := ExpandConstant('{autoprograms}');
 end;
 
 function IsGameUpdate: Boolean;

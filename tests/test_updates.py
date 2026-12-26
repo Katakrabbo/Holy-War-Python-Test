@@ -56,6 +56,21 @@ def test_mandatory_update_before_start(tmp_path, monkeypatch, payload):
     assert launch.call_count == int(payload == b"exe")
 
 
+def test_update_keeps_custom_game_directory(tmp_path, monkeypatch):
+    executable = updates.Path("D:/Giochi e città/Holy War/HolyWar.exe")
+    monkeypatch.setattr(updates.sys, "executable", str(executable))
+    launch = Mock()
+    monkeypatch.setattr(updates.subprocess, "Popen", launch)
+    version_file = tmp_path / "version.txt"
+    version_file.write_text("0.0.7")
+    worker = updates.DesktopUpdater(version_file, tmp_path)
+    worker.cache.mkdir()
+    asset = updates.select_asset(release(), worker.current)
+    (worker.cache / asset[0]).write_bytes(b"exe")
+    worker.install(asset)
+    assert f"/DIR={executable.parent}" in launch.call_args.args[0]
+
+
 def test_offline_blocks_until_successful_retry(tmp_path, monkeypatch):
     path = tmp_path / "version.txt"
     path.write_text("0.0.10")
