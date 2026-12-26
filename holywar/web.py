@@ -2009,6 +2009,8 @@ class HolyWarRequestHandler(SimpleHTTPRequestHandler):
                 username = str(payload.get("username") or "Pellegrino").strip()[:28] or "Pellegrino"
                 default_deck = self.session._resolve_deck_id(payload.get("default_deck"), DEFAULT_PLAYER_DECK) if available_premade_decks() else ""
                 chain_enabled = bool(payload.get("chain_enabled", True))
+                if isinstance(payload.get("fullscreen"), bool):
+                    self.user_settings["fullscreen"] = payload["fullscreen"]
                 self.user_settings.update({
                     "username": username,
                     "default_deck": default_deck,
@@ -2125,15 +2127,27 @@ def _show_startup_error(log_path: Path) -> None:
         pass
 
 
-def _open_desktop_window(url: str, *, smoke_test: bool = False) -> None:
+def _open_desktop_window(url: str, *, fullscreen: bool = True, smoke_test: bool = False) -> None:
+    fullscreen = fullscreen and not smoke_test
+    width, height = 1440, 900
     if sys.platform == "win32":
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HolyWar.Desktop")
+        # Leave space for the title bar and taskbar on smaller displays.
+        width = max(960, min(width, ctypes.windll.user32.GetSystemMetrics(0) * 9 // 10))
+        height = max(540, min(height, ctypes.windll.user32.GetSystemMetrics(1) * 9 // 10))
 
     import webview
 
     class DesktopApi:
+        def set_fullscreen(self, enabled: bool) -> bool:
+            nonlocal fullscreen
+            if isinstance(enabled, bool) and enabled != fullscreen:
+                window.toggle_fullscreen()
+                fullscreen = enabled
+            return fullscreen
+
         def close(self) -> bool:
             if window is not None:
                 window.destroy()
@@ -2159,11 +2173,11 @@ def _open_desktop_window(url: str, *, smoke_test: bool = False) -> None:
     window = webview.create_window(
         "Holy War",
         url,
-        width=1440,
-        height=900,
+        width=width,
+        height=height,
         min_size=(960, 540),
         resizable=True,
-        fullscreen=not smoke_test,
+        fullscreen=fullscreen,
         hidden=smoke_test,
         background_color="#080b12",
         text_select=False,
@@ -2207,6 +2221,7 @@ def _run() -> None:
     user_settings: dict[str, Any] = {
         "username": "Pellegrino",
         "default_deck": DEFAULT_PLAYER_DECK,
+        "fullscreen": True,
         "chain_enabled": True,
         "chain_auto": True,
     }
@@ -2214,6 +2229,8 @@ def _run() -> None:
         try:
             loaded_settings = json.loads(settings_path.read_text(encoding="utf-8"))
             if isinstance(loaded_settings, dict):
+                if isinstance(loaded_settings.get("fullscreen"), bool):
+                    user_settings["fullscreen"] = loaded_settings["fullscreen"]
                 for key in ("username", "default_deck"):
                     if key in loaded_settings:
                         user_settings[key] = str(loaded_settings[key])
@@ -2283,7 +2300,7 @@ def _run() -> None:
         server_thread = threading.Thread(target=server.serve_forever, name="holywar-local-server", daemon=True)
         server_thread.start()
     try:
-        _open_desktop_window(url, smoke_test=args.smoke_window)
+        _open_desktop_window(url, fullscreen=user_settings["fullscreen"], smoke_test=args.smoke_window)
     finally:
         if server is not None:
             server.shutdown()

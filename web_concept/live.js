@@ -2535,6 +2535,8 @@ $("#menu-deck-editor").addEventListener("click", () => openDeckEditor($("#main-m
 $("#menu-test-field").addEventListener("click", openTestGame);
 function openOptions(returnTo = "main") {
   ui.optionsReturnTo = returnTo;
+  $("#display-mode-field").style.display = window.pywebview?.api?.set_fullscreen ? "" : "none";
+  $("#option-display-mode").value = ui.options.fullscreen === false ? "windowed" : "fullscreen";
   if ($("#main-menu-dialog").open) $("#main-menu-dialog").close();
   if ($("#online-browser-dialog").open) $("#online-browser-dialog").close();
   $("#option-default-deck").value = preferredDeckId();
@@ -2558,11 +2560,13 @@ $("#options-form").addEventListener("submit", async event => {
   event.preventDefault();
   try {
     ui.options = await api("/api/options", {
+      fullscreen: $("#option-display-mode").value === "fullscreen",
       username: ui.options.username,
       default_deck: $("#option-default-deck").value,
       chain_auto: $("#option-default-chain").value === "auto",
       chain_enabled: $("#option-default-chain").value !== "off"
     });
+    await window.pywebview?.api?.set_fullscreen?.(ui.options.fullscreen);
     saveAppearance();
     setMessage(ui.options.message);
     closeOptions();
