@@ -15,6 +15,8 @@ _internal/_uuid.pyd
 _internal/_wmi.pyd
 _internal/_zstd.pyd
 _internal/base_library.zip
+_internal/certifi/cacert.pem
+_internal/certifi/py.typed
 _internal/clr_loader/ffi/dlls/amd64/ClrLoader.dll
 _internal/clr_loader/ffi/dlls/x86/ClrLoader.dll
 _internal/holywar/data/cards.json
