@@ -3,11 +3,15 @@ import hashlib
 from http.client import HTTPException
 import json
 import re
+import ssl
 import subprocess
 import sys
-from urllib.error import HTTPError
+import webbrowser
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from urllib.request import Request, urlopen
+
+import certifi
 
 REPO = "Katakrabbo/Holy-War-Python-Test"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -41,8 +45,15 @@ def checksum(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _open_update(url, timeout):
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return urlopen(Request(url, headers={"User-Agent": "HolyWar"}),
+                   timeout=timeout, context=context)
+
+
 def _get_json(url):
-    with urlopen(Request(url, headers={"User-Agent": "HolyWar"}), timeout=6) as response:
+    with _open_update(url, 6) as response:
         return json.load(response)
 
 
@@ -60,8 +71,13 @@ def _ask(message, retry=False):
     import ctypes
 
     result = ctypes.windll.user32.MessageBoxW(
-        0, message, "Holy War - Aggiornamento obbligatorio", 0x15 if retry else 0x41)
-    return result == (4 if retry else 1)
+        0, message, "Holy War - Aggiornamento obbligatorio", 0x13 if retry else 0x41)
+    if retry and result == 7:  # IDNO
+        try:
+            webbrowser.open(f"https://github.com/{REPO}/releases/latest")
+        except (OSError, webbrowser.Error):
+            pass
+    return result == (6 if retry else 1)
 
 
 class DesktopUpdater:
@@ -74,7 +90,9 @@ class DesktopUpdater:
 
     def log(self, error):
         try:
-            (self.cache / "error.log").write_text(str(error), encoding="utf8")
+            self.cache.mkdir(parents=True, exist_ok=True)
+            (self.cache / "error.log").write_text(
+                f"Holy War {self.current} - {type(error).__name__}: {error}", encoding="utf8")
         except OSError:
             pass
 
@@ -82,6 +100,8 @@ class DesktopUpdater:
         required = self.minimum.read_text().strip() if self.minimum.exists() else self.current
         while True:
             release = None
+            failure = None
+            stage = "Controllo della versione"
             try:
                 release = latest_release()
                 if release is not None:
@@ -99,12 +119,16 @@ class DesktopUpdater:
                 self.online = True
             except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as error:
                 self.log(error)
+                failure = error
                 release = None
                 self.online = False
 
             if version(self.current) >= version(required):
                 return True
             try:
+                if failure is not None:
+                    raise failure
+                stage = "Verifica della release"
                 if not release or release["tag_name"] != "v" + required:
                     raise ValueError("Required release unavailable")
                 asset = select_asset(release, self.current)
@@ -114,13 +138,22 @@ class DesktopUpdater:
                             "Premi OK per scaricare e installare l'aggiornamento. "
                             "Il gioco si riaprirà automaticamente. Annulla per uscire."):
                     return False
+                stage = "Download, verifica o avvio del programma di installazione"
                 self.install(asset)
                 return False
-            except (OSError, HTTPException, ValueError, TypeError, KeyError) as error:
+            except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as error:
                 self.log(error)
+                detail = str(error) or type(error).__name__
+                reason = error.reason if isinstance(error, URLError) else error
+                if isinstance(reason, ssl.SSLCertVerificationError):
+                    detail = ("Certificato HTTPS non verificato. Controlla data e ora di Windows. "
+                              "Se anche il browser segnala un errore, interrompi il download.")
+                if isinstance(error, HTTPError) and error.code in (403, 429):
+                    detail = f"GitHub ha rifiutato la richiesta (HTTP {error.code}). Riprova più tardi."
                 if not _ask(f"Serve Holy War {required} per giocare.\n"
-                            "Aggiornamento non disponibile o non verificato. "
-                            "Controlla la connessione e riprova, oppure annulla per uscire.", retry=True):
+                            f"{stage}: {detail[:250]}\n\n"
+                            "Sì per riprovare.\nNo per aprire la pagina ufficiale su GitHub "
+                            "e scaricare HolyWar-Setup manualmente.\nAnnulla per uscire.", retry=True):
                     return False
 
     def install(self, asset):
@@ -129,7 +162,7 @@ class DesktopUpdater:
         if not setup.exists() or checksum(setup) != digest:
             partial = setup.with_suffix(".part")
             try:
-                with urlopen(url, timeout=30) as response, partial.open("wb") as out:
+                with _open_update(url, 90) as response, partial.open("wb") as out:
                     while chunk := response.read(1024 * 512):
                         if out.tell() + len(chunk) > size:
                             raise ValueError("Unexpected installer size")

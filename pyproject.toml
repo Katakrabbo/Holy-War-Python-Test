@@ -9,6 +9,7 @@ description = "MVP terminale di Holy War"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "certifi>=2026.11.20",
   "openpyxl>=3.1.2",
   "pywebview>=6.1,<7",
 ]

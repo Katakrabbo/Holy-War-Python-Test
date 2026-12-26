@@ -91,3 +91,56 @@ def test_offline_disables_eos():
     service.online_enabled = False
     with pytest.raises(BridgeError):
         service._ensure_online("Tester")
+
+def test_required_update_preserves_github_error(tmp_path, monkeypatch):
+    path = tmp_path / "version.txt"
+    path.write_text("0.0.4")
+    worker = updates.DesktopUpdater(path, tmp_path)
+    worker.cache.mkdir()
+    worker.minimum.write_text("0.0.5")
+    error = updates.HTTPError("url", 403, "rate limit exceeded", {}, None)
+    monkeypatch.setattr(updates, "latest_release", Mock(side_effect=error))
+    ask = Mock(return_value=False)
+    monkeypatch.setattr(updates, "_ask", ask)
+    assert not worker.allow_start()
+    assert "HTTP 403" in ask.call_args.args[0]
+    assert "rate limit exceeded" in (worker.cache / "error.log").read_text()
+
+
+def test_manual_download_opens_official_page(monkeypatch):
+    import ctypes
+
+    windows = Mock()
+    windows.user32.MessageBoxW.return_value = 7
+    monkeypatch.setattr(ctypes, "windll", windows, raising=False)
+    browser = Mock()
+    monkeypatch.setattr(updates.webbrowser, "open", browser)
+    assert not updates._ask("error", retry=True)
+    browser.assert_called_once_with(f"https://github.com/{updates.REPO}/releases/latest")
+
+
+def test_update_tls_without_system_roots(monkeypatch):
+    context = updates.ssl.SSLContext(updates.ssl.PROTOCOL_TLS_CLIENT)
+    assert not context.get_ca_certs()
+    monkeypatch.setattr(updates.ssl, "create_default_context", lambda: context)
+    fetch = Mock()
+    monkeypatch.setattr(updates, "urlopen", fetch)
+    updates._open_update(updates.LATEST, 6)
+    used = fetch.call_args.kwargs["context"]
+    assert used.get_ca_certs()
+    assert used.check_hostname and used.verify_mode == updates.ssl.CERT_REQUIRED
+
+
+def test_certificate_failure_blocks_install(tmp_path, monkeypatch):
+    path = tmp_path / "version.txt"
+    path.write_text("0.0.4")
+    monkeypatch.setattr(updates, "latest_release", release)
+    error = updates.URLError(updates.ssl.SSLCertVerificationError("unknown issuer"))
+    monkeypatch.setattr(updates, "urlopen", Mock(side_effect=error))
+    ask = Mock(side_effect=[True, False])
+    monkeypatch.setattr(updates, "_ask", ask)
+    launch = Mock()
+    monkeypatch.setattr(updates.subprocess, "Popen", launch)
+    assert not updates.DesktopUpdater(path, tmp_path).allow_start()
+    assert "Certificato HTTPS" in ask.call_args.args[0]
+    launch.assert_not_called()
