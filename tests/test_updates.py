@@ -56,13 +56,15 @@ def test_mandatory_update_before_start(tmp_path, monkeypatch, payload):
     assert launch.call_count == int(payload == b"exe")
 
 
-def test_offline_start_and_notes(tmp_path, monkeypatch):
+def test_offline_blocks_until_successful_retry(tmp_path, monkeypatch):
     path = tmp_path / "version.txt"
     path.write_text("0.0.10")
     monkeypatch.setattr(updates, "latest_release", Mock(side_effect=TimeoutError))
     updater = updates.DesktopUpdater(path, tmp_path)
-    assert updater.allow_start() and not updater.online
-    monkeypatch.setattr(updates, "latest_release", lambda: dict(release(), body="Novita"))
+    monkeypatch.setattr(updates, "_ask", Mock(return_value=False))
+    assert not updater.allow_start() and not updater.online
+    monkeypatch.setattr(updates, "_ask", Mock(side_effect=[True]))
+    monkeypatch.setattr(updates, "latest_release", Mock(side_effect=[TimeoutError, dict(release(), body="Novita")]))
     assert updater.allow_start() and updater.online
     assert updater.notes == "Novita"
 
@@ -73,8 +75,7 @@ def test_refusal_and_missing_setup_block_even_after_deletion(tmp_path, monkeypat
     response = Mock(side_effect=[None, release(), dict(release(), assets=[]), None])
     monkeypatch.setattr(updates, "latest_release", response)
     monkeypatch.setattr(updates, "_ask", Mock(return_value=False))
-    assert updates.DesktopUpdater(path, tmp_path).allow_start()
-    for _ in range(3):
+    for _ in range(4):
         assert not updates.DesktopUpdater(path, tmp_path).allow_start()
 
 
@@ -144,3 +145,32 @@ def test_certificate_failure_blocks_install(tmp_path, monkeypatch):
     assert not updates.DesktopUpdater(path, tmp_path).allow_start()
     assert "Certificato HTTPS" in ask.call_args.args[0]
     launch.assert_not_called()
+
+
+def test_missing_certificates_block_first_start(tmp_path, monkeypatch):
+    path = tmp_path / "version.txt"
+    path.write_text("0.0.6")
+    monkeypatch.setattr(updates.certifi, "contents", Mock(side_effect=FileNotFoundError("cacert.pem")))
+    monkeypatch.setattr(updates, "_ask", Mock(return_value=False))
+    updater = updates.DesktopUpdater(path, tmp_path)
+    assert not updater.allow_start()
+    log = (updater.cache / "error.log").read_text(encoding="utf8")
+    assert "Controllo della versione" in log and "cacert.pem" in log
+
+
+@pytest.mark.parametrize("current,minimum", [
+    ("0.0.11", None),
+    ("0.0.11", "0.0.9"),
+    ("0.0.10", "0.0.11"),
+])
+def test_unpublished_versions_and_rollbacks_block_start(tmp_path, monkeypatch, current, minimum):
+    path = tmp_path / "version.txt"
+    path.write_text(current)
+    worker = updates.DesktopUpdater(path, tmp_path)
+    if minimum:
+        worker.cache.mkdir()
+        worker.minimum.write_text(minimum)
+    monkeypatch.setattr(updates, "latest_release", release)
+    monkeypatch.setattr(updates, "_ask", Mock(return_value=False))
+    assert not worker.allow_start()
+    assert not worker.online

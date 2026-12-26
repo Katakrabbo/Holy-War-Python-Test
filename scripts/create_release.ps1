@@ -14,22 +14,7 @@ while ($tags -contains "v$version" -or (Test-Path "installer\dist\HolyWar-Setup-
     $version = [version]::new($version.Major, $version.Minor, ($version.Build + 1))
 }
 Write-Host "Preparazione release locale $version" -ForegroundColor Cyan
-$backup = $null
-if (Test-Path 'dist\HolyWar\unins*.exe') {
-    $backup = "HolyWar-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
-    Rename-Item -LiteralPath 'dist\HolyWar' -NewName $backup
-    Write-Host "Copia installata temporaneamente in dist\$backup"
-}
-try {
-    & "$PSScriptRoot\build_installer.ps1" -Version "$version"
-} finally {
-    if ($backup) {
-        if (Test-Path -LiteralPath 'dist\HolyWar') {
-            Rename-Item -LiteralPath 'dist\HolyWar' -NewName "HolyWar-build-$version-$(Get-Date -Format yyyyMMdd-HHmmss)"
-        }
-        Rename-Item -LiteralPath "dist\$backup" -NewName 'HolyWar'
-    }
-}
+& "$PSScriptRoot\build_installer.ps1" -Version "$version"
 Write-Host "Cartella di destinazione $($output.FullName)" -ForegroundColor Green
 if ([Environment]::UserInteractive -and !$env:HW_NO_EXPLORER) {
     Invoke-Item -LiteralPath $output.FullName

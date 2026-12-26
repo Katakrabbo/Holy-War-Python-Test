@@ -11,7 +11,7 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $Root
 
 $PythonExe = Join-Path $Root ".venv\Scripts\python.exe"
-$VersionFile = Join-Path $Root "dist\HolyWar\_internal\web_concept\version.txt"
+$VersionFile = Join-Path $Root "dist\release\HolyWar\_internal\web_concept\version.txt"
 if (!$Notes -and $Version -eq (Get-Content web_concept\version.txt -Raw).Trim()) {
     $Notes = (Get-Content web_concept\changelog.txt -Encoding UTF8 -Raw).Trim()
 }
@@ -20,7 +20,13 @@ function Set-PackagedRelease {
     Set-Content -LiteralPath $VersionFile -Value $Version -Encoding ascii
     [IO.File]::WriteAllText((Join-Path (Split-Path $VersionFile) "changelog.txt"), $Notes)
 }
-$PackagedExe = Join-Path $Root "dist\HolyWar\HolyWar.exe"
+# Use the live version only in staging during pre-publication startup tests.
+function Set-SmokeVersion {
+    $Live = & $PythonExe -c "from holywar.updates import latest_release, version; tag=latest_release()['tag_name']; version(tag[1:]); print(tag[1:])"
+    if ($LASTEXITCODE -ne 0) { throw "Verifica versione pubblicata fallita." }
+    Set-Content -LiteralPath $VersionFile -Value $Live -Encoding ascii
+}
+$PackagedExe = Join-Path $Root "dist\release\HolyWar\HolyWar.exe"
 if (-not (Test-Path -LiteralPath $PythonExe)) {
     $PythonLauncher = Get-Command py -ErrorAction SilentlyContinue
     if (-not $PythonLauncher) {
@@ -50,11 +56,12 @@ if (-not $SkipPyInstaller) {
     if (Test-Path "build") {
         Remove-Item -LiteralPath "build" -Recurse -Force
     }
-    if (Test-Path "dist\HolyWar") {
-        Remove-Item -LiteralPath "dist\HolyWar" -Recurse -Force
+    if (Test-Path "dist\release\HolyWar") {
+        Remove-Item -LiteralPath "dist\release\HolyWar" -Recurse -Force
     }
 
     & $PythonExe -m PyInstaller `
+        --distpath dist\release `
         --noconfirm `
         --clean `
         --windowed `
@@ -74,7 +81,7 @@ if (-not $SkipPyInstaller) {
         throw "Eseguibile non trovato dopo il build: $PackagedExe"
     }
 
-    Set-PackagedRelease
+    Set-SmokeVersion
     Write-Host "Verifica dell'eseguibile senza Python o Node..."
     $Probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
     $Probe.Start()
@@ -132,11 +139,11 @@ if (-not $SkipPyInstaller) {
         throw "La finestra desktop non ha superato il test (codice $($WindowSmoke.ExitCode))."
     }
 }
-elseif (-not (Test-Path -LiteralPath (Join-Path $Root "dist\HolyWar\HolyWar.exe"))) {
-    throw "-SkipPyInstaller richiede dist\HolyWar\HolyWar.exe gia esistente."
+elseif (-not (Test-Path -LiteralPath (Join-Path $Root "dist\release\HolyWar\HolyWar.exe"))) {
+    throw "-SkipPyInstaller richiede dist\release\HolyWar\HolyWar.exe gia esistente."
 }
 
-if ($SkipPyInstaller) { Set-PackagedRelease }
+if ($SkipPyInstaller) { Set-SmokeVersion }
 $EosSdkSource = Join-Path $Root "multiplayer\eos-sdk\SDK\Source"
 $EosNativeDll = Join-Path $Root "multiplayer\eos-sdk\SDK\Bin\EOSSDK-Win64-Shipping.dll"
 if (-not (Test-Path -LiteralPath $EosSdkSource)) {
@@ -163,7 +170,7 @@ if ($LASTEXITCODE -ne 0 -or $InstalledSdks.Count -eq 0) {
 }
 
 $BridgeProject = Join-Path $Root "multiplayer\HolyWar.Multiplayer.Bridge\HolyWar.Multiplayer.Bridge.csproj"
-$BridgeOutput = Join-Path $Root "dist\HolyWar\multiplayer"
+$BridgeOutput = Join-Path $Root "dist\release\HolyWar\multiplayer"
 if (Test-Path -LiteralPath $BridgeOutput) {
     Remove-Item -LiteralPath $BridgeOutput -Recurse -Force
 }
@@ -198,7 +205,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Verifica dell'integrazione multiplayer nell'app pacchettizzata..."
-$PackagedIndex = Join-Path $Root "dist\HolyWar\_internal\web_concept\index.html"
+$PackagedIndex = Join-Path $Root "dist\release\HolyWar\_internal\web_concept\index.html"
 if (-not (Test-Path -LiteralPath $PackagedIndex) -or
     -not (Select-String -LiteralPath $PackagedIndex -SimpleMatch 'id="host-online-button"' -Quiet)) {
     throw "Il menu multiplayer non e presente nell'interfaccia pacchettizzata."
@@ -221,11 +228,12 @@ try {
         try {
             $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$MultiplayerSmokePort/api/multiplayer/status" -TimeoutSec 1
             $Config = Invoke-RestMethod -Uri "http://127.0.0.1:$MultiplayerSmokePort/api/config" -TimeoutSec 1
-            if ($null -ne $Status.available -and $Config.application -eq "holywar") {
+            if ($Status.available -eq $true -and $Config.application -eq "holywar") {
                 $MultiplayerHealthy = $true
                 break
             }
-            $MultiplayerLastError = "endpoint avviato ma configurazione multiplayer non valida"
+            $MultiplayerLastError = "multiplayer non disponibile o versione non verificata"
+            Start-Sleep -Milliseconds 250
         }
         catch {
             $MultiplayerLastError = $_.Exception.Message
@@ -252,6 +260,7 @@ finally {
     }
 }
 
+Set-PackagedRelease
 $WebViewBootstrapper = Join-Path $Root "installer\vendor\MicrosoftEdgeWebview2Setup.exe"
 if (-not (Test-Path -LiteralPath $WebViewBootstrapper)) {
     Write-Host "Download del bootstrapper ufficiale Microsoft WebView2..."
@@ -294,5 +303,6 @@ if (-not (Test-Path -LiteralPath $InstallerPath)) {
     throw "Installer atteso non trovato: $InstallerPath"
 }
 
-Write-Host ""
+& $PythonExe "$PSScriptRoot\check_release.py" --verify-installer $Version
+if ($LASTEXITCODE -ne 0) { throw 'Verifica dei file installati fallita. Pubblicazione bloccata.' }
 Write-Host "Installer pronto: $InstallerPath" -ForegroundColor Green

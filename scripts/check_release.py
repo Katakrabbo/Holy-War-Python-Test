@@ -1,10 +1,12 @@
 """Fail closed before Inno Setup reads the Windows distribution tree."""
 import json
+import filecmp
 import os
 import re
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +88,26 @@ def audit_git(secrets):
             raise ValueError("Verifica Git incompleta")
 
 
+def verify_installer(folder, installer, version):
+    with tempfile.TemporaryDirectory(prefix="HolyWar-check-") as temp:
+        target = Path(temp) / "game"
+        subprocess.run([
+            str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+            "/NOCLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/HOLYWARCHECK=1",
+            f"/DIR={target}",
+        ], check=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
+        expected = {p.relative_to(folder) for p in folder.rglob("*") if p.is_file()}
+        actual = {p.relative_to(target) for p in target.rglob("*") if p.is_file()}
+        if expected != actual:
+            raise ValueError(f"File mancanti o inattesi nel setup: {expected ^ actual}")
+        for name in expected:
+            if not filecmp.cmp(folder / name, target / name, shallow=False):
+                raise ValueError(f"File installato differente: {name}")
+        if (target / "_internal/web_concept/version.txt").read_text().strip() != version:
+            raise ValueError("Versione installata diversa da quella richiesta")
+        print(f"Setup {version}: verificati {len(actual)} file installati.")
+
+
 if __name__ == "__main__":
     from public_eos import PUBLIC, public_bytes
 
@@ -93,7 +115,7 @@ if __name__ == "__main__":
         public_bytes()
     files = Path(__file__).with_name("public_files.txt").read_text().splitlines()
     if "--git-only" not in sys.argv:
-        folder = ROOT / "dist/HolyWar"
+        folder = ROOT / "dist/release/HolyWar"
         public = public_bytes() if PUBLIC.exists() or "--git" in sys.argv else None
         if "--prepare" in sys.argv and public is not None:
             target = folder / "multiplayer/eos.public.json"
@@ -103,5 +125,10 @@ if __name__ == "__main__":
                 with target.open("xb") as stream:
                     stream.write(public)
         audit(folder, files, private_values(), public)
+        if "--verify-installer" in sys.argv:
+            number = sys.argv[sys.argv.index("--verify-installer") + 1]
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", number):
+                raise ValueError("Versione non valida")
+            verify_installer(folder, ROOT / f"installer/dist/HolyWar-Setup-{number}.exe", number)
     if "--git" in sys.argv or "--git-only" in sys.argv:
         audit_git(private_values())

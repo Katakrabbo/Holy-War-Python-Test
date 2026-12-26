@@ -178,8 +178,8 @@ La prima installazione richiede il setup scaricato da GitHub Releases.
 Dalla 0.0.2 il desktop Windows controlla la release stabile Latest prima di aprire il gioco.
 Se trova una versione superiore, la memorizza in `%APPDATA%\HolyWar\updates\minimum.txt`.
 Si può aggiornare o uscire. Dopo la verifica SHA-256, il setup installa e riapre il gioco.
-Senza verifica di rete sono disponibili solo le partite locali e solo se non risulta
-un aggiornamento obbligatorio. Rimuovere una release non cancella il minimo già rilevato.
+La versione desktop installata richiede la verifica online a ogni avvio, anche per le partite locali.
+Se la verifica fallisce, riprova o esci. Rimuovere una release non cancella il minimo già rilevato.
 In caso di problemi pubblica una correzione con un numero superiore.
 Il link Changelog mostra le note della versione installata, usando il testo GitHub
 se la release corrente corrisponde e altrimenti quello incluso nel setup.

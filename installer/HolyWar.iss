@@ -17,6 +17,7 @@ UninstallDisplayIcon={app}\{#AppExeName}
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
+Uninstallable=not IsPackageCheck
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=HolyWar-Setup-{#AppVersion}
@@ -31,12 +32,13 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "desktopicon"; Description: "Crea un collegamento sul desktop"; GroupDescription: "Collegamenti aggiuntivi:"
 
 [Files]
-Source: "..\dist\HolyWar\*"; Excludes: "eos.settings.json,*.pdb,*.log,*.key,*.pem,*.pfx,.env*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\release\HolyWar\_internal\certifi\cacert.pem"; DestDir: "{app}\_internal\certifi"; Flags: ignoreversion
+Source: "..\dist\release\HolyWar\*"; Excludes: "eos.settings.json,*.pdb,*.log,*.key,*.pem,*.pfx,.env*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "vendor\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsWebView2Installed
 
 [Icons]
-Name: "{autoprograms}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"
-Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"
+Name: "{autoprograms}\Holy War"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"; Check: not IsPackageCheck
+Name: "{autodesktop}\Holy War"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"; AppUserModelID: "HolyWar.Desktop"; Check: not IsPackageCheck
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installazione di Microsoft WebView2..."; Flags: waituntilterminated; Check: not IsWebView2Installed
@@ -48,9 +50,14 @@ Filename: "{app}\{#AppExeName}"; Flags: nowait skipifnotsilent; WorkingDir: "{ap
 Type: filesandordirs; Name: "{localappdata}\Temp\HolyWar"
 
 [Code]
+function IsPackageCheck: Boolean;
+begin
+  Result := ExpandConstant('{param:HOLYWARCHECK|0}') = '1';
+end;
+
 function IsGameUpdate: Boolean;
 begin
-  Result := ExpandConstant('{param:HOLYWARUPDATE|0}') = '1';
+  Result := not IsPackageCheck and (ExpandConstant('{param:HOLYWARUPDATE|0}') = '1');
 end;
 
 function IsWebView2Installed: Boolean;
@@ -59,7 +66,7 @@ var
   RuntimeKey: String;
 begin
   RuntimeKey := 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  Result :=
+  Result := IsPackageCheck or
     (RegQueryStringValue(HKLM32, RuntimeKey, 'pv', Version) and
       (Version <> '') and (Version <> '0.0.0.0')) or
     (RegQueryStringValue(HKCU, RuntimeKey, 'pv', Version) and

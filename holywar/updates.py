@@ -47,8 +47,8 @@ def checksum(path):
 
 def _open_update(url, timeout):
     context = ssl.create_default_context()
-    context.load_verify_locations(cafile=certifi.where())
-    return urlopen(Request(url, headers={"User-Agent": "HolyWar"}),
+    context.load_verify_locations(cadata=certifi.contents())
+    return urlopen(Request(url, headers={"User-Agent": "HolyWar", "Cache-Control": "no-cache"}),
                    timeout=timeout, context=context)
 
 
@@ -88,49 +88,41 @@ class DesktopUpdater:
         self.online = False
         self.notes = ""
 
-    def log(self, error):
+    def log(self, error, stage):
         try:
             self.cache.mkdir(parents=True, exist_ok=True)
             (self.cache / "error.log").write_text(
-                f"Holy War {self.current} - {type(error).__name__}: {error}", encoding="utf8")
+                f"Holy War {self.current} - {stage} - {type(error).__name__}: {error}", encoding="utf8")
         except OSError:
             pass
 
     def allow_start(self):
         required = self.minimum.read_text().strip() if self.minimum.exists() else self.current
         while True:
-            release = None
-            failure = None
+            self.online = False
             stage = "Controllo della versione"
             try:
                 release = latest_release()
-                if release is not None:
-                    tag = release["tag_name"]
-                    if release["draft"] or release["prerelease"] or not tag.startswith("v"):
-                        raise ValueError("Invalid stable release")
-                    if version(tag[1:]) > version(required):
-                        required = tag[1:]
-                        self.cache.mkdir(parents=True, exist_ok=True)
-                        temp = self.minimum.with_suffix(".tmp")
-                        temp.write_text(required, encoding="ascii")
-                        temp.replace(self.minimum)
-                    if tag == "v" + self.current:
-                        self.notes = (release.get("body") or "").strip()
-                self.online = True
-            except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as error:
-                self.log(error)
-                failure = error
-                release = None
-                self.online = False
-
-            if version(self.current) >= version(required):
-                return True
-            try:
-                if failure is not None:
-                    raise failure
-                stage = "Verifica della release"
-                if not release or release["tag_name"] != "v" + required:
+                if not release:
+                    raise ValueError("Nessuna versione stabile disponibile")
+                tag = release["tag_name"]
+                if release["draft"] or release["prerelease"] or not tag.startswith("v"):
+                    raise ValueError("Invalid stable release")
+                if version(tag[1:]) > version(required):
+                    required = tag[1:]
+                    self.cache.mkdir(parents=True, exist_ok=True)
+                    temp = self.minimum.with_suffix(".tmp")
+                    temp.write_text(required, encoding="ascii")
+                    temp.replace(self.minimum)
+                if version(tag[1:]) < version(required):
                     raise ValueError("Required release unavailable")
+                if tag == "v" + self.current:
+                    self.notes = (release.get("body") or "").strip()
+                    self.online = True
+                    return True
+                if version(self.current) > version(tag[1:]):
+                    raise ValueError(f"La versione installata {self.current} supera la versione pubblicata {tag[1:]}.")
+                stage = "Verifica della release"
                 asset = select_asset(release, self.current)
                 if not asset:
                     raise ValueError("Missing or invalid installer")
@@ -142,7 +134,7 @@ class DesktopUpdater:
                 self.install(asset)
                 return False
             except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as error:
-                self.log(error)
+                self.log(error, stage)
                 detail = str(error) or type(error).__name__
                 reason = error.reason if isinstance(error, URLError) else error
                 if isinstance(reason, ssl.SSLCertVerificationError):
@@ -150,7 +142,10 @@ class DesktopUpdater:
                               "Se anche il browser segnala un errore, interrompi il download.")
                 if isinstance(error, HTTPError) and error.code in (403, 429):
                     detail = f"GitHub ha rifiutato la richiesta (HTTP {error.code}). Riprova più tardi."
-                if not _ask(f"Serve Holy War {required} per giocare.\n"
+                message = (f"Serve Holy War {required} per giocare."
+                           if version(self.current) < version(required)
+                           else "Per giocare devi completare la verifica online.")
+                if not _ask(f"{message}\n"
                             f"{stage}: {detail[:250]}\n\n"
                             "Sì per riprovare.\nNo per aprire la pagina ufficiale su GitHub "
                             "e scaricare HolyWar-Setup manualmente.\nAnnulla per uscire.", retry=True):
