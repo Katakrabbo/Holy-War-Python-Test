@@ -97,8 +97,11 @@ if __name__ == "__main__":
         public = public_bytes() if PUBLIC.exists() or "--git" in sys.argv else None
         if "--prepare" in sys.argv and public is not None:
             target = folder / "multiplayer/eos.public.json"
-            with target.open("xb") as stream:
-                stream.write(public)
+            # A previous audit may have failed after creating the file.
+            # Leave existing files untouched for the exact comparison in audit().
+            if not target.exists():
+                with target.open("xb") as stream:
+                    stream.write(public)
         audit(folder, files, private_values(), public)
     if "--git" in sys.argv or "--git-only" in sys.argv:
         audit_git(private_values())

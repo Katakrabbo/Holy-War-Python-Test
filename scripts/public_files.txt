@@ -87,6 +87,8 @@ _internal/web_concept/comfort.css
 _internal/web_concept/comfort.js
 _internal/web_concept/demonstrations.js
 _internal/web_concept/duel.css
+_internal/web_concept/holywar.ico
+_internal/web_concept/holywar.png
 _internal/web_concept/index.html
 _internal/web_concept/interface.css
 _internal/web_concept/interface.js
