@@ -88,6 +88,9 @@ eos.public.json
 /*.gif
 /*.mp4
 
+# I collegamenti Windows contengono percorsi locali.
+*.lnk
+
 # Esportazioni personali dei mazzi. Il pacchetto base serve ai test.
 /Holy War - *.json
 !/Holy War - 33 mazzi.json

@@ -80,7 +80,7 @@ def audit_git(secrets):
             if kind != b"blob" or git.stdout.read(1) != b"\n":
                 raise ValueError("Oggetto Git non valido")
             if any(secret in data for secret in secrets) or PRIVATE.search(data):
-                raise ValueError("Possibili dati privati in un file tracciato da Git")
+                raise ValueError(f"Possibili dati privati nel file Git: {path.as_posix()}")
         git.stdin.close()
         if git.wait():
             raise ValueError("Verifica Git incompleta")
