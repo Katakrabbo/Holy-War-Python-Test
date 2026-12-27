@@ -3,6 +3,14 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Viaggio oltre le acque della morte"
 
 
+def when_require(c, value):
+    return (
+        c.has("Enkidu", "g")
+        and bool(c.summon_candidates("hlg", "Gilgamesh"))
+        and bool(c.summon_candidates("lg", "Pianta della giovinezza"))
+    )
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     u = c.u
@@ -27,3 +35,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_viaggio_oltre_le_acque_della_morte_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}

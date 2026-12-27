@@ -3,6 +3,10 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Ritorno di Kore"
 
 
+def when_require(c, value):
+    return bool(c.summon_candidates("g", "Persefone"))
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     u = c.u
@@ -26,3 +30,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_ritorno_di_kore_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}

@@ -28,6 +28,7 @@ html[data-theme]:not([data-theme=original]) body button:not(:disabled,.duel-card
   filter:brightness(1.25);outline:1px solid var(--metal);outline-offset:-3px;
 }
 html[data-motion=reduced] *,html[data-motion=reduced] *::before,html[data-motion=reduced] *::after {animation:none!important;transition:none!important}
+#main-menu-dialog:focus {outline:none}
 #main-menu-dialog .main-menu-actions[hidden] {display:none}
 #main-menu-dialog #play-modes:not([hidden]) {display:grid;grid-template-columns:1fr;gap:12px}
 #main-menu-dialog #play-modes button {min-height:48px;font-weight:bold}
@@ -447,3 +448,10 @@ body .flight-layer .flying-card {width:100%!important;height:100%!important;disp
   #statistics .favorite-tables .deck-name {max-width:100%}
   #statistics :is(.record-item strong,.deck-name) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+#options-form input[type=range] {width:100%;accent-color:#dfb46b;cursor:pointer;padding:0;height:20px}
+.effect-choice.counter-choice {flex-direction:column;justify-content:center;gap:6px;user-select:none}
+.counter-choice > strong {color:var(--metal,#ffdf9a);font-size:1rem;font-variant-numeric:tabular-nums}
+.effect-choice.counter-choice.allocated {border-color:var(--metal,#ffdf9a);box-shadow:inset 0 0 14px #dfb46b33}
+#pause-dialog [hidden], #result-dialog button[hidden], #options-dialog [hidden],
+.side-actions button[hidden], .top-actions .chain-setting[hidden] {display:none}
+#result-dialog .confirm-actions {flex-wrap:wrap}

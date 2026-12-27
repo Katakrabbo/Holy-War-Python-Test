@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import random
 import uuid
 import sys
@@ -42,6 +43,7 @@ from holywar.data.deck_builder import (
 )
 from holywar.data.importer import load_cards_json
 from holywar.effects.runtime import runtime_cards
+from holywar.effects.card_scripts.operations import valid_payment
 from holywar.effects.runtime import CardFilterSpec, TargetSpec
 from holywar.effects.library import resolve_card_effect
 from holywar.scripting_api import RuleEventContext
@@ -111,6 +113,7 @@ class WebGameSession:
         self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
         self.engine.choose_protection = self._choose_protection
         self.engine.choose_effect = self._choose_effect
+        self.engine.choose_counters = self._choose_counters
         self.engine.choose_cards = self._choose_cards
         self.engine.choose_order = self._choose_order
         self.engine.choose_number = self._choose_number
@@ -209,6 +212,19 @@ class WebGameSession:
             player_idx=side, kind="multi", title=self.engine.state.instances[uid].definition.name,
             prompt=prompt, options=[self._candidate_option(u, side) for u in choices],
             minimum=count, maximum=count, card_uid=uid,
+        )
+
+    def _choose_counters(self, side, uid, kind, stock, minimum, maximum):
+        if self._is_ai_player(side) or threading.current_thread() is not self.operation_thread:
+            return None
+        cost = str(maximum) if minimum == maximum else f"da {minimum} a {maximum}"
+        return self._request_decision(
+            player_idx=side, kind="counters", card_uid=uid,
+            title=self.engine.state.instances[uid].definition.name,
+            prompt=f"Rimuovi {cost} segnalini {kind}.",
+            options=[{**self._candidate_option(u, side), "available": count}
+                     for u, count in stock.items()],
+            minimum=minimum, maximum=maximum,
         )
 
     def _choose_effect(self, side, uid, prompt, choices):
@@ -361,6 +377,10 @@ class WebGameSession:
                     return self.snapshot(ok=False, message="Selezione non valida.")
                 if pending["kind"] == "summon_slot" and answer not in [o["value"] for o in pending["options"]]:
                     return self.snapshot(ok=False, message="Scegli uno spazio disponibile.")
+                if pending["kind"] == "counters":
+                    stock = {o["value"]: o["available"] for o in pending["options"]}
+                    if not valid_payment(answer, stock, pending["minimum"], pending["maximum"]):
+                        return self.snapshot(ok=False, message="Distribuzione dei segnalini non valida.")
                 if pending["kind"] == "multi":
                     allowed = {option["value"] for option in pending["options"]}
                     if (not isinstance(answer, list)
@@ -1896,6 +1916,13 @@ class WebGameSession:
             return self._run_and_snapshot(perform_step)
 
 
+def audio_options(values: dict) -> dict[str, int]:
+    return {
+        key: max(0, min(100, values[key]))
+        for key in ("bgm", "sfx") if type(values.get(key)) is int
+    }
+
+
 class HolyWarRequestHandler(SimpleHTTPRequestHandler):
     session: WebGameSession
     multiplayer: MultiplayerService
@@ -1980,6 +2007,7 @@ class HolyWarRequestHandler(SimpleHTTPRequestHandler):
                 if isinstance(payload.get("fullscreen"), bool):
                     self.user_settings["fullscreen"] = payload["fullscreen"]
                 self.user_settings.update({
+                    **audio_options(payload),
                     "username": username,
                     "default_deck": default_deck,
                     "chain_enabled": chain_enabled,
@@ -2108,6 +2136,9 @@ def _open_desktop_window(url: str, *, fullscreen: bool = True, smoke_test: bool 
         width = max(960, min(width, ctypes.windll.user32.GetSystemMetrics(0) * 9 // 10))
         height = max(540, min(height, ctypes.windll.user32.GetSystemMetrics(1) * 9 // 10))
 
+    # Allow the desktop splash to play music before the first click.
+    args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = args + " --autoplay-policy=no-user-gesture-required"
     import webview
 
     class DesktopApi:
@@ -2200,6 +2231,8 @@ def _run() -> None:
         session.release_notes = updater.notes
     settings_path = appdata_dir() / "options.json"
     user_settings: dict[str, Any] = {
+        "bgm": 50,
+        "sfx": 50,
         "username": "Pellegrino",
         "default_deck": DEFAULT_PLAYER_DECK,
         "fullscreen": True,
@@ -2210,6 +2243,7 @@ def _run() -> None:
         try:
             loaded_settings = json.loads(settings_path.read_text(encoding="utf-8"))
             if isinstance(loaded_settings, dict):
+                user_settings.update(audio_options(loaded_settings))
                 if isinstance(loaded_settings.get("fullscreen"), bool):
                     user_settings["fullscreen"] = loaded_settings["fullscreen"]
                 for key in ("username", "default_deck"):

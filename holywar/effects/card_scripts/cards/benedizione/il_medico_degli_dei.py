@@ -5,8 +5,8 @@ CARD_NAME = "Il medico degli dèi"
 
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
-    n = c.number(min(4, c.total("Nettare")))
-    if c.spend("Nettare", n):
+    n = c.spend("Nettare", 4, minimum=1)
+    if n:
         c.buff(c.pool("s"), 2 * n)
     if n == 4:
         c.call("Dhanvantari", "lg")

@@ -1,3 +1,13 @@
+html, body * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input:read-write, textarea:read-write, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 :root {
   color-scheme: dark;
   --bg: var(--depth,#0c1014);
@@ -835,7 +845,7 @@ button:focus-visible {
   height: 104px;
 }
 
-.game-card:hover {
+.game-card:not(.hand-card):hover {
   transform: translateY(-4px);
   border-color: var(--gold-2);
 }
@@ -844,10 +854,6 @@ button:focus-visible {
   transform: none;
   border: 2px solid var(--gold-2) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb,var(--trim,#d7b75f) 19%,transparent), 0 10px 22px rgba(0, 0, 0, .4) !important;
-}
-
-.hand-card.selected {
-  transform: translateY(-9px);
 }
 
 .game-card small {
@@ -1103,7 +1109,6 @@ button:focus-visible {
 
 .hand-card:hover, .hand-card:focus-visible {
   z-index: 12;
-  transform: translateY(-14px);
 }
 
 .inspector {

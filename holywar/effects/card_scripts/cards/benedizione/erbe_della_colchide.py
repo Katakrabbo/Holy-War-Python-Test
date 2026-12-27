@@ -3,6 +3,10 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Erbe della Colchide"
 
 
+def when_require(c, value):
+    return bool(c.summon_candidates("g", "Argonauta", "defense"))
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     a = c.call("Argonauta", "g", "defense")
@@ -22,3 +26,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_erbe_della_colchide_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}

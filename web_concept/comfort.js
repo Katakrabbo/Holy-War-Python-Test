@@ -5,7 +5,15 @@ function chooseMode(open) {
 }
 $("#menu-play").onclick = () => chooseMode(true);
 $("#mode-back").onclick = () => chooseMode(false);
-$("#main-menu-dialog").addEventListener("cancel", () => chooseMode(false));
+function handleHomeEscape(event) {
+  event.preventDefault();
+  if (!$("#play-modes").hidden) chooseMode(false);
+}
+$("#main-menu-dialog").addEventListener("cancel", handleHomeEscape);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !$("#main-menu-dialog").open || $("dialog[open]:not(#main-menu-dialog)")) return;
+  handleHomeEscape(event);
+}, true);
 $("#main-menu-dialog").addEventListener("close", () => chooseMode(false));
 
 function organizeChoices(list, options) {

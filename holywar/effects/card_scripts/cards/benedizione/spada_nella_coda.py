@@ -3,6 +3,13 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Spada nella coda"
 
 
+def when_require(c, value):
+    return (
+        (c.has("Yamata no Orochi") or c.count("g", "Giara di sake") >= 2)
+        and bool(c.summon_candidates("hg", "Susanoo"))
+    )
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     u = c.u
@@ -23,3 +30,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_spada_nella_coda_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}

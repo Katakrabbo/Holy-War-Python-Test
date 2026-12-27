@@ -19,6 +19,7 @@
 
 <body>
   <script src="frames.js"></script>
+  <script src="audio.js"></script>
   <script src="splash.js"></script>
   <canvas id="citadel" aria-hidden="true"></canvas>
   <script src="citadel.js"></script>
@@ -247,7 +248,7 @@
     <button type="button" id="inspect-card-button" role="menuitem">Mostra dettagli</button>
   </div>
 
-  <dialog id="main-menu-dialog" class="main-menu-dialog">
+  <dialog id="main-menu-dialog" class="main-menu-dialog" closedby="none">
     <h2>HOLY WAR</h2>
       <div id="play-modes" hidden>
         <button class="button button-quiet" id="menu-single-player" type="button">Giocatore singolo</button>
@@ -387,6 +388,10 @@
       <p class="eyebrow">HOLY WAR</p><h2>Impostazioni</h2>
       <div class="preferences">
       <section><h3>Profilo e duello</h3>
+      <label class="setup-field"><span>Musica (BGM) · <output for="bgm">50%</output></span>
+        <input id="bgm" type="range" min="0" max="100" value="50"></label>
+      <label class="setup-field"><span>Effetti sonori (SFX) · <output for="sfx">50%</output></span>
+        <input id="sfx" type="range" min="0" max="100" value="50"></label>
       <label class="setup-field" id="display-mode-field" style="display:none"><span>Modalità schermo</span><select id="option-display-mode"><option value="fullscreen">Schermo intero</option><option value="windowed">Finestra</option></select></label>
       <label class="setup-field"><span>Mazzo predefinito</span><select id="option-default-deck"></select></label>
       <label class="setup-field"><span>Catena predefinita</span><select id="option-default-chain"><option value="auto">Auto · Filtra le risposte senza bersagli</option><option value="on">Chiedi se rispondere</option><option value="off">Passa automaticamente</option></select></label>
@@ -725,6 +730,7 @@
       <small>Il tempo medio esclude la preparazione e include pause e risposte.</small>
     </section>
     <div class="confirm-actions"><button class="button button-quiet" data-close-dialog>Vedi campo</button>
+    <button class="button button-quiet" id="result-rematch" hidden>Rivincita</button>
     <button class="button button-primary" id="result-home">Menu principale</button></div>
   </dialog>
   <dialog id="player-details" aria-labelledby="inspected-name">
@@ -785,6 +791,7 @@
     <div class="pause-actions">
       <button class="button button-primary" id="practice-back">Torna ai tutorial</button>
       <button class="button button-quiet" id="practice-retry">Riprova</button>
+      <button class="button button-quiet" id="practice-options">Opzioni</button>
     </div>
   </dialog>
   <dialog id="pause-dialog" class="pause-dialog">
@@ -793,12 +800,15 @@
     <p class="pause-hint">Premi <kbd>ESC</kbd> per tornare al duello.</p>
     <div class="pause-actions">
       <button class="button button-primary" id="resume-button" type="button">Riprendi partita</button>
-      <button class="button button-quiet" id="new-game-button" type="button">Torna al menu principale</button>
+      <button class="button button-quiet" id="pause-results" type="button" hidden>Statistiche finali</button>
+      <button class="button button-quiet" id="pause-rematch" type="button" hidden>Rivincita</button>
+      <button class="button button-quiet" id="pause-options" type="button">Opzioni</button>
       <button class="button button-quiet" id="pause-deck-editor-button" type="button">Deck Editor</button>
       <button class="button button-quiet" id="pause-help-button" type="button">Tutorial</button>
       <button class="button button-quiet" id="pause-log-button" type="button">Log partita</button>
       <button class="button button-quiet" id="bug-report-button" type="button">Segnala un bug</button>
-      <button class="button button-danger" id="pause-surrender-button" type="button">Abbandona partita</button>
+      <button class="button button-quiet" id="new-game-button" type="button">Torna al menu principale</button>
+      <button class="button button-danger" id="pause-surrender-button" type="button">Arrenditi</button>
     </div>
   </dialog>
 

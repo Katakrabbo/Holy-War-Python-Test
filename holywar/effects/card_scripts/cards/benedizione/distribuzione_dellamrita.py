@@ -3,6 +3,10 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Distribuzione dell’amrita"
 
 
+def when_require(c, value):
+    return c.total("Nettare") >= 8 and bool(c.summon_candidates("hlg", "Vishnu"))
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     u = c.u
@@ -33,4 +37,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_distribuzione_dellamrita_play": on_play}
-RULE_HOOKS = {"listen:prevent": when_prevent}
+RULE_HOOKS = {"listen:require": when_require, "listen:prevent": when_prevent}

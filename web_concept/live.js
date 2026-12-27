@@ -35,12 +35,15 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 
 function showGameScreen() {
+  menuMusic.fadeOut();
   $(".app-shell").hidden = false;
 }
 
 function hideGameScreen() {
+  closeMatchMenus();
   duelMotion.stop();
   $(".app-shell").hidden = true;
+  menuMusic.resume();
 }
 
 async function api(path, payload) {
@@ -129,23 +132,19 @@ function renderPreview(preview, card) {
   if (card.faith != null) describeStat(displayed[displayed.length-1],card,"faith");
 }
 
+function clearCardSelection() {
+  ui.selectedUid = null;
+  $$(".board .game-card.selected, .board .mini-card.selected").forEach(node => node.classList.remove("selected"));
+}
+
 function showCard(card, element = null) {
   if (!card || card.hidden) return;
+  if (ui.selectedUid !== card.uid) clearCardSelection();
   ui.selectedUid = card.uid;
-  $$(".game-card.selected, .mini-card.selected").forEach(node => node.classList.remove("selected"));
   element?.classList.add("selected");
   renderPreview($("#card-preview"), card);
   showEquipment(card);
   const markers=Object.entries(card.counters||{}).filter(([,n])=>n>0).map(([k,n])=>k+" × "+n);
-  if (card.response_event) {
-    const event = {attack:"attacco", destroy:"distruzione per effetto avversario", target:"bersaglio",
-      saint:"attivazione di un Santo", curse:"Maledizione", spell:"Benedizione o Maledizione",
-      before_destroy:"prima della distruzione", summon:"evocazione dal cimitero",
-      discard:"scarto per effetto", sin:"guadagno di Peccato"}[card.response_event];
-    markers.push((card.can_play_ahead ? "Manuale o risposta" : "Risposta") + " · " + event);
-  } else if (card.manual_quick) {
-    markers.push(card.own_turn_only ? "Manuale · solo nel tuo turno" : "Manuale · clic destro");
-  }
   $("#preview-effect").textContent = [markers.join(" · "),card.effect].filter(Boolean).join(" — ") || "Nessun testo effetto.";
   $(".inspector").classList.add("open");
 }
@@ -156,7 +155,7 @@ function makeUnit(card, side, token, label) {
     empty.className = "empty-slot unit";
     empty.dataset.dropTarget = token;
     empty.dataset.side = side;
-    empty.innerHTML = `<span>${label}</span><em>Gioca qui</em>`;
+    empty.innerHTML = `<span>${label}</span>${isPlaying() ? "<em>Gioca qui</em>" : ""}`;
     return empty;
   }
   const button = document.createElement("button");
@@ -174,7 +173,7 @@ function makeUnit(card, side, token, label) {
   button.dataset.side = side;
   fillCardFace(button, card);
   markEquipment(button, card);
-  if (side === "player") button.draggable = true;
+  if (side === "player") button.draggable = isPlaying();
   button.addEventListener("click", () => selectOrTarget(card, button));
   button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
   return button;
@@ -222,29 +221,34 @@ function renderSupports(selector, player, side) {
   grid.replaceChildren(...children);
 }
 
-function makeHandCard(card) {
-  const button = document.createElement("button");
+function updateHandCard(card, button) {
   button.type = "button";
-  button.className = `game-card hand-card ${cardTheme(card.type)}`;
+  button.classList.add("game-card", "hand-card");
   const responding = ui.state.chain?.active;
-  const ready = responding ? ui.state.can_act && ui.state.chain.quick_cards.includes(card.uid)
-    : (ui.state.can_act && card.play_ready) || (card.manual_quick && !ui.state.spectator);
-  button.classList.add(ready ? "playable" : "unavailable");
+  const ready = isPlaying() && (responding ? ui.state.can_act && ui.state.chain.quick_cards.includes(card.uid)
+    : (ui.state.can_act && card.play_ready) || card.manual_quick);
+  button.classList.toggle("playable", Boolean(ready));
+  button.classList.toggle("unavailable", !ready);
   button.dataset.tip = ready ? (!ui.state.can_act ? "Clic destro per attivare" : "Giocabile")
     : card.response_event && !responding && !card.play_ready ? "In attesa dell’evento richiesto"
     : !ui.state.can_act ? "Attendi la priorità" :
     responding ? "Risposta non disponibile" : card.blocked_reason || "Requisiti mancanti";
   button.dataset.uid = card.uid;
   button.dataset.side = "player";
-  button.draggable = true;
-  fillCardFace(button, card, true);
-  button.addEventListener("click", () => {
+  if (!isPlaying()) delete button.dataset.tip;
+  button.draggable = isPlaying();
+  const face = JSON.stringify(card);
+  if (button.cardSnapshot !== face) {
+    button.cardSnapshot = face;
+    button.replaceChildren();
+    fillCardFace(button, card, true);
+  }
+  button.onclick = () => {
     showCard(card, button);
     if (ui.placement) clearInteractionState();
     if (ready && validPlayTargets(card).length) startPlacement(card);
-  });
-  button.addEventListener("contextmenu", event => openContextMenu(event, card, button));
-  return button;
+  };
+  button.oncontextmenu = event => openContextMenu(event, card, button);
 }
 
 function updateSummary(selector, player) {
@@ -376,6 +380,12 @@ function render(data, onlineStateKey) {
   const previous = ui.state;
   const oldCards = captureTable();
   ui.state = data.game;
+  if (previous?.match_id !== ui.state.match_id || (previous?.winner == null && ui.state.winner != null)) {
+    clearCardSelection();
+    clearInteractionState();
+    closeMatchMenus();
+  }
+  updateMatchMenu();
   if (ui.state.mode === "online") ui.onlineStateKey = onlineStateKey ?? JSON.stringify(ui.state);
   if(shiftOwner && shiftOwner.match_id!==ui.state.match_id){
     shiftOwner=null;
@@ -401,13 +411,15 @@ function render(data, onlineStateKey) {
   const hand = $(".hand-cards");
   hand.style.setProperty("--hand-count", String(Math.max(1, player.hand.length)));
   $("#hand-label").textContent = "La tua mano · " + player.hand.length;
-  hand.replaceChildren(...player.hand.map((card, i) => {
-    const button = makeHandCard(card);
-    const offset = i - (player.hand.length - 1) / 2;
-    button.style.setProperty("--angle", offset * 1.4 + "deg");
-    button.style.setProperty("--arc", offset * offset * .45 + "px");
-    return button;
-  }));
+  // Keep the focused button mounted across opponent actions.
+  const existing = new Map(Array.from(hand.children, node => [node.dataset.uid, node]));
+  for (const [i, card] of player.hand.entries()) {
+    const button = existing.get(card.uid) || document.createElement("button");
+    updateHandCard(card, button);
+    existing.delete(card.uid);
+    if (hand.children[i] !== button) hand.insertBefore(button, hand.children[i] || null);
+  }
+  for (const button of existing.values()) button.remove();
   renderInnates(ui.state.players);
   profiles.render(ui.state);
   const skip = duelMotion.run(previous, ui.state, oldCards, captureTable());
@@ -429,8 +441,8 @@ function render(data, onlineStateKey) {
   $("#end-turn-button").disabled = !ui.state.can_act;
   $("#end-turn-button").textContent = ui.state.can_act ? "Termina turno" : "Attendi…";
   const chainPass = $("#chain-pass-button");
-  chainPass.hidden = !ui.state.chain?.active || ui.state.chain.priority !== 0;
-  $("#end-turn-button").hidden = Boolean(ui.state.chain?.active);
+  chainPass.hidden = !isPlaying() || !ui.state.chain?.active || ui.state.chain.priority !== 0;
+  $("#end-turn-button").hidden = !isPlaying() || Boolean(ui.state.chain?.active);
   updateChainButtons();
   const bar = $("#response-bar");
   bar.hidden = chainPass.hidden || !ui.state.can_act;
@@ -468,7 +480,9 @@ function render(data, onlineStateKey) {
 
   if (ui.selectedUid) {
     const selected = cardByUid(ui.selectedUid);
-    if (selected) showCard(selected, $(`[data-uid="${CSS.escape(ui.selectedUid)}"]`));
+    const node = $(`.board [data-uid="${CSS.escape(ui.selectedUid)}"]`);
+    if (selected && node) showCard(selected, node);
+    else clearCardSelection();
   }
   renderRuntimeDecision(ui.state.decision);
   if (ui.state.winner != null && duelMotion.remaining()) {
@@ -678,6 +692,43 @@ function renderDeckOrder(list, options) {
   refresh();
 }
 
+function renderCounterChoices(list, decision, confirm) {
+  const payment = ui.counterPayment = {};
+  let total = 0;
+  const update = () => {
+    confirm.disabled = total < decision.minimum || total > decision.maximum;
+    confirm.textContent = `Conferma (${total}/${decision.maximum})`;
+  };
+  update();
+  list.replaceChildren(...decision.options.map(option => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "effect-choice counter-choice";
+    const badge = document.createElement("strong");
+    button.append(makeEffectChoiceContent(option), badge);
+    const change = delta => {
+      const count = (payment[option.value] || 0) + delta;
+      if (count < 0 || count > option.available || total + delta > decision.maximum) return;
+      payment[option.value] = count;
+      total += delta;
+      badge.textContent = `${count} / ${option.available}`;
+      button.classList.toggle("allocated", count > 0);
+      update();
+    };
+    change(0);
+    button.onclick = () => change(1);
+    button.oncontextmenu = event => {
+      event.preventDefault();
+      change(-1);
+    };
+    button.onkeydown = event => {
+      if (event.key === "-") change(-1);
+    };
+    button.onmouseenter = button.onfocus = () => showEffectChoicePreview(option.card, "#runtime-choice-preview");
+    return button;
+  }));
+}
+
 function renderRuntimeDecision(decision) {
   $$(".summon-pick,.summon-prompt").forEach(n=>n.remove());
   const dialog = $("#runtime-decision-dialog");
@@ -709,7 +760,9 @@ function renderRuntimeDecision(decision) {
     if (fixed) confirm.textContent = `Conferma (${ui.runtimeSelectionOrder.length}/${decision.maximum})`;
   };
   updateCount();
-  if (decision.preserve_order) {
+  if (decision.kind === "counters") {
+    renderCounterChoices(options, decision, confirm);
+  } else if (decision.preserve_order) {
     renderDeckOrder(options, decision.options);
     confirm.disabled = false;
     confirm.textContent = "Conferma ordine";
@@ -786,6 +839,10 @@ $("#runtime-decision-form").addEventListener("submit", event => {
   event.preventDefault();
   const decision = ui.state?.decision;
   if (!decision) return;
+  if (decision.kind === "counters") {
+    if (!$("#confirm-runtime-decision").disabled) submitRuntimeDecision(ui.counterPayment);
+    return;
+  }
   if (decision.kind === "reveal") {
     submitRuntimeDecision("__continue__");
     return;
@@ -1078,6 +1135,7 @@ function openContextMenu(event, card, element) {
   event.preventDefault();
   if (ui.placement) clearInteractionState();
   showCard(card, element);
+  if (!isPlaying()) return;
   ui.contextCard = { card, element };
   const menu = $("#card-context-menu");
   const isHand = element.matches(".hand-card");
@@ -1181,6 +1239,7 @@ function openEffectSelection(card, steps, action) {
 }
 
 async function beginPlay(card, placement = "") {
+  if (!isPlaying()) return;
   if (ui.state.chain.active) {
     if (!ui.state.chain.quick_cards.includes(card.uid)) return;
     return sendAction({type:"play",uid:card.uid,chain_id:ui.state.chain.id});
@@ -1282,8 +1341,12 @@ $("#inspect-card-button").addEventListener("click", () => {
   $("#card-context-menu").hidden = true;
 });
 document.addEventListener("pointerdown", event => {
-  if (!event.target.closest("#card-context-menu")) $("#card-context-menu").hidden = true;
-});
+  if (event.target.closest("#card-context-menu")) return;
+  $("#card-context-menu").hidden = true;
+  if (ui.selectedUid && !event.target.closest(".board .game-card, .board .mini-card")) {
+    clearCardSelection();
+  }
+}, true);
 
 function zoneCards(owner, kind) {
   const player = ui.state.players[owner === "player" ? 0 : 1];
@@ -1355,12 +1418,18 @@ $("#chain-auto-button").onclick = () => sendAction({type:"set_chain", enabled:tr
 $("#chain-enable-button").addEventListener("click", () => sendAction({ type: "set_chain", enabled: true }));
 $("#chain-disable-button").addEventListener("click", () => sendAction({ type: "set_chain", enabled: false }));
 async function returnToMainMenu() {
+  if (!canLeaveMatch()) return;
   clearTimeout(ui.aiTimer);
   clearTimeout(ui.onlineTimer);
   clearTimeout(ui.browserTimer);
   if (ui.state?.mode === "online") {
     roomGeneration++;
-    try { await api("/api/multiplayer/leave", {}); } catch (_) { /* navigation must still work */ }
+    try { await api("/api/multiplayer/leave", {}); }
+    catch (error) {
+      setMessage(error.message, true);
+      pollOnline();
+      return;
+    }
   }
   ["#player-details", "#result-dialog", "#pause-dialog", "#surrender-dialog", "#rematch-dialog", "#coin-toss-dialog", "#online-room-dialog", "#online-browser-dialog"]
     .forEach(selector => { const dialog = $(selector); if (dialog?.open) dialog.close(); });
@@ -2280,6 +2349,9 @@ function openMainMenu() {
 }
 
 function renderRoom(status) {
+  ui.rematchAvailable = Boolean(status.rematch_required && status.rematch_vote == null);
+  if (!ui.rematchAvailable) $("#rematch-dialog").close();
+  if (ui.state?.mode === "online" && ui.state.winner != null) updateMatchMenu();
   ui.lobbyId=status.lobby_id;
   const previousPhase = ui.onlinePhase;
   if (previousPhase !== status.phase) $("#room-error").textContent = "";
@@ -2359,11 +2431,6 @@ async function pollOnline() {
         if (!ui.onlineStateKey || (ui.state?.winner != null && data.game?.winner == null)) matchArchive.start();
         showGameScreen();
         render(data, key);
-      }
-      if (status.rematch_required && status.rematch_vote == null && !duelMotion.remaining() && !$("#rematch-dialog").open && !$("#result-dialog").open) {
-        $("#rematch-dialog").showModal();
-      } else if ((!status.rematch_required || status.rematch_vote != null) && $("#rematch-dialog").open) {
-        $("#rematch-dialog").close();
       }
     }
     if (status.connected) ui.onlineTimer = setTimeout(pollOnline, status.playing ? 120 : 650);
@@ -2491,6 +2558,7 @@ $("#setup-form").addEventListener("submit", async event => {
   if ($("#game-mode").value === "online") return;
   const submit = $("#start-game-button");
   submit.disabled = true;
+  menuMusic.fadeOut();
   try {
     const data = await api("/api/new-game", {
       mode: $("#game-mode").value,
@@ -2510,6 +2578,7 @@ $("#setup-form").addEventListener("submit", async event => {
   } catch (error) {
     setMessage(error.message, true);
   } finally {
+    if ($("#setup-dialog").open) menuMusic.resume();
     submit.disabled = false;
   }
 });
@@ -2517,29 +2586,76 @@ $("#setup-form").addEventListener("submit", async event => {
 
 const pauseDialog = $("#pause-dialog");
 const surrenderDialog = $("#surrender-dialog");
+function isPlaying() {
+  return Boolean(ui.state && !ui.state.spectator && ui.state.winner == null);
+}
+function canLeaveMatch() {
+  return !isPlaying() || ui.state.mode === "ai";
+}
+function closeMatchMenus() {
+  if (ui.optionsReturnTo === "match" && $("#options-dialog").open) closeOptions();
+  pauseDialog.close();
+  surrenderDialog.close();
+  $("#rematch-dialog").close();
+}
+function updateMatchMenu() {
+  const game = ui.state;
+  const finished = game.winner != null;
+  const online = game.mode === "online";
+  const rematch = finished && online && !game.spectator && ui.rematchAvailable;
+  $("#surrender-button").hidden = $("#pause-surrender-button").hidden = !isPlaying();
+  $(".chain-setting").hidden = !isPlaying();
+  $("#new-game-button").hidden = !canLeaveMatch();
+  $("#pause-results").hidden = !finished;
+  $("#pause-rematch").hidden = $("#result-rematch").hidden = !rematch;
+  $("#pause-deck-editor-button").hidden = game.mode !== "ai" || finished;
+  $("#pause-help-button").hidden = finished || online;
+  $("#resume-button").textContent = finished || online ? "Vedi campo" : "Riprendi partita";
+  $("#pause-dialog h2").textContent = finished ? "Partita conclusa" :
+    game.spectator ? "Spettatore" : online ? "Partita online" : "Partita in pausa";
+  $("#pause-dialog .pause-hint").textContent = finished ? "Premi ESC per rivedere il campo." :
+    online ? "La partita prosegue mentre il menu è aperto." : "Premi ESC per tornare al duello.";
+}
 function openPause() {
+  if (!ui.state || $(".app-shell").hidden) return;
   if (!$("#coaching").hidden && !$("dialog[open]")) return window.practiceMenu(ui.state);
   if ($('dialog[open]')) return;
-  const online = ui.state?.mode === "online";
-  ["#new-game-button", "#pause-help-button", "#pause-log-button", "#bug-report-button"]
-    .forEach(selector => $(selector).hidden = false);
-  $("#pause-deck-editor-button").hidden = online;
-  $("#resume-button").textContent = online ? "Annulla" : "Riprendi partita";
+  updateMatchMenu();
   pauseDialog.showModal();
 }
 $("#menu-button").addEventListener("click", openPause);
 $("#resume-button").addEventListener("click", () => pauseDialog.close());
+$("#pause-results").onclick = () => {
+  if (ui.state?.winner == null) return;
+  pauseDialog.close();
+  showOutcome(ui.state);
+  if (!$("#result-dialog").open) $("#result-dialog").showModal();
+};
+$("#pause-rematch").onclick = $("#result-rematch").onclick = () => {
+  if (ui.rematchAvailable && ui.state?.winner != null) $("#rematch-dialog").showModal();
+};
+$("#pause-options").onclick = $("#practice-options").onclick = () => openOptions("match");
 
-$("#pause-log-button").addEventListener("click", () => { pauseDialog.close(); $("#match-log").focus(); });
+$("#pause-log-button").addEventListener("click", () => {
+  pauseDialog.close();
+  $(".inspector").classList.add("open");
+  $("#match-log").focus();
+});
 function openBugReport() {
   window.open("https://forms.gle/c195nMKhR8WKRpP87", "_blank", "noopener,noreferrer");
 }
 $("#bug-report-button").addEventListener("click", openBugReport);
 $("#menu-bug-report").addEventListener("click", openBugReport);
 $("#online-browser-bug-report").addEventListener("click", openBugReport);
-$("#surrender-button").addEventListener("click", () => surrenderDialog.showModal());
-$("#pause-surrender-button").addEventListener("click", () => { pauseDialog.close(); surrenderDialog.showModal(); });
-$("#confirm-surrender-button").addEventListener("click", () => { surrenderDialog.close(); sendAction({ type: "surrender" }); });
+$("#surrender-button").onclick = $("#pause-surrender-button").onclick = () => {
+  if (!isPlaying()) return;
+  pauseDialog.close();
+  surrenderDialog.showModal();
+};
+$("#confirm-surrender-button").onclick = () => {
+  surrenderDialog.close();
+  if (isPlaying()) sendAction({ type: "surrender" });
+};
 
 function openMatchSetup(mode) {
   $("#main-menu-dialog").close();
@@ -2562,6 +2678,21 @@ $("#online-browser-back").addEventListener("click", () => {
 $("#menu-deck-editor").addEventListener("click", () => openDeckEditor($("#main-menu-dialog")));
 $("#menu-test-field").addEventListener("click", openTestGame);
 function openOptions(returnTo = "main") {
+  const match = returnTo === "match";
+  $("#option-default-deck").closest("label").hidden = match;
+  $("#option-default-chain").closest("label").hidden = match;
+  $("#pref-speed").closest("label").hidden = match && (ui.state?.mode !== "ai" || ui.state.winner != null);
+  $("#options-form .scenery").hidden = match;
+  $("#options-form h3").textContent = match ? "Audio e duello" : "Profilo e duello";
+  for (const key of ["bgm", "sfx"]) {
+    const slider = $("#" + key);
+    slider.value = ui.options[key] ?? 50;
+    slider.oninput = () => {
+      $(`output[for="${key}"]`).value = slider.value + "%";
+      if (key === "bgm") menuMusic.volume(slider.valueAsNumber);
+    };
+    slider.oninput();
+  }
   ui.optionsReturnTo = returnTo;
   $("#display-mode-field").style.display = window.pywebview?.api?.set_fullscreen ? "" : "none";
   $("#option-display-mode").value = ui.options.fullscreen === false ? "windowed" : "fullscreen";
@@ -2572,8 +2703,10 @@ function openOptions(returnTo = "main") {
   $("#options-dialog").showModal();
 }
 function closeOptions() {
+  menuMusic.volume(ui.options.bgm ?? 50);
   applyAppearance(preferences);
   $("#options-dialog").close();
+  if (ui.optionsReturnTo === "match") return;
   if (ui.optionsReturnTo === "online") {
     $("#online-browser-dialog").showModal();
     refreshRooms();
@@ -2588,6 +2721,8 @@ $("#options-form").addEventListener("submit", async event => {
   event.preventDefault();
   try {
     ui.options = await api("/api/options", {
+      bgm: $("#bgm").valueAsNumber,
+      sfx: $("#sfx").valueAsNumber,
       fullscreen: $("#option-display-mode").value === "fullscreen",
       username: ui.options.username,
       default_deck: $("#option-default-deck").value,
@@ -2613,8 +2748,6 @@ $("#accept-rematch").addEventListener("click", () => voteRematch(true));
 $("#decline-rematch").addEventListener("click", () => voteRematch(false));
 $("#confirm-coin-toss").addEventListener("click", () => sendAction({ type: "confirm_coin_toss" }));
 $("#coin-toss-dialog").addEventListener("cancel", event => event.preventDefault());
-$("#main-menu-dialog").addEventListener("cancel", event => event.preventDefault());
-$("#rematch-dialog").addEventListener("cancel", event => event.preventDefault());
 $("#online-browser-dialog").addEventListener("cancel", event => {
   event.preventDefault();
   $("#online-browser-back").click();
@@ -2650,7 +2783,7 @@ document.addEventListener("keydown", event => {
 async function boot() {
   try {
     const [config, data, online, options] = await Promise.all([
-      api("/api/config"), api("/api/state"), api("/api/multiplayer/status"), api("/api/options")
+      api("/api/config"), api("/api/state"), api("/api/multiplayer/status"), menuMusic.options
     ]);
     ui.config = config;
     ui.options = options;
@@ -2667,8 +2800,6 @@ async function boot() {
     updateSetupMode();
     if (data.game) {
       render(data);
-      const first = data.game.players[0].hand[0];
-      if (first) showCard(first, $(`[data-uid="${CSS.escape(first.uid)}"]`));
     } else {
       hideGameScreen();
     }

@@ -189,8 +189,8 @@ function showOutcome(game) {
     return row;
   }));
   if ($("#outcome-medals").dataset.match !== game.match_id) $("#outcome-medals").textContent = "";
-  $("#result-home").hidden = game.mode === "online";
-  $("#result-dialog [data-close-dialog]").textContent = game.mode === "online" ? "Continua" : "Vedi campo";
+  pauseDialog.close();
+  surrenderDialog.close();
   dialog.showModal();
 }
 $("#result-home").onclick = () => {

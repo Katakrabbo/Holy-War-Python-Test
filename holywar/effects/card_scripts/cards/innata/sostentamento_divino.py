@@ -13,8 +13,8 @@ def when_payment(c, value):
     n = min(c.total("Nettare"), (value + 1) // 2)
     available = c.p.inspiration + c.p.temporary_inspiration
     if n and value <= available + 2 * n and c.ask("Usare Nettare per pagare?"):
-        used = max(c.number(n), (value - available + 1) // 2)
-        if c.spend("Nettare", used):
+        used = c.spend("Nettare", n, minimum=(value - available + 1) // 2)
+        if used:
             return max(0, value - 2 * used)
 
 

@@ -3,6 +3,10 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Kagura dell’alba"
 
 
+def when_require(c, value):
+    return c.once_available(shared=True) and bool(c.summon_candidates("hg", ["Ame no Uzume", "Ame no Tajikarao"]))
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     if not c.once(shared=True):
@@ -23,3 +27,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_kagura_dellalba_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}

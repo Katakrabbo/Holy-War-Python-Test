@@ -151,6 +151,15 @@ def emit(engine, event, actor, data):
         flags.pop("pair_draws", None)
 
 
+def valid_payment(payment, stock, minimum, maximum):
+    return (
+        isinstance(payment, dict)
+        and all(uid in stock and type(count) is int and 0 <= count <= stock[uid]
+                for uid, count in payment.items())
+        and minimum <= sum(payment.values()) <= maximum
+    )
+
+
 class Effect:
     def __init__(self, engine, side, uid, actor=None, event="", data=None):
         self.e = engine
@@ -177,8 +186,14 @@ class Effect:
             if r[0] == event and r[1] == (self.j if other else self.i)
         ]
 
+    def once_key(self, key, shared):
+        return (str(self.i) + self.name(self.u) if shared else self.u) + ":" + key
+
+    def once_available(self, key="", shared=False):
+        return self.once_key(key, shared) not in self.turn
+
     def once(self, key="", shared=False):
-        k = (str(self.i) + self.name(self.u) if shared else self.u) + ":" + key
+        k = self.once_key(key, shared)
         if k in self.turn:
             return False
         self.turn[k] = True
@@ -290,13 +305,14 @@ class Effect:
                 return None
         return v
 
+    def pickable(self, uid):
+        return not dispatch(self.e, "protected", self.i, False, card=uid, source=self.u)
+
     def _choose(self, zones, pattern=None, optional=False, other=False, prompt="Scegli una carta"):
         options = self.pool(zones, pattern)
         if not options:
             return None
-        options = [
-            u for u in options if not dispatch(self.e, "protected", self.i, False, card=u, source=self.u)
-        ]
+        options = [u for u in options if self.pickable(u)]
         if not options:
             return None
         if optional and not self.ask(f"Vuoi attivare l’effetto di {self.name(self.u)}?"):
@@ -497,6 +513,29 @@ class Effect:
     def shuffle(self):
         self.e.rng.shuffle(self.p.deck)
 
+    def summon_candidates(self, zones, pattern, position=None):
+        """Check legal destinations without prompting or moving cards."""
+        def fits(uid):
+            kind = self.kind(uid)
+            if kind == "Edificio":
+                return not self.p.building
+            if kind == "Artefatto":
+                return None in self.p.artifacts
+            if kind not in ("Santo", "Token"):
+                return False
+            if position == "defense":
+                return any(a and not d for a, d in zip(self.p.attack, self.p.defense))
+            if position == "attack":
+                return None in self.p.attack
+            return None in self.p.attack or None in self.p.defense
+
+        return [
+            u for u in self.pool(zones, pattern)
+            if fits(u)
+            and self.pickable(u)
+            and not dispatch(self.e, "summon_block", self.i, False, card=u, source=self.u, from_zone=self.zone(u))
+        ]
+
     def summon(self, u, position=None):
         if not u:
             return None
@@ -592,29 +631,36 @@ class Effect:
     def total(self, kind, units=None):
         return sum(self.counters(u, kind) for u in (self.pool("r") if units is None else units))
 
-    def spend(self, kind, n, units=None):
+    def spend(self, kind, n, units=None, *, minimum=None):
+        """Spend a fixed cost or a chosen amount in [minimum, n]. Return the amount paid."""
         units = self.pool("r") if units is None else units
-        if n <= 0 or self.total(kind, units) < n:
-            return False
-        remaining = n
-        while remaining:
-            u = self.pick(
-                [u for u in units if self.counters(u, kind)],
-                prompt="Da quale carta vuoi rimuovere i segnalini?",
-            )
-            if not u:
-                return False
-            qty = min(remaining, self.counters(u, kind))
-            if (
-                len(units) > 1
-                and getattr(self.e, "choose_effect", None)
-                and self.total(kind, units) > remaining
-            ):
-                qty = 1
-            self.flags["card_counters"][u][kind] -= qty
-            remaining -= qty
-        self.e._emit_event("on_counter_removed", self.i, card=self.u, kind=kind, amount=n)
-        return True
+        low = n if minimum is None else max(1, minimum)
+        if n <= 0 or low > n or self.total(kind, units) < low:
+            return 0
+        stock = {u: self.counters(u, kind) for u in units
+                 if self.counters(u, kind) > 0 and self.pick([u])}
+        if sum(stock.values()) < low:
+            return 0
+        n = min(n, sum(stock.values()))
+        choose = getattr(self.e, "choose_counters", None)
+        payment = None
+        if choose and (len(stock) > 1 or low < n):
+            payment = choose(self.i, self.u, kind, stock, low, n)
+        if payment is None:
+            amount = max(low, self.number(n)) if low < n else n
+            payment = {}
+            for uid, available in stock.items():
+                payment[uid] = min(amount, available)
+                amount -= payment[uid]
+                if not amount:
+                    break
+        if not valid_payment(payment, stock, low, n):
+            return 0
+        paid = sum(payment.values())
+        for uid, count in payment.items():
+            self.flags["card_counters"][uid][kind] -= count
+        self.e._emit_event("on_counter_removed", self.i, card=self.u, kind=kind, amount=paid)
+        return paid
 
     def number(self, n):
         if n < 1:

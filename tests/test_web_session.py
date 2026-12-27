@@ -29,6 +29,32 @@ def test_web_snapshot_hides_opponent_hand_and_exposes_real_cards() -> None:
     }
 
 
+@pytest.mark.parametrize("on_field, in_grave, enemy, expected", [
+    (5, 0, True, False),
+    (3, 1, True, False),
+    (4, 1, False, False),
+    (4, 1, True, True),
+    (0, 5, True, True),
+])
+def test_giuramento_requires_resolvable_summon(on_field, in_grave, enemy, expected):
+    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
+    names = [f"{name}, fratello Pandava" for name in ("Nakula", "Sahadeva", "Bhima", "Arjuna", "Yudhishthira")]
+    field = names[:on_field]
+    spell = "Giuramento dei cinque fratelli"
+    result = session.start_test_game({"initial_draw": False, "players": [
+        {"hand": [spell], "attack": field[:3], "defense": field[3:],
+         "graveyard": names[on_field:on_field + in_grave], "deck": ["Cura"]},
+        {"attack": ["Sif"] if enemy else [], "deck": ["Cura"]},
+    ]})
+    card = next(c for c in result["game"]["players"][0]["hand"] if c["name"] == spell)
+    assert card["play_ready"] is expected
+    if not expected:
+        assert not card["manual_quick"]
+        response = session.action({"type": "play", "uid": card["uid"]})
+        assert not response["ok"]
+        assert card["uid"] in session.engine.state.players[0].hand
+
+
 def test_catalogue_includes_tokens_and_maps_expansion_to_religion() -> None:
     session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
     cards = session.test_editor()["cards"]

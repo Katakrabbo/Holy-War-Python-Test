@@ -5,8 +5,8 @@ CARD_NAME = "Breccia nell’argine"
 
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
-    n = c.number(min(3, c.total("Acqua")))
-    if c.spend("Acqua", n):
+    n = c.spend("Acqua", 3, minimum=1)
+    if n:
         c.buff(c.pick("S"), -3 * n)
 
 

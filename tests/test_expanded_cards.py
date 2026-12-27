@@ -759,6 +759,19 @@ def test_inverno_di_tre_anni():
     d.check()
 
 
+def test_dopo_il_ragnarok_requires_two_distinct_eligible_saints():
+    d = Duel("Dopo il Ragnarok")
+    d.put("g", "Ragnarok")
+    d.put("g", "Huginn")
+    d.put("g", "Huginn")
+    d.put("g", "Adad, signore dei temporali")
+    assert not runtime_cards.can_play(d.e, 0, d.u)[0]
+    assert not d.e.play_card(0, 0, None).ok
+    assert d.u in d.p.hand and not d.c.pool("s")
+    d.put("g", "Muninn")
+    assert runtime_cards.can_play(d.e, 0, d.u)[0]
+
+
 def test_dopo_il_ragnarok():
     d = Duel("Dopo il Ragnarok", "")
     c = d.c
@@ -4466,6 +4479,29 @@ def test_adad_signore_dei_temporali():
     d.check()
 
 
+def test_adad_chooses_artifact_once_for_all_saints():
+    for stock in (1, 5):
+        d = Duel("Adad, signore dei temporali", "h")
+        first, second, chosen = [d.put("r") for _ in range(3)]
+        enemies = [d.put("A"), d.put("D"), d.put("A")]
+        for uid, amount in zip((first, second, chosen), (4, 2, stock)):
+            d.c.add(uid, "Acqua", amount)
+        prompts = []
+
+        def choose(side, source, kind, stock_by_card, minimum, maximum):
+            prompts.append((stock_by_card, minimum, maximum))
+            return {chosen: min(3, stock), first: max(0, 3 - stock)}
+
+        d.e.choose_counters = choose
+        d.play()
+        assert prompts == [({first: 4, second: 2, chosen: stock}, 1, 6 + stock)]
+        assert d.c.counters(chosen, "Acqua") == max(0, stock - 3)
+        assert d.c.counters(first, "Acqua") == (2 if stock == 1 else 4)
+        assert d.c.counters(second, "Acqua") == 2
+        assert all(d.c.faith(uid) == 6 for uid in enemies)
+        d.check()
+
+
 def test_vaso_dellabzu():
     d = Duel("Vaso dell’Abzu", "h")
     c = d.c
@@ -4506,6 +4542,28 @@ def test_barca_del_diluvio():
     c.add(u, "Acqua", 3)
     d.activate()
     assert a in q.excommunicated and q.sin == 22
+    d.check()
+
+
+def test_barca_split_payment():
+    d = Duel("Barca del diluvio")
+    other = d.put("r")
+    d.put("r")
+    target = d.put("A")
+    d.c.add(d.u, "Acqua", 4)
+    d.c.add(other, "Acqua", 3)
+    prompts = []
+
+    def choose(side, source, kind, stock, minimum, maximum):
+        prompts.append((stock, minimum, maximum))
+        return {other: 2, d.u: 1}
+
+    d.e.choose_counters = choose
+    d.activate()
+    assert prompts == [({d.u: 4, other: 3}, 3, 3)]
+    assert d.c.counters(d.u, "Acqua") == 3
+    assert d.c.counters(other, "Acqua") == 1
+    assert target in d.q.excommunicated
     d.check()
 
 
@@ -5371,6 +5429,19 @@ def test_duello_delle_mazze():
     d.play()
     assert c.faith(a) == c.base(a) and q.sin == 10 + c.power(a)
     d.check()
+
+
+def test_giuramento_requires_space_and_distinct_names():
+    d = Duel("Giuramento dei cinque fratelli")
+    d.put("A")
+    for name in ("Nakula", "Sahadeva", "Bhima", "Arjuna", "Arjuna"):
+        d.put("g", f"{name}, fratello Pandava")
+    assert not runtime_cards.can_play(d.e, 0, d.u)[0]
+    d.put("g", "Yudhishthira, fratello Pandava")
+    assert runtime_cards.can_play(d.e, 0, d.u)[0]
+    for zone in "aaaddd":
+        d.put(zone)
+    assert not runtime_cards.can_play(d.e, 0, d.u)[0]
 
 
 def test_giuramento_dei_cinque_fratelli():

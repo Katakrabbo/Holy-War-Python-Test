@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Holy War | Suoni</title>
+<style>body{background:#121621;color:#fff4db;font:18px system-ui;margin:7vh auto;width:min(810px,96%)}main{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}button{background:#222b3c;color:inherit;border:1px solid #786442;padding:24px;text-align:left;border-radius:10px;font:inherit;cursor:pointer}button:hover,button:focus{background:#39435b;color:#ffda87}h1{font-family:Georgia}</style>
+<h1>Holy War · Effetti sonori</h1>Premi un pulsante per ascoltare il suono.<main><h3>A · Cristallo</h3><h3>B · Impatti</h3></main>
+<script>let current;['Tuo turno','Turno avversario','Prompt catena'].forEach((label,i)=>{for(let s of 'AB'){let id=s+(i+1),b=document.createElement('button');b.textContent='▶ '+id+' · '+label;b.onclick=()=>{current?.pause();current=new Audio(id+'.wav');current.play()};document.querySelector('main').append(b)}})</script>

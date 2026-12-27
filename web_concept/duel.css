@@ -72,15 +72,13 @@ body:has(#coaching:not([hidden])) #surrender-button {display:none}
 }
 .hand-area .hand-card {
  --card-w:clamp(97px,7vw,118px);
- height:119px;padding:9px;transform:translateY(var(--arc)) rotate(var(--angle));
- transform-origin:50% 105%;border-radius:5px;
+ height:119px;padding:9px;border-radius:5px;
 }
 .hand-card strong {font-size:.86rem;text-wrap:balance}
 .hand-card .stats,.hand-card .card-hint {font-size:.7rem}
 .hand-area:is(:hover,:focus-within) {width:96%;background:transparent;border-color:transparent}
 .hand-area:is(:hover,:focus-within) .hand-cards {grid-template-columns:repeat(var(--hand-count),minmax(0,min(9.2vw,128px)));transform:translateY(0)}
-.hand-area:is(:hover,:focus-within) .hand-card {transform:none}
-.hand-area .hand-card:is(:hover,:focus-visible,.selected) {transform:translateY(-9px);z-index:15}
+.hand-area .hand-card:is(:hover,:focus-visible,.selected) {z-index:15}
 .hand-area:is(:hover,:focus-within) .hand-heading {opacity:0}
 .hand-area .hand-card.playable {border-color:#87dece;box-shadow:0 -3px 14px #6ce3b74a,0 6px 12px var(--depth,#070d18)}
 .hand-area .hand-card.unavailable {border-color:var(--soft,#7b869a)}

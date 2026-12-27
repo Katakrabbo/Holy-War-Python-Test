@@ -139,7 +139,6 @@
 .board .hand-area .hand-card .name-very-long {font-size:.78rem}
 .board .hand-area .hand-card.playable {border-color:#7bead0;box-shadow:0 -3px 13px #67dcb747,0 6px 14px var(--depth,#040a14)}
 .board .hand-area .hand-card.unavailable {filter:saturate(.64) brightness(.84)}
-.board .hand-area:is(:hover,:focus-within) .hand-cards {transform:translateY(10px)}
 .board .hand-card:is(:hover,.selected) {filter:none}
 .board .hand-heading {top:1px;line-height:1}
 .board #response-bar:not([hidden]) {bottom:calc(var(--palm-space) + 6px)}

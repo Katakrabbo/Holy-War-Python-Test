@@ -3,6 +3,10 @@ from holywar.effects.card_scripts.operations import Effect
 CARD_NAME = "Risalita di Inanna"
 
 
+def when_require(c, value):
+    return c.distinct("g", "Porta del Kur") >= 3 and bool(c.summon_candidates("hg", "Inanna"))
+
+
 def on_play(runtime, engine, owner, source, targets, effect):
     c = Effect(engine, owner, source)
     u = c.u
@@ -28,3 +32,4 @@ SCRIPT = {
     ],
 }
 ACTION_HANDLERS = {"resolve_risalita_di_inanna_play": on_play}
+RULE_HOOKS = {"listen:require": when_require}
