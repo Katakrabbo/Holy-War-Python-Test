@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 CARD_NAME = "Li Tieguai"
-SCRIPT = {"on_play_mode": "auto", "on_enter_mode": "auto", "play_targeting": "none"}
+SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "field",
+    "on_play_mode": "auto", "on_enter_mode": "auto", "play_targeting": "none",
+}
 
 
 def protect(runtime, engine, prevented, *, uid, **context):
@@ -17,6 +21,9 @@ def protect(runtime, engine, prevented, *, uid, **context):
             continue
         strength = engine.get_effective_strength(key)
         if strength <= 0 or (key == uid and strength == 1):
+            continue
+        from holywar.core.timing import responses_enabled
+        if not responses_enabled(engine, owner, key):
             continue
         confirm = getattr(engine, "choose_protection", None)
         if callable(confirm) and not confirm(owner, key, uid):

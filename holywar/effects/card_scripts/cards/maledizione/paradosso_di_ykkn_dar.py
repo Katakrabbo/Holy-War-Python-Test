@@ -2,13 +2,17 @@ from __future__ import annotations
 
 CARD_NAME = 'Paradosso di Ykknødar'
 
-SCRIPT = {'on_play_mode': 'scripted',
+SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
+    'on_play_mode': 'scripted',
  'on_enter_mode': 'auto',
  'on_activate_mode': 'auto',
  'triggered_effects': [],
  'on_play_actions': [{'effect': {'action': 'excommunicate_top_cards_from_relicario',
                                  'amount': 5,
-                                 'target_player': 'me'}},
+                                 'target_player': 'me',
+}},
                      {'effect': {'action': 'excommunicate_top_cards_from_relicario',
                                  'amount': 5,
                                  'target_player': 'opponent'}},

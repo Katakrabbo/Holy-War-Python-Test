@@ -1936,7 +1936,7 @@
     "crosses": "6",
     "faith": null,
     "strength": null,
-    "effect_text": "Evoca un Token Piaga in ogni zona Santo avversaria libera.",
+    "effect_text": "Evoca un Token Piaga in ogni zona Santo avversaria libera. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3109,7 +3109,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Ogni Santo avversario perde 2 Fede. Puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 1 Peccato a te stesso.",
+    "effect_text": "Ogni Santo avversario perde 2 Fede. Puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 1 Peccato a te stesso. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3120,7 +3120,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Infliggi 6 Peccato all'avversario e 1 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano.",
+    "effect_text": "Infliggi 6 Peccato all'avversario e 1 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3131,7 +3131,7 @@
     "crosses": "5",
     "faith": 6,
     "strength": 6,
-    "effect_text": "Una volta per turno, quando questa carta attacca un Santo avversario, puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano.",
+    "effect_text": "Una volta per turno, quando questa carta attacca un Santo avversario, puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3142,7 +3142,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Durante il prossimo turno dell'avversario, pesca 1 carta in meno (minimo 1). Cerca nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 1 Peccato a te stesso.",
+    "effect_text": "Durante il prossimo turno dell'avversario, pesca 1 carta in meno (minimo 1). Cerca nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 1 Peccato a te stesso. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3153,7 +3153,7 @@
     "crosses": "8",
     "faith": null,
     "strength": null,
-    "effect_text": "Un Santo avversario perde 6 Fede. Infliggi 4 Peccato all'avversario e 1 a te stesso. Poi puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano.",
+    "effect_text": "Un Santo avversario perde 6 Fede. Infliggi 4 Peccato all'avversario e 1 a te stesso. Poi puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3164,7 +3164,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Ogni Santo avversario perde 3 Fede. Poi puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Infine, infliggi 1 Peccato a te stesso.",
+    "effect_text": "Ogni Santo avversario perde 3 Fede. Poi puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Infine, infliggi 1 Peccato a te stesso. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3175,7 +3175,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Scegli 1 Artefatto o 1 Edificio avversario: distruggilo. Poi puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 2 Peccato a te stesso.",
+    "effect_text": "Scegli 1 Artefatto o 1 Edificio avversario: distruggilo. Poi puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 2 Peccato a te stesso. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3186,7 +3186,7 @@
     "crosses": "7",
     "faith": null,
     "strength": null,
-    "effect_text": "Scegli fino a 2 Santi avversari: ognuno perde 4 Fede. Poi infliggi 3 Peccato all'avversario e 1 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano.",
+    "effect_text": "Scegli fino a 2 Santi avversari: ognuno perde 4 Fede. Poi infliggi 3 Peccato all'avversario e 1 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3197,7 +3197,7 @@
     "crosses": "8",
     "faith": null,
     "strength": null,
-    "effect_text": "Ogni Santo avversario perde 3 Fede. Poi puoi distruggere 1 Artefatto avversario. Puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 2 Peccato a te stesso.",
+    "effect_text": "Ogni Santo avversario perde 3 Fede. Poi puoi distruggere 1 Artefatto avversario. Puoi cercare nel tuo reliquiario una carta \"Piaga\", aggiungerla alla tua mano e mischiare il reliquiario. Infine infliggi 2 Peccato a te stesso. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3208,7 +3208,7 @@
     "crosses": "8",
     "faith": null,
     "strength": null,
-    "effect_text": "Scegli un santo sul terreno e distruggilo. Poi infliggi 3 Peccato all'avversario e 2 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano.",
+    "effect_text": "Scegli un santo sul terreno e distruggilo. Poi infliggi 3 Peccato all'avversario e 2 a te stesso. Puoi riprendere dal tuo cimitero una carta \"Piaga\" e aggiungerla alla tua mano. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -3219,7 +3219,7 @@
     "crosses": "White",
     "faith": 25,
     "strength": 10,
-    "effect_text": "Questa carta può essere evocata solo scomunicando 3 carte Piaga dalla tua mano o cimitero, senza pagare costo di Ispirazione. Questa carta non può essere bersagliata dagli effetti di altre carte. Una volta per turno, scegli e attiva un effetto di qualsiasi carta \"Piaga\" benedizione o maledizione.",
+    "effect_text": "Questa carta può essere evocata solo scomunicando 3 carte Piaga dalla tua mano o cimitero, senza pagare costo di Ispirazione. Questa carta non può essere bersagliata dagli effetti di altre carte. Una volta per turno, scegli e attiva un effetto di qualsiasi carta \"Piaga\" benedizione o maledizione. Puoi usare l'effetto di questa carta solo durante il tuo turno.",
     "expansion": "EGI-1",
     "is_token": false,
     "aliases": []
@@ -5200,7 +5200,7 @@
     "crosses": "9",
     "faith": null,
     "strength": null,
-    "effect_text": "Scegli e somunica una carta sul terreno di ogni giocatore. Scomunica questa carta. Dopo la risoluzione di questo effetto, se hai almeno 8 carte scomunicate, rimettine 8 in fondo al tuo reliquiario.",
+    "effect_text": "Scegli e scomunica una carta sul terreno di ogni giocatore. Scomunica questa carta. Dopo la risoluzione di questo effetto, se hai almeno 8 carte scomunicate, rimettine 8 in fondo al tuo reliquiario.",
     "expansion": "PHD-1",
     "is_token": false,
     "aliases": []
@@ -5475,7 +5475,7 @@
     "crosses": "3",
     "faith": null,
     "strength": null,
-    "effect_text": "scegli un Santo sul terreno, esso perde 2 Forza. Se \"Casa dell’oscurità\" è nel tuo cimitero, perde anche 2 Fede.",
+    "effect_text": "Scegli un Santo sul terreno, esso perde 2 Forza. Se \"Casa dell’oscurità\" è nel tuo cimitero, perde anche 2 Fede.",
     "expansion": "MAY-1",
     "is_token": false,
     "aliases": []

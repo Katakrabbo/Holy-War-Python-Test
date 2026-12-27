@@ -3,6 +3,8 @@
 CARD_NAME = """Fenrir"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "play_cost_fixed": 8,
     "on_play_mode": "noop",
     "on_enter_mode": "auto",

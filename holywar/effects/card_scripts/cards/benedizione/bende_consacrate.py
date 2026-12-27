@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Bende Consacrate"
 
 SCRIPT = {
+    "chain_mode": "both",
+    "chain_event": "field",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -33,11 +35,14 @@ def prevent_destruction(runtime, engine, prevented, *, uid, **context):
         return True
     inst = engine.state.instances[uid]
     tags = [tag for tag in inst.blessed if str(tag).startswith("bende_consacrate")]
+    from holywar.core.timing import responses_enabled
     if not tags:
         return False
     choose = getattr(engine, "choose_effect", None)
     for used_tag in tags:
         card_uid = used_tag.partition(":")[2]
+        if not responses_enabled(engine, inst.owner, card_uid):
+            continue
         if not choose or not card_uid or choose(inst.owner, card_uid, f"Vuoi salvare {inst.definition.name}?", None):
             break
     else:

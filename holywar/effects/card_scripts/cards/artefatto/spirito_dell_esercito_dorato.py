@@ -3,6 +3,8 @@
 CARD_NAME = "Spirito dell'Esercito Dorato"
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "scripted",

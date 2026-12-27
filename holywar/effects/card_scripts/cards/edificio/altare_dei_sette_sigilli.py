@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = """Altare dei Sette Sigilli"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "counter_tag": "sigilli",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",

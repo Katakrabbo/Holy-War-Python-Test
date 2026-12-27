@@ -85,11 +85,11 @@ function mountDemonstration(container, chapter, training) {
     },
     {
       zones:["Mano","Risposte","Cimitero"],
-      pieces:["Preghiera|−5 Peccato"],
+      pieces:["Barriera Magica|Annulla"],
       frames:[
-        ["Hai 5 Peccato. Dopo una giocata si apre la finestra di risposta.",["5 Peccato","Tocca a te",""],[0]],
-        ["Scegli Preghiera dalla barra. Per conservarla avresti potuto passare.",["5 Peccato","In risoluzione",""],[1]],
-        ["Il tuo Peccato scende a zero. Se nessuno può rispondere, la catena termina.",["0 Peccato","Chiusa","1 carta"],[2]]
+        ["Il Custode gioca Preghiera. Hai una carta che può annullarla.",["Barriera","Preghiera",""],[0]],
+        ["Scegli Barriera Magica dalla barra oppure passa per conservarla.",["","Risposta",""],[1]],
+        ["Se il Custode non risponde, Preghiera viene annullata e il Peccato resta invariato.",["","Chiusa","Barriera"],[2]]
       ]
     },
     {

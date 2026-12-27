@@ -8,6 +8,8 @@ COST = 3
 READY = {"source_counter_gte": {"key": "campana_counter", "amount": COST}}
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "counter_tag": "campana_counter",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",

@@ -22,6 +22,7 @@ from holywar.multiplayer.rating import LADDER
 from holywar.app_paths import appdata_dir, bundled_data_dir, bundled_project_root, local_appdata_dir
 from holywar.ai import elite
 from holywar.core import card_play
+from holywar.core.timing import manual_spell, response_event
 from holywar.core.engine import GameEngine, initial_match_flags
 from holywar.core.state import CardInstance, GameState, PlayerState
 from holywar.data.deck_builder import (
@@ -70,11 +71,15 @@ class WebGameSession:
         self._match_decks = (None, None)
         self._chain_enabled = [True, True]
         self._chain_auto = [False, False]
-        self.chain_participants: list[int] = []
+        self.response_cards: list[str] = []
+        self.response_event = ""
+        self.response_subject = ""
         self.chain_priority_idx = 0
         self.chain_pass_count = 0
-        self.post_runtime_chain_actor: int | None = None
         self.lock = threading.RLock()
+        self._priority = threading.Condition(self.lock)
+        self._manual_queue = set()
+        self._queue_lock = threading.Lock()
         self.operation_condition = threading.Condition()
         self.operation_thread: threading.Thread | None = None
         self.operation_result: Any = None
@@ -101,6 +106,8 @@ class WebGameSession:
     def _bind_choices(self) -> None:
         if self.engine is None:
             return
+        self.engine.responses_enabled = lambda seat: self._chain_enabled[seat] or self._chain_shift[seat]
+        self.engine.choose_response = self._choose_response
         self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
         self.engine.choose_protection = self._choose_protection
         self.engine.choose_effect = self._choose_effect
@@ -219,6 +226,8 @@ class WebGameSession:
 
     def _choose_protection(self, owner: int, protector: str, target: str) -> bool:
         assert self.engine is not None
+        if not self.engine.responses_enabled(owner):
+            return False
         name = self.engine.state.instances[target].definition.name
         return bool(self._request_decision(
             player_idx=owner, kind="confirm", title=self.engine.state.instances[protector].definition.name,
@@ -296,7 +305,6 @@ class WebGameSession:
                             and self.engine.state.flags.get("runtime_state", {}).get("phase") == "setup"
                             and self.engine.state.winner is None):
                         self.chain_active = False
-                        self.post_runtime_chain_actor = None
                         self.ai_steps = 0
                         self._finish_turn_transition()
                     with self.operation_condition:
@@ -431,10 +439,9 @@ class WebGameSession:
             self._chain_enabled = [bool(payload.get("chain_enabled", True)), True]
             auto = bool(payload.get("chain_auto", False))
             self._chain_auto = [auto, auto if mode == "local" else False]
-            self.chain_participants = []
+            self.response_cards = []
             self.chain_priority_idx = 0
             self.chain_pass_count = 0
-            self.post_runtime_chain_actor = None
             self.coin_toss_pending = False
             self.coin_toss_confirmed.clear()
             self._bind_choices()
@@ -595,10 +602,9 @@ class WebGameSession:
             self.chain_active = False
             self._chain_enabled = [bool(payload.get("chain_enabled", self.chain_enabled))] * 2
             self._chain_auto = [False, False]
-            self.chain_participants = []
+            self.response_cards = []
             self.chain_priority_idx = active_player
             self.chain_pass_count = 0
-            self.post_runtime_chain_actor = None
             self.coin_toss_pending = False
             self.coin_toss_confirmed.clear()
             self._bind_choices()
@@ -857,6 +863,13 @@ class WebGameSession:
             "play_targeting": play_targeting,
             "play_requires_target": play_requires_target,
             "play_ready": play_ready,
+            "response_event": response_event(script) if hand_owner is not None else None,
+            "can_play_ahead": bool(script and script.chain_mode == "both"),
+            "own_turn_only": bool(script and script.play_requirements.get("turn_scope") == "my"),
+            "manual_quick": bool(hand_owner is not None and play_ready and manual_spell(inst, script)
+                                 and self.engine.state.phase != "preparation" and not self.coin_toss_pending
+                                 and not self.chain_active and self.engine.state.winner is None
+                                 and not self.pending_decision and not self.engine.state.flags.get("_runtime_waiting_for_reveal")),
             "equipment": [
                 {"uid": item.uid, "name": item.definition.name, "effect": item.definition.effect_text,
                  "can_activate": item.owner==self.engine.state.active_player and runtime_cards.can_activate(self.engine,item.owner,item.uid,None)[0] and self.engine.can_activate_once_per_turn(item.uid)}
@@ -1147,10 +1160,6 @@ class WebGameSession:
             flags.pop("_runtime_reveal_card", None)
             runtime_cards.resume_pending_effect(self.engine)
             self.engine.resume_pending_draws()
-        if self.post_runtime_chain_actor is not None and self._runtime_decision() is None:
-            actor_idx = self.post_runtime_chain_actor
-            self.post_runtime_chain_actor = None
-            self._start_chain(actor_idx)
         self._continue_deferred_turn_start()
 
     def _finish_turn_transition(self) -> None:
@@ -1204,10 +1213,6 @@ class WebGameSession:
                 assert self.engine is not None
                 runtime_cards.resume_pending_effect(self.engine)
                 self.engine.resume_pending_draws()
-                if self.post_runtime_chain_actor is not None and self._runtime_decision() is None:
-                    actor_idx = self.post_runtime_chain_actor
-                    self.post_runtime_chain_actor = None
-                    self._start_chain(actor_idx)
                 self._continue_deferred_turn_start()
                 if not selected or selected == ["no"]:
                     return f"{name} · Scelta saltata."
@@ -1469,20 +1474,33 @@ class WebGameSession:
         return targets
 
     def _quick_hand_indexes(self, player_idx: int) -> list[int]:
-        assert self.engine is not None
-        indexes: list[int] = []
-        for index, uid in enumerate(self.engine.state.players[player_idx].hand):
-            definition = self.engine.state.instances[uid].definition
-            if runtime_cards.allows_quick_play(definition.name, definition.card_type):
-                allowed, reason = runtime_cards.can_play(self.engine, player_idx, uid, None)
-                if not allowed and ("condizioni attuali" in str(reason) or "impedisce questa attivazione" in str(reason)):
-                    continue
-                if self._chain_shift[player_idx] and not allowed and not str(reason).startswith("Devi selezionare"):
-                    continue
-                if self._chain_auto[player_idx] and not allowed and str(reason).startswith("Nessun bersaglio valido"):
-                    continue
-                indexes.append(index)
-        return indexes
+        if not self.engine or not self.chain_active or player_idx != self.chain_priority_idx:
+            return []
+        hand = self.engine.state.players[player_idx].hand
+        return [i for i, uid in enumerate(hand) if uid in self.response_cards]
+
+    def _choose_response(self, seat: int, event: str, subject: str, cards: list[str]) -> str | None:
+        """Pause the current operation before its effect, without starting a second worker."""
+        if self._is_ai_player(seat):
+            return cards[0]
+        if threading.current_thread() is not self.operation_thread or not self.engine:
+            return None
+        self.chain_active = True
+        self.chain_priority_idx = seat
+        self.response_cards = cards
+        self.response_event = event
+        self.response_subject = ("Peccato" if event == "sin" else
+                                 self.engine.state.instances[subject].definition.name)
+        self.chain_start_seq = len(self.engine.table_events)
+        try:
+            return self._request_decision(
+                player_idx=seat, kind="single", title="Catena", prompt=self.response_subject,
+                options=[{"value": uid, "label": self.engine.state.instances[uid].definition.name} for uid in cards],
+                minimum=0, allow_cancel=True,
+            )
+        finally:
+            self.chain_active = False
+            self.response_cards = []
 
     def _default_quick_target(self, player_idx: int, hand_index: int) -> str | None:
         assert self.engine is not None
@@ -1502,59 +1520,6 @@ class WebGameSession:
             if target_player.building:
                 return "b"
         return None
-
-    def _start_chain(self, actor_idx: int) -> None:
-        if (
-            self.engine is None
-            or self.engine.state.phase == "preparation"
-            or self.chain_active
-            or self.engine.state.flags.get("_runtime_waiting_for_reveal")
-        ):
-            return
-        turn_owner = int(self.engine.state.active_player)
-        participants = [
-            player_idx for player_idx in (turn_owner, 1 - turn_owner)
-            if (self._chain_enabled[player_idx] or self._chain_shift[player_idx]) and self._quick_hand_indexes(player_idx)
-        ]
-        if not participants:
-            return
-        self.chain_start_seq = len(self.engine.table_events)
-        self.chain_active = True
-        self.chain_participants = participants
-        self.chain_priority_idx = participants[0]
-        self.chain_pass_count = 0
-
-    def _after_quick_response(self, actor: int) -> None:
-        self.chain_pass_count = 0
-        self.chain_participants = [
-            idx for idx in (1 - actor, actor)
-            if (self._chain_enabled[idx] or self._chain_shift[idx]) and self._quick_hand_indexes(idx)
-        ]
-        self.chain_active = bool(self.chain_participants)
-        if self.chain_active:
-            self.chain_priority_idx = self.chain_participants[0]
-
-    def _chain_pass(self) -> str:
-        if not self.chain_active:
-            return "Nessuna catena attiva."
-        self.chain_pass_count += 1
-        if self.chain_pass_count >= max(1, len(self.chain_participants)):
-            self.chain_active = False
-            self.chain_participants = []
-            self.chain_pass_count = 0
-            return "Catena risolta."
-        current = self.chain_participants.index(self.chain_priority_idx)
-        self.chain_priority_idx = self.chain_participants[(current + 1) % len(self.chain_participants)]
-        return "Priorita passata."
-
-    def _perform_ai_chain_step(self) -> Any:
-        assert self.engine is not None
-        actor = self.chain_priority_idx
-        result = choose_action(self.engine, actor, self.rng, quick=self._quick_hand_indexes(actor))
-        if result.ok and result.message != "AI passa.":
-            self._after_quick_response(actor)
-            return result
-        return self._chain_pass()
 
     def snapshot(
         self,
@@ -1582,7 +1547,7 @@ class WebGameSession:
             viewer_idx = 0
         decision = (
             raw_decision
-            if not spectator and raw_decision is not None and int(raw_decision["player_index"]) == viewer_idx
+            if not self.chain_active and not spectator and raw_decision is not None and int(raw_decision["player_index"]) == viewer_idx
             else None
         )
         if decision is not None:
@@ -1623,14 +1588,17 @@ class WebGameSession:
                 ),
                 "chain": {
                     "active": self.chain_active,
+                    "event": self.response_event if self.chain_active else None,
+                    "subject": self.response_subject if self.chain_active else None,
+                    "id": raw_decision["id"] if self.chain_active and raw_decision else None,
                     "enabled": self._chain_enabled[viewer_idx],
                     "auto": self._chain_auto[viewer_idx],
                     "enabled_players": list(self._chain_enabled),
                     "priority": 0 if self.chain_priority_idx == viewer_idx else 1,
                     "passes": self.chain_pass_count,
                     "start_seq": self.chain_start_seq if self.chain_active else None,
-                    "quick_cards": [state.players[viewer_idx].hand[index] for index in self._quick_hand_indexes(viewer_idx)]
-                    if self.chain_active and self.chain_priority_idx == viewer_idx else [],
+                    "quick_cards": list(self.response_cards)
+                    if self.chain_active and not spectator and self.chain_priority_idx == viewer_idx else [],
                 },
                 "coin_toss": {
                     "pending": self.coin_toss_pending,
@@ -1706,6 +1674,37 @@ class WebGameSession:
         return self.snapshot(ok=ok, message=message)
 
     def action(self, payload: dict[str, Any], *, network_actor_idx: int | None = None) -> dict[str, Any]:
+        # Register an interrupt before competing for the host lock. No timer or
+        # rollback: a move already executing runs to its next decision.
+        if network_actor_idx is None or self.engine is None:
+            return self._apply_action(payload, network_actor_idx)
+        kind = payload.get("type")
+        state = self.engine.state
+        ticket = object()
+        uid = str(payload.get("uid") or "")
+        inst = state.instances.get(uid)
+        interrupt = (kind == "play" and network_actor_idx != state.active_player
+                     and not self.chain_active and network_actor_idx in (0, 1)
+                     and inst is not None and uid in state.players[network_actor_idx].hand
+                     and manual_spell(inst, runtime_cards.get_script(inst.effect_name)))
+        if interrupt:
+            with self._queue_lock:
+                self._manual_queue.add(ticket)
+        with self._priority:
+            try:
+                if not interrupt and kind in ("play", "activate", "attack", "end_turn"):
+                    def no_interrupts():
+                        with self._queue_lock:
+                            return not self._manual_queue
+                    self._priority.wait_for(no_interrupts)
+                return self._apply_action(payload, network_actor_idx)
+            finally:
+                if interrupt:
+                    with self._queue_lock:
+                        self._manual_queue.discard(ticket)
+                    self._priority.notify_all()
+
+    def _apply_action(self, payload: dict[str, Any], network_actor_idx: int | None) -> dict[str, Any]:
         with self.lock:
             if self.engine is None:
                 return {"ok": False, "message": "Partita non inizializzata."}
@@ -1732,8 +1731,8 @@ class WebGameSession:
                 self._chain_enabled[setting_actor] = enabled
                 self._chain_auto[setting_actor] = bool(payload.get("auto", False))
                 status = "attivata" if enabled else "disattivata"
-                if self.chain_active and setting_actor in self.chain_participants and not enabled:
-                    return self.snapshot(message=f"Catena {status}. La catena gia aperta deve essere conclusa.")
+                if not enabled and self.chain_active and setting_actor == self.chain_priority_idx:
+                    return self.resolve_decision({"id": self.pending_decision["id"], "answer": None})
                 return self.snapshot(message=f"Catena {status} per {state.players[setting_actor].name}.")
             if kind == "confirm_coin_toss":
                 if not self.coin_toss_pending:
@@ -1771,44 +1770,43 @@ class WebGameSession:
                     f"Vince {state.players[state.winner].name}."
                 )
                 return self.snapshot(message="Hai abbandonato la partita.")
-            expected_actor_idx = self.chain_priority_idx if self.chain_active else state.active_player
-            if network_actor_idx is not None:
-                if self.mode != "online" or network_actor_idx not in {0, 1}:
-                    return self.snapshot(ok=False, message="Identita giocatore di rete non valida.")
-                if network_actor_idx != expected_actor_idx:
-                    return self.snapshot(ok=False, message="Attendi il turno dell'avversario.")
-                actor_idx = network_actor_idx
-            else:
-                actor_idx = expected_actor_idx if self.mode == "local" else 0
-            expected_human = not self._is_ai_player(actor_idx)
-            if not expected_human or (not self.chain_active and state.active_player != actor_idx):
+            expected = self.chain_priority_idx if self.chain_active else state.active_player
+            actor_idx = network_actor_idx if network_actor_idx is not None else (expected if self.mode == "local" else 0)
+            if actor_idx not in (0, 1) or (network_actor_idx is not None and self.mode != "online"):
+                return self.snapshot(ok=False, message="Identita giocatore di rete non valida.")
+            if self._is_ai_player(actor_idx):
                 return self.snapshot(ok=False, message="Attendi il turno dell'avversario.")
-
+            uid = str(payload.get("uid") or "")
+            if self.chain_active:
+                pending = self.pending_decision
+                if actor_idx != expected or not pending or kind not in {"play", "chain_pass"}:
+                    return self.snapshot(ok=False, message="Attendi la risposta alla catena.")
+                if payload.get("chain_id", pending["id"]) != pending["id"]:
+                    return self.snapshot(ok=False, message="La richiesta di risposta è cambiata.")
+                if kind == "play" and uid not in self.response_cards:
+                    return self.snapshot(ok=False, message="Questa carta non risponde all'evento.")
+                return self.resolve_decision({"id": pending["id"], "answer": uid if kind == "play" else None})
+            if kind == "chain_pass" or payload.get("chain_id") is not None:
+                return self.snapshot(ok=False, message="La catena è già conclusa.")
+            if self.coin_toss_pending or self.pending_decision or self._runtime_decision():
+                return self.snapshot(ok=False, message="Completa prima la scelta in corso.")
             if kind == "play":
-                uid = str(payload.get("uid") or "")
                 if uid not in state.players[actor_idx].hand:
                     return self.snapshot(ok=False, message="La carta non è più nella tua mano.")
                 hand_index = state.players[actor_idx].hand.index(uid)
-                target = payload.get("target")
-                def play() -> Any:
-                    assert self.engine is not None
-                    if self.chain_active:
-                        definition = self.engine.state.instances[uid].definition
-                        is_quick = runtime_cards.allows_quick_play(definition.name, definition.card_type)
-                        if not is_quick:
-                            return type("Result", (), {"ok": False, "message": "Durante la catena puoi giocare solo carte rapide."})()
-                        result = self.engine.quick_play(actor_idx, hand_index, str(target) if target else None)
-                        if result.ok:
-                            self._after_quick_response(actor_idx)
-                        return result
-                    result = self.engine.play_card(actor_idx, hand_index, str(target) if target else None)
-                    if result.ok:
-                        if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
-                            self.post_runtime_chain_actor = actor_idx
-                        else:
-                            self._start_chain(actor_idx)
-                    return result
-                return self._run_and_snapshot(lambda: self._effect_report(play))
+                target = str(payload.get("target") or "") or None
+                if actor_idx != expected:
+                    inst = state.instances[uid]
+                    script = runtime_cards.get_script(inst.effect_name)
+                    if state.phase == "preparation" or not manual_spell(inst, script):
+                        return self.snapshot(ok=False, message="Carta non giocabile nel turno avversario.")
+                    return self._run_and_snapshot(lambda: self._effect_report(
+                        lambda: self.engine.quick_play(actor_idx, hand_index, target)))
+                return self._run_and_snapshot(lambda: self._effect_report(
+                    lambda: self.engine.play_card(actor_idx, hand_index, target)))
+
+            if actor_idx != expected:
+                return self.snapshot(ok=False, message="Attendi il turno dell'avversario.")
 
             if kind == "attack":
                 source = str(payload.get("source") or "").lower()
@@ -1825,13 +1823,7 @@ class WebGameSession:
                     target_slot = int(target[1:]) - 1
                 def attack() -> Any:
                     assert self.engine is not None
-                    result = self.engine.attack(actor_idx, from_slot, target_slot)
-                    if result.ok:
-                        if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
-                            self.post_runtime_chain_actor = actor_idx
-                        else:
-                            self._start_chain(actor_idx)
-                    return result
+                    return self.engine.attack(actor_idx, from_slot, target_slot)
                 return self._run_and_snapshot(attack)
 
             if kind == "activate":
@@ -1839,21 +1831,10 @@ class WebGameSession:
                 target = payload.get("target")
                 def activate() -> Any:
                     assert self.engine is not None
-                    result = self.engine.activate_ability(actor_idx, source, str(target) if target else None)
-                    if result.ok:
-                        if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
-                            self.post_runtime_chain_actor = actor_idx
-                        else:
-                            self._start_chain(actor_idx)
-                    return result
+                    return self.engine.activate_ability(actor_idx, source, str(target) if target else None)
                 return self._run_and_snapshot(lambda: self._effect_report(activate))
 
-            if kind == "chain_pass":
-                return self.snapshot(message=self._chain_pass())
-
             if kind == "end_turn":
-                if self.chain_active:
-                    return self.snapshot(ok=False, message="Risolvi prima la catena.")
                 def finish_turn() -> str:
                     assert self.engine is not None
                     self.engine.end_turn()
@@ -1874,11 +1855,6 @@ class WebGameSession:
             self.engine.start_turn()
             state = self.engine.state
             if state.flags.get("runtime_state", {}).get("phase") != "setup":
-                if any(self._chain_shift) and state.winner is None:
-                    if self._runtime_decision() is not None:
-                        self.post_runtime_chain_actor = state.active_player
-                    else:
-                        self._start_chain(state.active_player)
                 return
             if state.turn_number == 1 and state.coin_toss_winner in (0, 1):
                 self._finish_turn_transition()
@@ -1895,25 +1871,17 @@ class WebGameSession:
             state = self.engine.state
             if self.coin_toss_pending:
                 return self.snapshot(message="Conferma prima il risultato del lancio della moneta.")
-            if self.chain_active:
-                if self.chain_priority_idx != 1:
-                    return self.snapshot(message="La catena attende il giocatore.")
-                return self._run_and_snapshot(self._perform_ai_chain_step)
+            if self.chain_active or self.pending_decision:
+                return self.snapshot(message="Attendi la risposta.")
             if self.mode != "ai" or state.winner is not None or state.active_player != 1:
                 return self.snapshot(message="Nessuna mossa CPU in attesa.")
 
             def perform_step() -> Any:
                 assert self.engine is not None
                 self.ai_steps += 1
-                log_count_before = len(self.engine.state.logs)
                 result = choose_action(self.engine, 1, self.rng)
                 if self.engine.state.active_player != 1:
                     return result
-                if result.ok and result.message != "AI passa." and (any(self._chain_shift) or len(self.engine.state.logs) > log_count_before):
-                    if self.engine.state.flags.get("_runtime_waiting_for_reveal"):
-                        self.post_runtime_chain_actor = 1
-                    else:
-                        self._start_chain(1)
                 should_end = (
                     result.message == "AI passa."
                     or self.ai_steps >= 24
@@ -2133,7 +2101,9 @@ def _open_desktop_window(url: str, *, fullscreen: bool = True, smoke_test: bool 
     if sys.platform == "win32":
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HolyWar.Desktop")
+        frozen = getattr(sys, "frozen", False)
+        app_id = "HolyWar.Game.Windows" if frozen else "HolyWar.Game.Source"
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
         # Leave space for the title bar and taskbar on smaller displays.
         width = max(960, min(width, ctypes.windll.user32.GetSystemMetrics(0) * 9 // 10))
         height = max(540, min(height, ctypes.windll.user32.GetSystemMetrics(1) * 9 // 10))
@@ -2186,6 +2156,17 @@ def _open_desktop_window(url: str, *, fullscreen: bool = True, smoke_test: bool 
     )
     if window is None:
         raise RuntimeError("Impossibile creare la finestra di Holy War.")
+    if sys.platform == "win32":
+        from holywar.windows_taskbar import set_taskbar_icon
+
+        root = bundled_project_root()
+        launcher = Path(sys.executable) if frozen else root / "Avvia Holy War.bat"
+
+        def configure_taskbar():
+            hwnd = window.native.Handle.ToInt64()
+            set_taskbar_icon(hwnd, root / "web_concept" / "holywar.ico", f'"{launcher}"', app_id)
+
+        window.events.shown += configure_taskbar
     if smoke_test:
         window.events.loaded += lambda: window.destroy()
     storage_dir = local_appdata_dir() / "WebView2"

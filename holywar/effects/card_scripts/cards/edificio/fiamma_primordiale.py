@@ -5,6 +5,8 @@ from holywar.effects.card_scripts.operations import dispatch
 CARD_NAME = """Fiamma Primordiale"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -23,6 +25,8 @@ def burn_attacker(c, value):
         return
     with c.e.credit_effect(c.i, c.u):
         before = c.faith(attacker)
+        if c.e.blocks_faith_loss(attacker, damage, c.u):
+            return
         c.e.take_damage(attacker, damage)
         after = c.faith(attacker)
         c.e.state.log(

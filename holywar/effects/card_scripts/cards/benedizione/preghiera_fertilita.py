@@ -5,6 +5,8 @@ CARD_NAME = "Preghiera: Fertilità"
 
 #Devo coddare l'esclusione dell'edificio se un edificio è già presente nel mio campo.
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

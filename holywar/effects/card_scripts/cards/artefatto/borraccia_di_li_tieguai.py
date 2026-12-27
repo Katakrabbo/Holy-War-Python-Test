@@ -12,6 +12,8 @@ BAXIAN_DESTROYED = {
 }
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "counter_tag": "campana_counter",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",

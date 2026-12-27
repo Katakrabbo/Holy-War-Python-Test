@@ -173,6 +173,15 @@ def validate_project(cards_path: str | Path) -> ValidationReport:
             report.errors.append(f"Script duplicato per '{name}': {scripts[key]} e {module_info.name}.")
             continue
         scripts[key] = module_info.name
+        from holywar.core.timing import CHAIN_EVENTS
+        mode, event = spec.get("chain_mode"), spec.get("chain_event")
+        if mode not in ("manual", "both", "reaction"):
+            report.errors.append(f"{name}: chain_mode non valido.")
+        if "chain_event" not in spec or (event is not None or mode != "manual") and event not in CHAIN_EVENTS:
+            report.errors.append(f"{name}: chain_event mancante o non valido.")
+        for hook in getattr(module, "RULE_HOOKS", {}):
+            if hook.startswith("listen:reaction_") and hook != f"listen:reaction_{event}":
+                report.errors.append(f"{name}: chain_event incompatibile con {hook}.")
         for extension in ("ACTION_HANDLERS", "RULE_HOOKS", "TARGETING_HANDLERS"):
             handlers = getattr(module, extension, {})
             if not isinstance(handlers, dict) or any(not callable(handler) for handler in handlers.values()):

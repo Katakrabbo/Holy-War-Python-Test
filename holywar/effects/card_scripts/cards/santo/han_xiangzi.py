@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Han Xiangzi"
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "auto",
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",

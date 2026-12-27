@@ -3,6 +3,9 @@ from __future__ import annotations
 CARD_NAME = "Barriera Magica Celestiale"
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "spell",
+    "play_requirements": {"discard_for_response": True},
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -10,17 +13,8 @@ SCRIPT = {
     "triggered_effects": [],
     "on_play_actions": [
         {
-            "target": {
-                "type": "cards_controlled_by_owner",
-                "owner": "me",
-                "zone": "hand",
-                "max_targets": 1,
-            },
-            "effect": {"action": "send_to_graveyard"},
-        },
-        {
             "target": {"type": "source_card"},
-            "effect": {"action": "grant_counter_spell", "amount": 1, "target_player": "me"},
+            "effect": {"action": "cancel_current_event"},
         },
         {
             "target": {"type": "source_card"},

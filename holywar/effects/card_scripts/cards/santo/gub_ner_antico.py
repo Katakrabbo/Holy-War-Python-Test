@@ -3,6 +3,8 @@
 CARD_NAME = """Gub-ner Antico"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "noop",
     "optional_enter": True,
     "on_enter_mode": "scripted",

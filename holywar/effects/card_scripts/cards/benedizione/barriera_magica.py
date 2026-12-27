@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Barriera Magica"
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "spell",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -11,7 +13,7 @@ SCRIPT = {
     "on_play_actions": [
         {
             "target": {"type": "source_card"},
-            "effect": {"action": "grant_counter_spell", "amount": 1, "target_player": "me"},
+            "effect": {"action": "cancel_current_event"},
         }
     ],
 }

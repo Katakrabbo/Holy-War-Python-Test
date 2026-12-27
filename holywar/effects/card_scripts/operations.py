@@ -124,10 +124,10 @@ def emit(engine, event, actor, data):
     if (
         event == "on_card_destroyed_on_field"
         and data.get("reason") == "effect"
-        and engine.effect_source
-        and state.instances[engine.effect_source].owner != actor
+        and (source := data.get("by_whom") or engine.effect_source or flags.get("_runtime_effect_source")) in state.instances
+        and state.instances[source].owner != actor
     ):
-        respond(engine, "destroy", actor, uid)
+        respond(engine, "destroy", actor, uid, source=source)
     if event == "on_turn_start":
         for v in flags.pop("mute_next", []):
             flags.setdefault("rule_turn", {})["mute:" + v] = True
@@ -144,6 +144,8 @@ def emit(engine, event, actor, data):
                 if target in active(engine, side):
                     c = Effect(engine, side, target)
                     (c.take if key == "return_end" else c.destroy)(target)
+        for uid, (owner, _) in flags.get("rule_turn", {}).pop("prepared_responses", {}).items():
+            engine.send_to_graveyard(owner, uid)
         flags.pop("rule_turn", None)
         flags["rule_history"] = []
         flags.pop("pair_draws", None)
@@ -267,6 +269,9 @@ class Effect:
         return bool(self.pool(zones, pattern))
 
     def ask(self, prompt="Vuoi attivare questo effetto?", default=True):
+        from holywar.core.timing import responses_enabled
+        if self.event in {"prevent", "on_attack_declared", "before_sin"} and not responses_enabled(self.e, self.i, self.u):
+            return False
         fn = getattr(self.e, "choose_effect", None)
         return fn(self.i, self.u, prompt, None) if fn else default
 
@@ -389,6 +394,8 @@ class Effect:
                         "on_strength_lost", self.owner(u), card=u, amount=-strength, source=self.u
                     )
             if faith and card.current_faith is not None and self.zone(u) in FIELD:
+                if faith < 0 and self.e.blocks_faith_loss(u, -faith, self.u):
+                    continue
                 card.current_faith += faith
                 self.e.note_change(u, "faith", faith, self.u)
                 if card.current_faith <= 0:
@@ -432,6 +439,9 @@ class Effect:
             self.detach(u)
             if dest == "g":
                 self.e.send_to_graveyard(side, u, from_zone_override=old)
+                if old == "hand" and u != self.u:
+                    from holywar.effects.runtime import runtime_cards
+                    runtime_cards._maybe_auto_activate_discarded_from_hand_by_effect(self.e, side, u, self.u)
             elif dest == "x":
                 self.e.excommunicate_card(side, u, from_zone_override=old)
             else:
@@ -748,7 +758,12 @@ class Effect:
         )
 
     def react(self, target):
-        if self.u not in self.p.hand or not self.ask("Vuoi giocare " + self.name(self.u) + "?"):
+        if self.u not in self.p.hand and self.u not in self.turn.get("prepared_responses", {}):
+            return
+        if "offers" in self.data:
+            self.data["offers"][self.u] = target
+            return
+        if not self.ask("Vuoi giocare " + self.name(self.u) + "?"):
             return
         old = self.turn.get("reaction")
         self.turn["reaction"] = (self.u, target)
@@ -868,29 +883,130 @@ class Effect:
             self.p.defense[idx] = back
 
 
-def respond(engine, event, side, card, **data):
-    """Offer reactions to cards in hand and active permanents, in controller order."""
+def respond(engine, event, side, card: str | None, **data):
+    """Suspend the event, offer only legal reactions, and isolate nested counters."""
+    from holywar.core.timing import responses_enabled, response_event
     from holywar.effects.runtime import runtime_cards
 
-    if engine.state.phase == "preparation":
+    state = engine.state
+    turn = state.flags.setdefault("rule_turn", {})
+    enabled = responses_enabled(engine, side)
+    pending = turn.get("prepared_responses", {})
+    prepared = [uid for uid, (owner, _) in pending.items() if owner == side]
+    if not enabled and not prepared:
         return False
-    turn = engine.state.flags.setdefault("rule_turn", {})
+    if event in {"sin", "before_destroy"}:
+        if not any((s := runtime_cards.get_script(state.instances[u].effect_name))
+                   and response_event(s) == event for u in state.players[side].hand):
+            return False
     previous = turn.pop("cancelled", False)
+    # A nested response must not erase the parent effect's targeting context.
+    keys = ("_runtime_source_card", "_runtime_selected_target", "_runtime_selected_target_sequence",
+            "_runtime_action_index", "_runtime_effect_source", "_runtime_pending_mode", "_runtime_selected_option")
+    context = {k: state.flags[k] for k in keys if k in state.flags}
+    prior_reaction = turn.get("reaction")
+    hand = state.players[side].hand
+    offers = {}
     try:
-        for uid in active(engine, side) + list(engine.state.players[side].hand):
-            inst = engine.state.instances[uid]
+        candidates = active(engine, side) + list(hand) if enabled else []
+        saves = set()
+        for uid in prepared + candidates:
+            inst = state.instances[uid]
             script = runtime_cards.get_script(inst.effect_name)
-            handler = script.rule_hooks.get("listen:reaction_" + event) if script else None
+            timing = script.chain_event if uid in prepared else response_event(script)
+            if timing != event and not (timing == "spell" and event == "curse"):
+                continue
+            handler = script.rule_hooks.get("listen:reaction_" + timing)
+            if uid in pending and not handler and pending[uid][1] in (None, card):
+                offers[uid] = card
             if handler:
-                ctx = Effect(engine, side, uid, 1 - side, event, dict(card=card, **data))
+                ctx = Effect(engine, side, uid, 1 - side, event, dict(card=card, offers=offers, **data))
                 if not ctx.disabled(uid):
                     with engine.achievements.effect(engine, side, uid):
                         handler(ctx, None)
+            if handler or uid in pending:
+                if uid in pending and uid in offers:
+                    from holywar.core.card_play import finish_quick_effect
+                    target = offers.pop(uid)
+                    pending.pop(uid)
+                    turn["reaction"] = (uid, target)
+                    finish_quick_effect(engine, side, uid, target)
                 if turn.get("cancelled"):
                     return True
+                continue
+            if uid not in hand:
+                continue
+            requirements = script.play_requirements if script else {}
+            if event != "before_destroy" or not requirements.get("quick_play_excommunicate_self"):
+                if requirements.get("first_attack_only") and not data.get("first"):
+                    continue
+                if requirements.get("discard_for_response") and len(hand) < 2:
+                    continue
+                offers[uid] = card
+            else:
+                saves.add(uid)
+                from holywar.core.zones import can_excommunicate
+                if can_excommunicate(engine, uid) and not dispatch(engine, "protected", side, False, card=card, source=uid):
+                    offers[uid] = card
+
+        while offers:
+            legal = []
+            for uid, target in offers.items():
+                if uid not in hand:
+                    continue
+                turn["reaction"] = (uid, target)
+                if uid in saves or runtime_cards.can_play(engine, side, uid, target)[0]:
+                    legal.append(uid)
+            if not legal:
+                break
+            choose = getattr(engine, "choose_response", None)
+            if choose:
+                selected = choose(side, event, card if card in state.instances else legal[0], legal)
+            else:
+                selected = next((u for u in legal if Effect(engine, side, u).ask(
+                    "Vuoi giocare " + state.instances[u].definition.name + "?")), None)
+            if selected not in legal:
+                break
+            target = offers.pop(selected)
+            turn["reaction"] = (selected, target)
+            if selected in saves:
+                hand.remove(selected)
+                engine.excommunicate_card(side, selected, from_zone_override="hand")
+                victim = state.instances[card]
+                victim.current_faith = max(1, victim.current_faith or 0)
+                state.log(f"{state.instances[selected].definition.name} annulla la distruzione di {victim.definition.name}.")
+                return True
+            selected_script = runtime_cards.get_script(state.instances[selected].effect_name)
+            if selected_script.play_requirements.get("discard_for_response"):
+                choices = [u for u in hand if u != selected]
+                if not choices:
+                    continue
+                choose_cost = getattr(engine, "choose_effect", None)
+                cost = choices[0]
+                if choose_cost and len(choices) > 1:
+                    cost = choose_cost(side, selected, "Scegli una carta da scartare.", choices)
+                if cost not in choices:
+                    continue
+                hand.remove(cost)
+                engine.send_to_graveyard(side, cost, from_zone_override="hand")
+            # The target belongs to this event. It cannot be changed by the client.
+            if selected not in hand:
+                continue
+            engine.quick_play(side, hand.index(selected), target)
+            if turn.get("cancelled"):
+                return True
         return False
     finally:
+        if prior_reaction is None:
+            turn.pop("reaction", None)
+        else:
+            turn["reaction"] = prior_reaction
         turn["cancelled"] = previous
+        if not state.flags.get("_runtime_waiting_for_reveal"):
+            for key in keys:
+                if key not in context:
+                    state.flags.pop(key, None)
+            state.flags.update(context)
 
 
 def update_auras(engine):

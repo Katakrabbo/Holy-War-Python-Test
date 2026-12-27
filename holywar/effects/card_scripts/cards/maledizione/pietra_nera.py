@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Pietra Nera"
 
 SCRIPT = {
+    "chain_mode": "both",
+    "chain_event": "field",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

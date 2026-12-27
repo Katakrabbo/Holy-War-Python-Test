@@ -120,7 +120,7 @@ function fieldLessons(){
     task("Trascina il Guerriero su Sif avversaria. Verifica che le resti 1 Fede.",{attack:[guard]},(p,q)=>q.attack[0]?.faith===1,{attack:[sif]}),
     task("Gioca Acqua in una casella Artefatto e il Padiglione nella casella Edificio.",{hand:["Acqua",pavilion]},p=>has(p.artifacts,"Acqua")&&p.building?.name===pavilion),
     task("Clic destro su Cura, poi Gioca carta. Scegli il Guerriero in Difesa, lasciando Sif a 4 Fede.",{hand:["Cura"],attack:[sif],defense:[guard]},p=>p.defense[0]?.faith===10&&p.attack[0]?.faith===4),
-    task("Lascia la Catena attiva. Gioca Sif, poi rispondi con Preghiera dalla barra della catena.",{hand:[sif,prayer],sin:5},(p,q,g)=>unit(p,sif)&&!p.sin&&g.logs.some(l=>l.includes("risponde con Preghiera"))),
+    task("Con Catena attiva, gioca Preghiera con il clic destro. Rispondi alla Barriera Magica del Custode con la tua.",{hand:[prayer,"Barriera Magica"],sin:5},(p,q,g)=>!p.sin&&!p.hand.length&&!q.hand.length&&!g.chain.active,{hand:["Barriera Magica"]}),
     task("Sconfiggi il Token Albero con il Guerriero. Controlla che l’avversario resti a 0 Peccato.",{attack:[guard]},(p,q)=>!q.attack[0]&&q.sin===0,{attack:["Token Albero"]}),
     task("Porta Sif a 13 Fede con Cura e con Attiva effetto dal suo menu sul campo.",{attack:[sif],hand:["Cura"]},p=>p.attack[0]?.faith===13),
     task("Gioca Bifrost su Sif avversaria. Controlla la zona Scomunicate.",{hand:["Bifrost"]},(p,q)=>has(q.excommunicated,sif),{attack:[sif]}),

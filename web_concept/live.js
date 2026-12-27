@@ -137,6 +137,15 @@ function showCard(card, element = null) {
   renderPreview($("#card-preview"), card);
   showEquipment(card);
   const markers=Object.entries(card.counters||{}).filter(([,n])=>n>0).map(([k,n])=>k+" × "+n);
+  if (card.response_event) {
+    const event = {attack:"attacco", destroy:"distruzione per effetto avversario", target:"bersaglio",
+      saint:"attivazione di un Santo", curse:"Maledizione", spell:"Benedizione o Maledizione",
+      before_destroy:"prima della distruzione", summon:"evocazione dal cimitero",
+      discard:"scarto per effetto", sin:"guadagno di Peccato"}[card.response_event];
+    markers.push((card.can_play_ahead ? "Manuale o risposta" : "Risposta") + " · " + event);
+  } else if (card.manual_quick) {
+    markers.push(card.own_turn_only ? "Manuale · solo nel tuo turno" : "Manuale · clic destro");
+  }
   $("#preview-effect").textContent = [markers.join(" · "),card.effect].filter(Boolean).join(" — ") || "Nessun testo effetto.";
   $(".inspector").classList.add("open");
 }
@@ -218,9 +227,12 @@ function makeHandCard(card) {
   button.type = "button";
   button.className = `game-card hand-card ${cardTheme(card.type)}`;
   const responding = ui.state.chain?.active;
-  const ready = ui.state.can_act && (responding ? ui.state.chain.quick_cards.includes(card.uid) : card.play_ready);
+  const ready = responding ? ui.state.can_act && ui.state.chain.quick_cards.includes(card.uid)
+    : (ui.state.can_act && card.play_ready) || (card.manual_quick && !ui.state.spectator);
   button.classList.add(ready ? "playable" : "unavailable");
-  button.dataset.tip = ready ? "Giocabile" : !ui.state.can_act ? "Attendi la priorità" :
+  button.dataset.tip = ready ? (!ui.state.can_act ? "Clic destro per attivare" : "Giocabile")
+    : card.response_event && !responding && !card.play_ready ? "In attesa dell’evento richiesto"
+    : !ui.state.can_act ? "Attendi la priorità" :
     responding ? "Risposta non disponibile" : card.blocked_reason || "Requisiti mancanti";
   button.dataset.uid = card.uid;
   button.dataset.side = "player";
@@ -357,13 +369,14 @@ function animateTable(before, skip) {
   }
 }
 
-function render(data) {
+function render(data, onlineStateKey) {
   if (!data?.game) return;
   showGameScreen();
   $("#card-context-menu").hidden = true;
   const previous = ui.state;
   const oldCards = captureTable();
   ui.state = data.game;
+  if (ui.state.mode === "online") ui.onlineStateKey = onlineStateKey ?? JSON.stringify(ui.state);
   if(shiftOwner && shiftOwner.match_id!==ui.state.match_id){
     shiftOwner=null;
     shiftKeys.clear();
@@ -423,9 +436,14 @@ function render(data) {
   bar.hidden = chainPass.hidden || !ui.state.can_act;
   const links = (ui.state.events || []).filter(e => e.seq >= ui.state.chain.start_seq);
   const caption = bar.querySelector("strong");
-  caption.textContent = links.length ? "Rispondi a " + links.at(-1).name : "Puoi rispondere";
+  const reasons = {attack:"Attacco di", spell:"Attivazione di", curse:"Attivazione di",
+    saint:"Effetto di", destroy:"Distruzione di", before_destroy:"Salva", target:"Bersaglio",
+    sin:"Peccato in arrivo ·", discard:"Scarto di", summon:"Evocazione dal cimitero"};
+  caption.textContent = ui.state.chain.event === "sin" ? "Stai per ricevere Peccato" : ui.state.chain.subject
+    ? (reasons[ui.state.chain.event] || "Rispondi a") + " " + ui.state.chain.subject : "Puoi rispondere";
   caption.dataset.tip = links.map(e => ui.state.players.find(p=>p.index === e.actor).name + " · " + e.name).join(" → ");
-  const responses = player.hand.filter(card => ui.state.chain.quick_cards.includes(card.uid));
+  const responses = ui.state.chain.quick_cards.map(uid =>
+    player.hand.find(card => card.uid === uid) || {uid, name:ui.state.chain.subject});
   $("#response-cards").replaceChildren(...responses.map(card => {
     const button = document.createElement("button");
     button.className = "button button-quiet";
@@ -1064,9 +1082,11 @@ function openContextMenu(event, card, element) {
   const menu = $("#card-context-menu");
   const isHand = element.matches(".hand-card");
   $("#context-card-name").textContent = card.name;
-  $("#activate-effect-button").textContent = isHand ? "Gioca carta" : "Attiva effetto";
-  $("#activate-effect-button").disabled = !ui.state.can_act || (isHand
-    ? element.classList.contains("unavailable") : !card.can_activate);
+  $("#activate-effect-button").textContent = isHand
+    ? ui.state.chain.active ? "Rispondi" : !ui.state.can_act && card.manual_quick ? "Attiva adesso" : "Gioca carta"
+    : "Attiva effetto";
+  $("#activate-effect-button").disabled = isHand ? element.classList.contains("unavailable")
+    : !ui.state.can_act || !card.can_activate;
   menu.hidden = false;
   const edge = 10;
   menu.style.left = menu.style.top = "0px";
@@ -1161,11 +1181,18 @@ function openEffectSelection(card, steps, action) {
 }
 
 async function beginPlay(card, placement = "") {
-  if (ui.state.chain.active && !ui.state.chain.quick_cards.includes(card.uid)) return;
+  if (ui.state.chain.active) {
+    if (!ui.state.chain.quick_cards.includes(card.uid)) return;
+    return sendAction({type:"play",uid:card.uid,chain_id:ui.state.chain.id});
+  }
+  if (!ui.state.can_act && !card.manual_quick) return;
   if (!ui.state.chain.active && card.blocked_reason) return setMessage(card.blocked_reason, true);
   if (!placement && validPlayTargets(card).length) {
     startPlacement(card);
     return;
+  }
+  if (card.manual_quick && !card.play_requires_target && card.play_targeting === "none") {
+    return sendAction({type:"play", uid:card.uid});
   }
   try {
     const options = await api("/api/play-options", { uid: card.uid, placement });
@@ -1322,7 +1349,7 @@ function openZone(zone) {
 $$(".inspectable-zone").forEach(zone => zone.addEventListener("click", () => openZone(zone)));
 
 $("#end-turn-button").addEventListener("click", () => sendAction({ type: "end_turn" }));
-$("#chain-pass-button").addEventListener("click", () => sendAction({ type: "chain_pass" }));
+$("#chain-pass-button").addEventListener("click", () => sendAction({ type: "chain_pass", chain_id: ui.state.chain.id }));
 $("#response-pass").onclick = () => $("#chain-pass-button").click();
 $("#chain-auto-button").onclick = () => sendAction({type:"set_chain", enabled:true, auto:true});
 $("#chain-enable-button").addEventListener("click", () => sendAction({ type: "set_chain", enabled: true }));
@@ -2323,14 +2350,15 @@ async function pollOnline() {
     if (status.playing) {
       $("#deck-picker").close();
       if ($("#online-room-dialog").open) $("#online-room-dialog").close();
+      const stateBeforePoll = ui.state;
       const data = await api("/api/state");
       if (generation !== roomGeneration) return;
       const key = JSON.stringify(data.game);
-      if (key !== ui.onlineStateKey) {
+      // An action response may have already rendered a newer state during the fetch.
+      if (ui.state === stateBeforePoll && key !== ui.onlineStateKey) {
         if (!ui.onlineStateKey || (ui.state?.winner != null && data.game?.winner == null)) matchArchive.start();
-        ui.onlineStateKey = key;
         showGameScreen();
-        render(data);
+        render(data, key);
       }
       if (status.rematch_required && status.rematch_vote == null && !duelMotion.remaining() && !$("#rematch-dialog").open && !$("#result-dialog").open) {
         $("#rematch-dialog").showModal();
@@ -2338,7 +2366,7 @@ async function pollOnline() {
         $("#rematch-dialog").close();
       }
     }
-    if (status.connected) ui.onlineTimer = setTimeout(pollOnline, 650);
+    if (status.connected) ui.onlineTimer = setTimeout(pollOnline, status.playing ? 120 : 650);
   } catch (error) {
     if (generation !== roomGeneration) return;
     $("#online-status").textContent = error.message;

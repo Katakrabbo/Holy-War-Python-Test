@@ -133,6 +133,10 @@ class RuntimeEffectsBoardMixin:
                 runtime_state["temporary_control_returns"] = pending_returns
                 return True
             if action == "set_attack_shield_this_turn":
+                turn = engine.state.flags.get("rule_turn", {})
+                if (turn.get("reaction") or (None,))[0] == source_uid:
+                    turn["cancelled"] = True
+                    return True
                 target = self._resolve_player_scope(owner_idx, effect.target_player or "me")
                 shield = engine.state.flags.setdefault("attack_shield_turn", {})
                 shield[str(target)] = int(engine.state.turn_number)

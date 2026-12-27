@@ -204,6 +204,8 @@ class RuntimeEffectsResourcesMixin:
                 if inst is None:
                     continue
                 current = int(inst.current_faith or 0)
+                if engine.blocks_faith_loss(t_uid, amount, source_uid):
+                    continue
                 inst.current_faith = current - amount
                 engine.note_change(t_uid, "faith", -amount, source_uid)
                 if _norm(inst.definition.card_type) in {"santo", "token"} and int(inst.current_faith or 0) <= 0:

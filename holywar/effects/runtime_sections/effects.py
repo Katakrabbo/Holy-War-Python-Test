@@ -126,6 +126,12 @@ class RuntimeEffectsMixin(
             ]
         action = _norm(effect.action)
         action = EFFECT_ACTION_ALIASES.get(action, action)
+        if action == "cancel_current_event":
+            turn = engine.state.flags.get("rule_turn", {})
+            reaction = turn.get("reaction")
+            if reaction and reaction[0] == source_uid and targets:
+                turn["cancelled"] = True
+            return
         if action == "return_to_hand_once_per_turn":
             self._apply_return_to_hand_once_per_turn(engine, owner_idx, source_uid, targets)
             return

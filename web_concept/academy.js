@@ -47,8 +47,8 @@
      "Cura Rapida dà +3 Fede a due tuoi Santi. Quale scelta funziona?", ["Lo stesso Santo due volte", "Un alleato e un nemico", "Due alleati distinti"], 2,
      "Servono due tuoi Santi diversi. Con un solo alleato manca un bersaglio."],
     ["Risposte e catena",
-     "Il regolamento permette risposte anche nel turno avversario. Nel gioco digitale attiva Catena per ricevere le finestre di risposta disponibili. Quando hai la priorità, usa una rapida in mano oppure passa. Con Catena su No, tieni premuto Shift per ricevere le richieste facoltative finché non lo rilasci.",
-     "Auto salta le carte per cui il motore segnala che manca un bersaglio valido. Scegli una carta dalla barra delle risposte o premi Spazio per passare. Dopo una risposta la priorità può cambiare. Quando tutti passano di seguito la catena si chiude. Una scelta obbligatoria di un effetto può comparire anche con Catena disattivata.",
+     "Con Catena attiva ricevi una richiesta solo quando hai una risposta adatta alla mossa in corso. Per esempio, puoi usare Barriera Magica contro una Benedizione o una Maledizione. Con Catena disattivata puoi tenere premuto Shift per ricevere le richieste.",
+     "Scegli una risposta dalla barra o premi Spazio per passare. Anche una risposta può essere annullata. Per giocare una carta indipendente come Preghiera, usa il clic destro anche nel turno avversario. Rispetta sempre i limiti indicati sulla carta.",
      "Vuoi conservare la carta rapida per dopo ma ricevere ancora le prossime richieste.", ["Passo questa volta", "Disattivo la catena"], 0,
      "Passare cede la priorità attuale senza cambiare la preferenza."],
     ["Token e zone",
@@ -182,10 +182,10 @@
         hint.textContent="Riprova e completa la sequenza nel primo turno. "+exercise.hint;
       }else if(index===0){
         hint.textContent=!player.attack.some(Boolean)?"1 / 3 · Trascina il Guerriero su una casella di Attacco." :
-          player.sin ? "2 / 3 · Gioca Preghiera dalla barra della catena o dalla mano." :
+          player.sin ? "2 / 3 · Gioca Preghiera con il clic destro dalla mano." :
           "3 / 3 · Trascina il Guerriero sulla zona di attacco diretto in alto.";
       }else if(index===9 && game.chain.active){
-        hint.textContent="Ora seleziona Preghiera nella barra delle risposte. Non passare.";
+        hint.textContent="Seleziona Barriera Magica per annullare la risposta avversaria.";
       }else{
         hint.textContent=exercise.hint+(game.chain.active ? " Passa con Spazio se non vuoi rispondere." : "");
       }

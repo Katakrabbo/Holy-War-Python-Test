@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = """Moribondo"""
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "before_destroy",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

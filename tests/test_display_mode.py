@@ -1,13 +1,13 @@
 import io
 import json
 import sys
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 from holywar import web
 
 
 def test_window_mode(monkeypatch, tmp_path):
-    view = Mock()
+    view = MagicMock()
     monkeypatch.setitem(sys.modules, "webview", view)
     monkeypatch.setattr(web, "local_appdata_dir", lambda: tmp_path)
     web._open_desktop_window("http://localhost/", fullscreen=False)

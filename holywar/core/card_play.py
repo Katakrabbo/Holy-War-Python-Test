@@ -576,15 +576,46 @@ def handle_building_play(engine: "GameEngine", player_idx: int, uid: str) -> Act
 def resolve_quick_play_from_hand(engine: "GameEngine", player_idx: int, uid: str, target: str | None) -> ActionResult:
     player = engine.state.players[player_idx]
     card = engine.state.instances[uid]
-    if engine._consume_counter_spell(player_idx):
+    script = runtime_cards.get_script(card.effect_name)
+    turn = engine.state.flags.setdefault("rule_turn", {})
+    manual = (turn.get("reaction") or (None,))[0] != uid
+    if manual and script and script.play_requirements.get("discard_for_response"):
+        choices = list(player.hand)
+        choose = getattr(engine, "choose_effect", None)
+        cost = choices[0] if choices else None
+        if choose and len(choices) > 1:
+            cost = choose(player_idx, uid, "Scegli una carta da scartare.", choices)
+        if cost not in choices:
+            player.hand.append(uid)
+            return ActionResult(False, "Scarto annullato.")
+        player.hand.remove(cost)
+        engine.send_to_graveyard(player_idx, cost, from_zone_override="hand")
+    uninterruptible = bool(script and script.play_requirements.get("uninterruptible"))
+    if not uninterruptible and engine._consume_counter_spell(player_idx):
         engine.send_to_graveyard(player_idx, uid)
         engine.state.log(f"{player.name} prova a usare {card.definition.name}, ma viene annullata da un effetto di protezione.")
         return ActionResult(True, "Attivazione annullata da un effetto di protezione.")
     from holywar.effects.card_scripts.operations import respond
-    if _norm(card.definition.card_type) == "maledizione" and respond(engine, "curse", 1-player_idx, uid):
+    event = "curse" if _norm(card.definition.card_type) == "maledizione" else "spell"
+    if not uninterruptible and respond(engine, event, 1-player_idx, uid):
         if engine._locate_uid_zone(player_idx, uid) == "unknown":
             engine.send_to_graveyard(player_idx, uid)
         return ActionResult(True, "Attivazione annullata.")
+    if (manual and script and script.chain_mode in ("manual", "both")
+            and (f"listen:reaction_{script.chain_event}" in script.rule_hooks
+                 or any(a.effect.action == "cancel_current_event" for a in script.on_play_actions))):
+        # The response window and play costs have already been handled.
+        chosen = engine.state.instances.get(target)
+        if target and chosen is None:
+            chosen = engine.resolve_target_saint(player_idx, target)
+        turn.setdefault("prepared_responses", {})[uid] = (player_idx, chosen.uid if chosen else None)
+        engine.state.log(f"{card.definition.name} preparata fino a fine turno.")
+        return ActionResult(True, "Carta preparata.")
+    return finish_quick_effect(engine, player_idx, uid, target)
+
+
+def finish_quick_effect(engine, player_idx, uid, target):
+    card = engine.state.instances[uid]
     resolved = resolve_card_effect(engine, player_idx, uid, target)
     moved_elsewhere = False
     is_equipped_overlay = any(
@@ -755,6 +786,8 @@ def quick_play(engine: "GameEngine", player_idx: int, hand_index: int, target: s
     if ctype not in QUICK_TYPES and not is_quick_override:
         return ActionResult(False, "Solo Benedizione/Maledizione (o carte con Quick Play dedicato) sono giocabili fuori turno.")
     if is_quick_override:
+        if script.chain_mode == "reaction":
+            return ActionResult(False, "Attendi la richiesta di risposta.")
         target_card = engine.resolve_target_saint(player_idx, target)
         if target_card is None and not target:
             own = engine.all_saints_on_field(player_idx)

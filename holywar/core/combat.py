@@ -418,7 +418,12 @@ def attack(engine: "GameEngine", player_idx: int, from_slot: int, target_slot: i
         return ActionResult(False, "Attacco diretto bloccato.")
     try:
         engine.records[player_idx]["attackDeclarations"] += 1
-        cancelled = respond(engine,"attack",defender_idx,attacker_uid,target_slot=target_slot)
+        first = turn.get("received_attack") != (engine.state.turn_number, defender_idx)
+        turn["received_attack"] = (engine.state.turn_number, defender_idx)
+        shield = engine.state.flags.get("attack_shield_turn", {}).get(str(defender_idx))
+        cancelled = shield != engine.state.turn_number and respond(
+            engine, "attack", defender_idx, attacker_uid, target_slot=target_slot, first=first
+        )
         if not cancelled:
             engine._emit_event("on_attack_declared", player_idx, attacker=attacker_uid,card=attacker_uid,target_slot=target_slot)
             engine._emit_event("on_this_card_attacks", player_idx, card=attacker_uid,target_slot=target_slot)

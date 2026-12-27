@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Piaga delle Locuste"
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -12,6 +14,7 @@ SCRIPT = {
                 "event": "on_this_card_attacks",
                 "frequency": "each_turn",
                 "condition": {
+                    "turn_scope": "my",
                     "payload_target_slot_is_set": True
                 },
             },

@@ -1086,90 +1086,35 @@ def test_runtime_reveal_choice_is_exposed_and_resumed() -> None:
     assert flags["_runtime_choice_selected"] == candidate
 
 
-def test_chain_priority_is_paced_between_ai_and_player() -> None:
-    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
-    assert session.engine is not None
-    session.engine.state.phase = "active"
-    opponent = session.engine.state.players[1]
-    quick_uid = next(
-        uid for uid, instance in session.engine.state.instances.items()
-        if instance.owner == 1 and instance.definition.card_type.lower() in {"benedizione", "maledizione"}
-    )
-    for zone in (opponent.deck, opponent.white_deck, opponent.graveyard, opponent.excommunicated, opponent.hand):
-        if quick_uid in zone:
-            zone.remove(quick_uid)
-    opponent.hand.append(quick_uid)
-    # The AI now checks that a response has a useful legal target before committing.
-    for uid, name in (("chain-heal", "Cura"), ("chain-saint", "Seguace")):
-        definition = next(c for c in session.cards if c.name == name)
-        session.engine.state.instances[uid] = CardInstance(uid, definition, 1, definition.faith)
-    opponent.attack[0] = "chain-saint"
-    opponent.hand.append("chain-heal")
+def test_ai_counter_can_be_answered_before_the_spell_resolves():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({"mode":"ai", "initial_draw":False, "players":[
+        {"hand":["Preghiera", "Barriera Magica"], "sin":5, "deck":["Sif"]},
+        {"hand":["Barriera Magica"], "deck":["Sif"]}]})
+    player, enemy = session.engine.state.players
+    prayer, counter = player.hand
+    result = session.action({"type":"play", "uid":prayer})
+    assert result["game"]["chain"]["quick_cards"] == [counter]
+    assert player.sin == 5
+    response = session.action({"type":"play", "uid":counter})
+    assert not response["game"]["chain"]["active"]
+    assert player.sin == 0 and not enemy.hand
+
+
+def test_chain_can_be_disabled_and_reenabled_from_topbar_setting():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({"mode":"local", "initial_draw":False, "players":[
+        {"hand":["Preghiera"]*3, "sin":16, "deck":["Sif"]},
+        {"hand":["Barriera Magica"], "deck":["Sif"]}]})
+    session.mode = "online"
     player = session.engine.state.players[0]
-    player_quick = next(
-        uid for uid, instance in session.engine.state.instances.items()
-        if instance.owner == 0 and instance.definition.card_type.lower() in {"benedizione", "maledizione"}
-    )
-    for zone in (player.deck, player.white_deck, player.graveyard, player.excommunicated, player.hand):
-        if player_quick in zone:
-            zone.remove(player_quick)
-    player.hand.append(player_quick)
-    session._start_chain(0)
-
-    waiting = session.snapshot()
-    assert waiting["game"]["chain"]["active"] is True
-    assert waiting["game"]["chain"]["priority"] == 0
-    assert waiting["game"]["ai_pending"] is False
-
-    passed_first_priority = session.action({"type": "chain_pass"})
-    assert passed_first_priority["game"]["ai_pending"] is True
-
-    with patch.object(session.engine, "quick_play", return_value=SimpleNamespace(ok=True, message="Risposta rapida.")):
-        answered = session.ai_step()
-    assert answered["game"]["chain"]["priority"] == 0
-    assert answered["game"]["can_act"] is True
-
-    passed = session.action({"type": "chain_pass"})
-    assert passed["game"]["ai_pending"] is True
-    with patch.object(session.engine, "quick_play", return_value=SimpleNamespace(ok=False, message="Non valida.")):
-        resolved = session.ai_step()
-    assert resolved["game"]["chain"]["active"] is False
-
-
-def test_chain_can_be_disabled_and_reenabled_from_topbar_setting() -> None:
-    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
-    assert session.engine is not None
-    session.engine.state.phase = "active"
-    opponent = session.engine.state.players[1]
-    quick_uid = next(
-        uid for uid, instance in session.engine.state.instances.items()
-        if instance.owner == 1 and instance.definition.card_type.lower() in {"benedizione", "maledizione"}
-    )
-    for zone in (opponent.deck, opponent.white_deck, opponent.graveyard, opponent.excommunicated, opponent.hand):
-        if quick_uid in zone:
-            zone.remove(quick_uid)
-    opponent.hand.append(quick_uid)
-
-    disabled = session.action({"type": "set_chain", "enabled": False})
-    assert disabled["game"]["chain"]["enabled"] is False
-    session._start_chain(0)
-    assert session.chain_active is True
-    assert session.chain_priority_idx == 1
-
-    session.chain_active = False
-    session.chain_participants = []
-    session.action({"type": "set_chain", "enabled": False}, network_actor_idx=1)
-    session._start_chain(0)
-    assert session.chain_active is False
-
-    session.engine.state.active_player = 1
-    session._start_chain(1)
-    assert session.chain_active is False
-
-    session.action({"type": "set_chain", "enabled": True}, network_actor_idx=1)
-    session._start_chain(0)
-    assert session.chain_active is True
-    assert session.chain_priority_idx == 1
+    for enabled in (False, True):
+        session.action({"type":"set_chain","enabled":enabled}, network_actor_idx=1)
+        session.action({"type":"play", "uid":player.hand[0]}, network_actor_idx=0)
+        assert session.chain_active == enabled
+    assert player.sin == 11
+    session.action({"type":"set_chain","enabled":False}, network_actor_idx=1)
+    assert not session.chain_active and player.sin == 6
 
 
 def test_new_entry_still_requests_consent_after_another_choice_with_chain_off():
@@ -1191,30 +1136,22 @@ def test_new_entry_still_requests_consent_after_another_choice_with_chain_off():
 
 
 def test_chain_shift_only_opens_for_playable_responses_and_preserves_pending_priority():
-    session = WebGameSession(Path("holywar/data/cards.json"))
-    data = session.start_test_game({
-        "mode": "ai", "initial_draw": False, "chain_enabled": False,
-        "players": [
-            {"hand": ["Guerriero Santificato", "Preghiera"], "deck": ["Sif"], "sin": 5},
-            {"deck": ["Sif"]},
-        ],
-    })
-    warrior, prayer = data["game"]["players"][0]["hand"]
-    shift = {"type": "chain_shift", "match_id": session.match_id}
-    session._start_chain(0)
-    assert not session.chain_active
-    assert session.action(dict(shift, held=True))["ok"]
-    played = session.action({"type": "play", "uid": warrior["uid"], "target": "a1"})
-    assert played["game"]["chain"]["quick_cards"] == [prayer["uid"]]
-    assert session.action(dict(shift, held=False))["ok"]
-    assert session.chain_active and not session.chain_enabled
-    session.action({"type": "chain_pass"})
-    session._start_chain(0)
-    assert not session.chain_active
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({"mode":"local", "initial_draw":False, "chain_enabled":False, "players":[
+        {"hand":["Guerriero Santificato", "Preghiera", "Preghiera"], "sin":10, "deck":["Sif"]},
+        {"hand":["Preghiera", "Barriera Magica"], "deck":["Sif"]}]})
+    player, enemy = session.engine.state.players
+    shift = {"type":"chain_shift", "match_id":session.match_id, "seat":1}
     session.action(dict(shift, held=True))
-    session.engine.state.players[0].hand.clear()
-    session._start_chain(1)
+    session.action({"type":"play", "uid":player.hand[0], "target":"a1"})
     assert not session.chain_active
+    data = session.action({"type":"play", "uid":player.hand[0]})
+    assert data["game"]["chain"]["quick_cards"] == [enemy.hand[1]]
+    session.action(dict(shift, held=False))
+    assert session.chain_active
+    session.action({"type":"chain_pass"})
+    session.action({"type":"play", "uid":player.hand[0]})
+    assert not session.chain_active and player.sin == 0
 
 
 def test_chain_never_opens_during_preparation() -> None:
@@ -1233,7 +1170,7 @@ def test_chain_never_opens_during_preparation() -> None:
                 zone.remove(quick_uid)
         player.hand.append(quick_uid)
 
-    session._start_chain(0)
+    assert not session._quick_hand_indexes(0)
     assert session.chain_active is False
 
 
@@ -1420,27 +1357,21 @@ def test_restore_preserves_edited_and_custom_decks_and_stale_preference():
     assert deck_builder.get_runtime_premade(custom["id"])["name"] == "Copia personale"
 
 
-def test_auto_skips_empty_target_pool_then_rechecks_priority():
-    session = WebGameSession(Path("holywar/data/cards.json"), seed=11)
-    state = session.engine.state
-    state.phase = "active"
-    p, other = state.players
-    other.hand.clear()
-    p.attack = [None] * 3
-    p.defense = [None] * 3
-    cards = {card.name: card for card in session.cards}
-    for uid, name in (("quick", "Cura Rapida"), ("one", "Sif"), ("two", "Muninn")):
-        state.instances[uid] = CardInstance(uid, cards[name], 0, cards[name].faith)
-    p.hand = ["quick"]
-    session.action({"type": "set_chain", "enabled": True, "auto": True})
-    session._start_chain(0)
+def test_auto_skips_counter_without_discard_cost():
+    session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
+    session.start_test_game({"mode":"local", "initial_draw":False, "players":[
+        {"hand":["Preghiera"]*2, "sin":10, "deck":["Sif"]},
+        {"hand":["Barriera Magica Celestiale"], "deck":["Sif"]}]})
+    session.mode = "online"
+    player, other = session.engine.state.players
+    session.action({"type":"set_chain","enabled":True,"auto":True}, network_actor_idx=1)
+    session.action({"type":"play", "uid":player.hand[0]}, network_actor_idx=0)
     assert not session.chain_active
-    p.attack[:2] = ["one", "two"]
-    session._start_chain(0)
+    other.hand.append(other.deck.pop())
+    session.action({"type":"play", "uid":player.hand[0]}, network_actor_idx=0)
     assert session.chain_active
-    p.hand.clear()
-    session._after_quick_response(0)
-    assert not session.chain_active
+    session.action({"type":"play", "uid":other.hand[0]}, network_actor_idx=1)
+    assert not session.chain_active and player.sin == 5 and not other.hand
 
 
 def test_hand_cost_and_placement_follow_actual_board():
@@ -1477,7 +1408,7 @@ def test_tutorial_can_be_completed_without_saved_decks():
     })
     warrior, prayer = data["game"]["players"][0]["hand"]
     played = session.action({"type": "play", "uid": warrior["uid"], "target": "a1"})
-    assert played["game"]["chain"]["quick_cards"] == [prayer["uid"]]
+    assert not played["game"]["chain"]["active"]
     response = session.action({"type": "play", "uid": prayer["uid"]})
     assert response["game"]["players"][0]["sin"] == 0
     assert not response["game"]["chain"]["active"]

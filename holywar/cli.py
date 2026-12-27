@@ -8,7 +8,6 @@ from pathlib import Path
 from holywar.app_paths import bundled_data_dir
 from holywar.ai.simple_ai import choose_action
 from holywar.core.engine import GameEngine
-from holywar.effects.runtime import runtime_cards
 from holywar.core.state import GameState
 from holywar.data.deck_builder import (
     available_premade_decks,
@@ -120,31 +119,17 @@ def choose_premade_for_religion(religion: str, prompt: str) -> str | None:
         print("Scelta non valida.")
 
 # This function prompts the player to choose a premade deck for a given religion. It displays a list of available premade decks for the specified religion and asks the player to input the corresponding index to select one. The function also includes an option for "Auto (deck test)" which allows the engine to automatically select a deck for testing purposes. The function validates the input and returns the identifier of the chosen premade deck, or `None` if the auto option is selected. This is used during game setup to allow players to select a premade deck based on their chosen religion.
-def prompt_reaction(engine: GameEngine, defender_idx: int) -> None:
-    p = engine.state.players[defender_idx]
-    while True:
-        quick_indexes = []
-        for i, uid in enumerate(p.hand):
-            inst = engine.state.instances[uid].definition
-            t = inst.card_type.lower()
-            if runtime_cards.allows_quick_play(inst.name, inst.card_type):
-                quick_indexes.append(i)
-        if not quick_indexes:
-            return
-        print(f"{p.name}, reazione? (quick <idx> <target> | pass)")
-        cmd = input(f"{p.name}> ").strip()
-        if cmd == "pass" or cmd == "":
-            return
-        parts = cmd.split()
-        if parts[0] == "quick" and len(parts) >= 2 and parts[1].isdigit():
-            idx = int(parts[1])
-            target = parts[2] if len(parts) >= 3 else None
-            res = engine.quick_play(defender_idx, idx, target)
-            print(res.message)
-            continue
-        print("Comando reazione non valido.")
+def prompt_reaction(engine, side, event, subject, choices):
+    name = engine.state.instances[subject].definition.name
+    print(f"{engine.state.players[side].name}, rispondi a {name} oppure premi Invio per passare.")
+    for i, uid in enumerate(choices, 1):
+        print(i, engine.state.instances[uid].definition.name)
+    answer = input("> ").strip()
+    if answer.isdigit() and 1 <= int(answer) <= len(choices):
+        return choices[int(answer)-1]
+    return None
 
-# This function runs the AI's turn in an automated manner. It allows the AI to take up to 12 actions during its turn, checking after each action if the game has been won. It also prints the logs of the AI's actions and prompts the opponent for reactions after each action that is not a pass. The function includes a delay between AI actions to simulate thinking time and improve the user experience. After the AI finishes its actions or decides to pass, it ends its turn.
+
 def run_ai_turn(engine: GameEngine, rng: random.Random, player_idx: int, ai_delay: float) -> None:
     for _ in range(12):
         if engine.state.winner is not None:
@@ -154,9 +139,6 @@ def run_ai_turn(engine: GameEngine, rng: random.Random, player_idx: int, ai_dela
         new_logs = engine.state.logs[before_logs:]
         for line in new_logs:
             print(f"[LOG] {line}")
-        # Human can respond with quick effects to each AI action.
-        if result.message != "AI passa.":
-            prompt_reaction(engine, 0)
         if result.message == "AI passa.":
             print("[LOG] AI passa.")
             break
@@ -167,6 +149,9 @@ def run_ai_turn(engine: GameEngine, rng: random.Random, player_idx: int, ai_dela
 # This function runs the main game loop, allowing players to take turns and perform actions until a winner is determined. It handles user input for various commands such as playing cards, attacking, activating abilities, saving/loading game states, and more. The function also manages the flow of the game, including starting turns, ending turns, and prompting for reactions when necessary. The game state is printed after each action to keep players informed of the current situation. Once a winner is determined, it announces the winner and ends the game.
 def run_game(engine: GameEngine, mode: str, seed: int, ai_delay: float) -> None:
     rng = random.Random(seed)
+    engine.choose_response = lambda side, event, card, options: (
+        options[0] if mode == "ai" and side == 1 else prompt_reaction(engine, side, event, card, options)
+    )
     while engine.state.winner is None:
         active = engine.state.active_player
         player = engine.state.players[active]
@@ -201,8 +186,6 @@ def run_game(engine: GameEngine, mode: str, seed: int, ai_delay: float) -> None:
                 target = parts[2] if len(parts) >= 3 else None
                 res = engine.play_card(active, idx, target)
                 print(res.message)
-                if res.ok and mode == "local":
-                    prompt_reaction(engine, 1 - active)
                 continue
             if op == "quick" and len(parts) >= 2 and parts[1].isdigit():
                 idx = int(parts[1])
@@ -231,16 +214,12 @@ def run_game(engine: GameEngine, mode: str, seed: int, ai_delay: float) -> None:
                     target_slot = int(parts[2][1]) - 1
                 res = engine.attack(active, from_slot, target_slot)
                 print(res.message)
-                if res.ok and mode == "local":
-                    prompt_reaction(engine, 1 - active)
                 continue
             if op == "activate" and len(parts) >= 2:
                 source = parts[1]
                 target = parts[2] if len(parts) >= 3 else None
                 res = engine.activate_ability(active, source, target)
                 print(res.message)
-                if res.ok and mode == "local":
-                    prompt_reaction(engine, 1 - active)
                 continue
             if op == "save" and len(parts) == 2:
                 out = engine.state.save(parts[1])

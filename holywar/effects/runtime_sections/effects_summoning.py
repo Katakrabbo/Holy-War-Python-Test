@@ -135,6 +135,10 @@ class RuntimeEffectsSummoningMixin:
                         if _norm(engine.state.instances[uid].definition.name) != card_name:
                             continue
 
+                    if pool_name == "graveyard" and _norm(engine.state.instances[uid].definition.card_type) == "santo":
+                        from holywar.effects.card_scripts.operations import respond
+                        if respond(engine, "summon", 1-owner_idx, uid, from_zone=pool_name):
+                            return True
                     chosen_uid = uid
                     chosen_from_zone = pool_name
                     pool.remove(uid)

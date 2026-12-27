@@ -156,6 +156,7 @@ SUPPORTED_EFFECT_ACTIONS = {
     "set_no_attacks_this_turn",
     "swap_attack_defense_rows",
     "transfer_target_control_until_turn_end",
+    "cancel_current_event",
     "negate_next_activation",
     "grant_counter_spell",
     "shuffle_deck",
@@ -447,6 +448,8 @@ class CardScript:
     on_activate_actions: list[ActionSpec] = field(default_factory=list)
     faith_bonus_rules: list[dict[str, Any]] = field(default_factory=list)
     counted_bonuses: list[dict[str, Any]] = field(default_factory=list)
+    chain_mode: str = "manual"
+    chain_event: str | None = None
 
 
 from holywar.effects.runtime_sections import RuntimeRegistryMixin, RuntimeResolutionMixin, RuntimeEffectsMixin

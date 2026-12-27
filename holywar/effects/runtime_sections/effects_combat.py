@@ -303,6 +303,8 @@ class RuntimeEffectsCombatMixin:
                         continue
                     base_faith = int(inst.definition.faith or 0)
                     halved = max(0, base_faith // 2)
+                    if engine.blocks_faith_loss(t_uid, (inst.current_faith or 0) - halved, source_uid):
+                        continue
                     inst.definition.faith = halved
                     if inst.current_faith is not None and int(inst.current_faith) > halved:
                         inst.current_faith = halved
@@ -326,6 +328,8 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
+                if engine.blocks_faith_loss(attacker_uid, dmg, source_uid):
+                    return True
                 engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
@@ -356,6 +360,8 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
+                if engine.blocks_faith_loss(attacker_uid, dmg, source_uid):
+                    return True
                 engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
@@ -394,6 +400,8 @@ class RuntimeEffectsCombatMixin:
                 if dmg <= 0:
                     return True
                 before = attacker_inst.current_faith or 0
+                if engine.blocks_faith_loss(attacker_uid, dmg, source_uid):
+                    return True
                 engine.take_damage(attacker_uid, dmg)
                 after = attacker_inst.current_faith or 0
                 engine.state.log(
@@ -746,6 +754,8 @@ class RuntimeEffectsCombatMixin:
                     inst = engine.state.instances.get(t_uid)
                     if inst is None:
                         continue
+                    if engine.blocks_faith_loss(t_uid, (inst.current_faith or 0) - value, source_uid):
+                        continue
                     engine.note_change(t_uid, "faith", value - (inst.current_faith or 0), source_uid)
                     inst.current_faith = value
                     if value <= 0 and _norm(inst.definition.card_type) in {"santo", "token"}:
@@ -773,6 +783,9 @@ class RuntimeEffectsCombatMixin:
                         player.deck.remove(t_uid)
                         actual_from_zone = "deck"
                     elif t_uid in player.graveyard:
+                        from holywar.effects.card_scripts.operations import respond
+                        if ctype == "santo" and respond(engine, "summon", 1-owner_idx, t_uid, from_zone="graveyard"):
+                            return True
                         player.graveyard.remove(t_uid)
                         actual_from_zone = "graveyard"
                     elif t_uid in player.excommunicated:
@@ -1034,6 +1047,8 @@ class RuntimeEffectsCombatMixin:
                     if _norm(inst.definition.card_type) in {"santo", "token"}:
                         dmg = engine._apply_damage_mitigation(inst.owner, dmg, target_uid=t_uid)
                     if dmg <= 0:
+                        continue
+                    if engine.blocks_faith_loss(t_uid, dmg, source_uid):
                         continue
                     engine.take_damage(t_uid, dmg)
                     if (inst.current_faith or 0) <= 0 and _norm(inst.definition.card_type) in {"santo", "token"}:

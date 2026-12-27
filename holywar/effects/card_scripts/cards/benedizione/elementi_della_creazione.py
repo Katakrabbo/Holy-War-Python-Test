@@ -5,6 +5,8 @@ CARD_NAME = "Elementi della Creazione"
 ELEMENT_ARTIFACTS = ["Terra", "Aria", "Fuoco", "Acqua"]
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

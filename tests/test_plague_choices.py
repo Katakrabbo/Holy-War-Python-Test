@@ -127,3 +127,86 @@ def test_unknown_plague_fills_only_empty_spaces_when_copied():
     assert all(session.engine.state.instances[uid].definition.name == "Token Piaga"
                for uid in enemy.attack[1:] + enemy.defense)
     assert player.sin == 0
+
+
+@pytest.mark.parametrize("faith, expected", [(2, 2), (3, 3), (4, 1)])
+def test_enemy_lethal_faith_loss_is_blocked_without_refunding_spell(faith, expected):
+    session = setup("Tempesta")
+    session.start_test_game({"initial_draw": False, "players": [
+        {"hand": ["Tempesta"], "deck": ["Sif"]},
+        {"attack": ["Sif", BEARER], "defense": ["Sentinella del Labirinto"], "deck": ["Sif"]},
+    ]})
+    engine = session.engine
+    player, enemy = engine.state.players
+    spell = player.hand[0]
+    protected, other = enemy.attack[:2]
+    engine.state.instances[protected].current_faith = faith
+    engine.state.instances[other].current_faith = 6
+    result = session.action({"type": "play", "uid": spell})
+    assert result["ok"], result["message"]
+    assert spell in player.graveyard
+    assert enemy.attack[0] == protected
+    assert engine.state.instances[protected].current_faith == expected
+    assert engine.damage_taken.get(protected, 0) == faith - expected
+    assert engine.state.instances[other].current_faith == 3
+
+
+def test_bearer_excluded_from_allied_and_enemy_choices():
+    session = setup()
+    session.start_test_game({"initial_draw": False, "players": [
+        {"hand": ["Piaga: Morte del Bestiame"], "attack": [BEARER], "deck": ["Sif"]},
+        {"attack": [BEARER, "Sif"], "deck": ["Sif"]},
+    ]})
+    player, enemy = session.engine.state.players
+    uid = player.hand[0]
+    options = session.play_options({"uid": uid})["steps"][0]["candidates"]
+    assert {item["value"] for item in options} == {enemy.attack[1]}
+    for protected in (player.attack[0], enemy.attack[0]):
+        assert not session.engine.play_card(0, 0, protected).ok
+        assert uid in player.hand
+
+
+def test_plagues_cannot_be_used_in_enemy_turn():
+    from holywar.effects.runtime import runtime_cards
+
+    session = setup(FROGS)
+    engine = session.engine
+    player = engine.state.players[0]
+    engine.state.active_player = 1
+    assert not runtime_cards.can_activate(engine, 0, player.attack[0])[0]
+    uid = player.hand[0]
+    assert not engine.quick_play(0, 0).ok
+    assert player.hand == [uid]
+    engine.state.active_player = 0
+    assert engine.quick_play(0, 0).ok
+
+
+def test_each_plague_spell_rejected_before_targeting_in_enemy_turn():
+    import json
+    from holywar.effects.runtime import runtime_cards
+
+    cards = json.loads(Path("holywar/data/cards.json").read_text(encoding="utf-8"))
+    spells = [card["name"] for card in cards if card["name"].startswith("Piaga")
+              and card["card_type"].lower() in {"maledizione", "benedizione"}]
+    assert len(spells) >= 10
+    for name in spells:
+        engine = setup(name).engine
+        engine.state.active_player = 1
+        uid = engine.state.players[0].hand[0]
+        valid, reason = runtime_cards.can_play(engine, 0, uid)
+        assert not valid and "condizioni attuali" in reason, name
+
+
+def test_immunity_on_saint_itself_prevents_lethal_area_damage():
+    session = setup()
+    session.start_test_game({"initial_draw": False, "players": [
+        {"hand": ["Tempesta"], "deck": ["Sif"]},
+        {"attack": ["Ykkn\u00f8dar"], "deck": ["Sif"]},
+    ]})
+    engine = session.engine
+    player, enemy = engine.state.players
+    uid = enemy.attack[0]
+    engine.state.instances[uid].current_faith = 1
+    assert engine.play_card(0, 0).ok
+    assert enemy.attack[0] == uid and engine.state.instances[uid].current_faith == 1
+    assert not player.hand

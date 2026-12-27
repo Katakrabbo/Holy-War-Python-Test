@@ -103,6 +103,8 @@ class GUIGameFlowMixin:
         )
         self.engine.choose_battle_survival_from_graveyard = self._choose_battle_survival_from_graveyard
         self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
+        self.engine.choose_response = self._choose_response
+        self.engine.responses_enabled = lambda side: self.chain_enabled.get()
         self.engine.choose_auto_play_slot_from_draw = self._choose_auto_play_slot_from_draw
         self.engine.choose_summon_slot = self._choose_summon_slot
         self.rng = random.Random(self.seed)
@@ -432,18 +434,19 @@ class GUIGameFlowMixin:
         if not wants:
             self._register_chain_pass_current()
 
-    # This method initiates a chain interaction when a player takes an action that can be responded to with quick plays. It checks if the game engine is initialized, if chains are enabled, and if a chain is not already active. It then determines the defender player index and checks if they have valid quick cards in hand. If all conditions are met, it activates the chain, sets the priority to the defender, resets the pass count, refreshes the GUI, and handles the chain priority to allow for responses from the players.
     def start_chain(self, actor_idx: int) -> None:
-        if self.engine is None or not self.chain_enabled.get() or self.chain_active:
-            return
-        defender_idx = 1 - actor_idx
-        if not self._quick_hand_indexes(defender_idx):
-            return
-        self.chain_active = True
-        self.chain_priority_idx = defender_idx
-        self.chain_pass_count = 0
+        # Legacy callers refresh after a move. Responses now happen inside the event.
         self.refresh()
-        self._handle_chain_priority()
+
+    def _choose_response(self, side, event, subject, choices):
+        if self._is_ai_player(side):
+            return choices[0]
+        name = self.engine.state.instances[subject].definition.name
+        for uid in choices:
+            action = self.engine.state.instances[uid].definition.name
+            if messagebox.askyesno("Catena", f"Rispondere a {name} con {action}?"):
+                return uid
+        return None
 
     # This method checks if the AI player has valid quick cards in hand and automatically plays one of them in response to a chain interaction if the AI has priority. It iterates through the AI player's hand for quick cards, determines a default target for each card, and attempts to play it as a quick response. If the AI successfully plays a card, it resets the chain pass count and priority, refreshes the GUI, and continues handling chain priority. If the AI chooses to pass or has no valid quick cards, it registers a pass for the AI in the chain.
     def _maybe_ai_chain_action(self) -> None:
@@ -587,6 +590,8 @@ class GUIGameFlowMixin:
                 self.engine = GameEngine(GameState.from_dict(state_payload), seed=self.seed)
                 self.engine.choose_battle_survival_from_graveyard = self._choose_battle_survival_from_graveyard
                 self.engine.choose_auto_play_drawn_card = self._choose_auto_play_drawn_card
+                self.engine.choose_response = self._choose_response
+                self.engine.responses_enabled = lambda side: self.chain_enabled.get()
                 self.engine.choose_auto_play_slot_from_draw = self._choose_auto_play_slot_from_draw
                 self.engine.choose_summon_slot = self._choose_summon_slot
                 self.last_log_idx = 0

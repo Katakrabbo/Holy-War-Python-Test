@@ -128,6 +128,31 @@ def cleanup_zero_faith_saints(engine: "GameEngine") -> None:
                 destroy_saint_by_uid(engine, inst.owner, uid, cause="effect")
 
 
+def blocks_effect_destruction(engine: "GameEngine", uid: str, source_uid: str | None) -> bool:
+    """Check continuous immunity without spending optional destruction replacements."""
+    inst = engine.state.instances[uid]
+    source = engine.state.instances.get(source_uid)
+    if source is None or engine._find_board_owner_of_uid(uid) is None:
+        return False
+    enemy = source.owner != inst.owner
+    if dispatch(engine, "destruction_immunity", inst.owner, False, card=uid, source=source_uid):
+        return True
+    board = engine.state.players[inst.owner]
+    for protector in [uid, *board.artifacts, board.building]:
+        if not protector:
+            continue
+        guard = engine.state.instances[protector]
+        if runtime_cards.blocks_interaction(
+            guard.effect_name, event="destroy_by_effect",
+            source_owner="enemy" if enemy else "friendly", target_owner="friendly",
+            source_card_type=_norm(source.definition.card_type),
+            target_card_type=_norm(inst.definition.card_type), target_card_name=inst.definition.name,
+        ):
+            engine.state.log(f"{guard.definition.name} impedisce a {source.definition.name} di distruggere {inst.definition.name}.")
+            return True
+    return False
+
+
 # Handles the full saint-destruction pipeline, including prevention, survival, and aftermath.
 def destroy_saint_by_uid(
     engine: "GameEngine",
@@ -163,32 +188,12 @@ def destroy_saint_by_uid(
     if runtime_cards.apply_rule(engine, "prevent_saint_destruction", False, uid=uid, cause=cause):
         return
     if cause == "effect":
-        source_uid = str(engine.state.flags.get("_runtime_effect_source", ""))
-        if source_uid and source_uid in engine.state.instances:
-            source = engine.state.instances[source_uid]
-            if int(source.owner) != int(owner_idx):
-                source_type = _norm(source.definition.card_type)
-                defender = engine.state.players[owner_idx]
-                defensive_sources = [uid for uid in defender.artifacts if uid]
-                if defender.building:
-                    defensive_sources.append(defender.building)
-                for def_uid in defensive_sources:
-                    def_inst = engine.state.instances.get(def_uid)
-                    if def_inst is None:
-                        continue
-                    if runtime_cards.blocks_interaction(
-                        def_inst.effect_name,
-                        event="destroy_by_effect",
-                        source_owner="enemy",
-                        target_owner="friendly",
-                        source_card_type=source_type,
-                        target_card_type=_norm(inst.definition.card_type),
-                        target_card_name=inst.definition.name,
-                    ):
-                        engine.state.log(
-                            f"{def_inst.definition.name} impedisce a {source.definition.name} di distruggere {inst.definition.name}."
-                        )
-                        return
+        source_uid = by_whom or engine.state.flags.get("_runtime_effect_source") or engine.effect_source
+        if blocks_effect_destruction(engine, uid, source_uid):
+            return
+    from holywar.effects.card_scripts.operations import respond
+    if respond(engine, "before_destroy", owner_idx, uid):
+        return
     # Check if the card is currently in an attack or defense slot and clear that slot, keeping track of which slot it was in for later. If the card is not found in either slot, treat it as being on the field without a specific slot. This allows the destruction process to correctly handle the card's position on the board and apply any relevant effects based on whether it was in attack, defense, or just on the field.
     attack_slot = None
     defense_slot = None

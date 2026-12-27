@@ -19,6 +19,8 @@ def when_on_card_sent_to_graveyard(c, value):
 
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "field",
     "on_play_mode": "noop",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

@@ -5,6 +5,8 @@ CARD_NAME = "Quinto Sigillo: Rovina"
 TARGET_FILTER = {"card_type_in": ["artefatto", "edificio"]}
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

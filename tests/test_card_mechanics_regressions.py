@@ -454,7 +454,7 @@ def test_blocked_artifact_keeps_card_and_inspiration(monkeypatch):
     assert player.hand == ["c0"] and player.inspiration == 10
 
 
-def test_ai_chain_uses_two_legal_targets_for_quick_healing():
+def test_quick_healing_is_manual_even_with_two_legal_targets():
     engine = game("Cura Rapida", "Sif", "Muninn")
     ai = engine.state.players[1]
     ai.hand, ai.attack[0], ai.defense[0] = ["c0"], "c1", "c2"
@@ -462,9 +462,8 @@ def test_ai_chain_uses_two_legal_targets_for_quick_healing():
         card.owner = 1
     session = WebGameSession(Path("holywar/data/cards.json"), autoload=False)
     session.engine = engine
-    session._start_chain(0)
-    assert session.chain_priority_idx == 1
-    assert session._perform_ai_chain_step().ok
+    assert session._quick_hand_indexes(1) == []
+    assert engine.quick_play(1, 0, "c1,c2").ok
     assert ai.graveyard == ["c0"] and not session.chain_active
     for uid in ("c1", "c2"):
         inst = engine.state.instances[uid]

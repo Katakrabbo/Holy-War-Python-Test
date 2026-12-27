@@ -19,6 +19,8 @@ def on_play(runtime, engine, owner, source, targets, effect):
 
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "attack",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -30,8 +32,4 @@ SCRIPT = {
 ACTION_HANDLERS = {"resolve_tregua_armata_play": on_play}
 
 
-def when_require(c, value):
-    return bool(c.reaction())
-
-
-RULE_HOOKS = {"listen:require": when_require, "listen:reaction_attack": when_reaction_attack}
+RULE_HOOKS = {"listen:reaction_attack": when_reaction_attack}

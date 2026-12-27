@@ -556,12 +556,18 @@ class RuleAPI:
         return True
 
     # Targeting methods for selecting cards based on various criteria. These methods return lists of card UIDs that match the specified filters, and can be used by card scripts to implement effects that target specific cards on the field, in the graveyard, etc.
+    def _can_target(self, uid: str) -> bool:
+        from holywar.effects.card_scripts.operations import dispatch
+
+        source = self.state.flags.get("_runtime_effect_source") or self.engine.effect_source
+        return not dispatch(self.engine, "protected", self.controller_idx, False, card=uid, source=source)
+
     def target_saint_on_field(self, filter_function: Callable[[Any], bool] | None = None) -> list[str]:
         out: list[str] = []
         for idx in (0, 1):
             for uid in self.engine.all_saints_on_field(idx):
                 inst = self.state.instances[uid]
-                if filter_function is None or bool(filter_function(inst)):
+                if self._can_target(uid) and (filter_function is None or bool(filter_function(inst))):
                     out.append(uid)
         return out
 
@@ -571,7 +577,7 @@ class RuleAPI:
         opp = 1 - self.controller_idx
         for uid in self.engine.all_saints_on_field(opp):
             inst = self.state.instances[uid]
-            if filter_function is None or bool(filter_function(inst)):
+            if self._can_target(uid) and (filter_function is None or bool(filter_function(inst))):
                 out.append(uid)
         return out
 
@@ -584,14 +590,14 @@ class RuleAPI:
                 for idx in (0, 1):
                     for uid in self._iter_uids(idx, "field"):
                         inst = self.state.instances[uid]
-                        if filter_function is None or bool(filter_function(inst)):
+                        if self._can_target(uid) and (filter_function is None or bool(filter_function(inst))):
                             out.append(uid)
                             if len(out) >= n:
                                 return out
             else:
                 for uid in self._iter_uids(self.controller_idx, z):
                     inst = self.state.instances[uid]
-                    if filter_function is None or bool(filter_function(inst)):
+                    if self._can_target(uid) and (filter_function is None or bool(filter_function(inst))):
                         out.append(uid)
                         if len(out) >= n:
                             return out
@@ -621,6 +627,9 @@ class RuleAPI:
     def increase_faith(self, card_uid: str, amount: int, is_permanent: bool = True) -> None:
         inst = self.state.instances[card_uid]
         old = inst.current_faith or 0
+        source = self.state.flags.get("_runtime_effect_source") or self.engine.effect_source
+        if source and self.engine.blocks_faith_loss(card_uid, -int(amount), source):
+            return
         inst.current_faith = max(0, old + int(amount))
         self.emit("on_faith_changed", card=card_uid, old_value=old, new_value=inst.current_faith)
 

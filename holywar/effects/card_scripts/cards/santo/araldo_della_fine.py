@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = """Araldo della Fine"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "noop",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

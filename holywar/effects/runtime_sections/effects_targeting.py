@@ -77,9 +77,22 @@ class RuntimeEffectsTargetingMixin:
         script = self.get_script(inst.effect_name)
         if script is None:
             return
-        if not bool(script.play_requirements.get("auto_activate_when_discarded_from_hand_by_effect", False)):
+        from holywar.core.timing import response_event
+        if response_event(script) != "discard":
             return
         flags = engine.state.flags
+        from holywar.core.timing import responses_enabled
+        from holywar.effects.card_scripts.operations import respond
+
+        if not responses_enabled(engine, discarded_owner_idx):
+            return
+        choose = getattr(engine, "choose_response", None)
+        if choose and choose(discarded_owner_idx, "discard", discarded_uid, [discarded_uid]) != discarded_uid:
+            return
+        event = "curse" if _norm(inst.definition.card_type) == "maledizione" else "spell"
+        engine._emit_play_events(discarded_owner_idx, discarded_uid, _norm(inst.definition.card_type), None)
+        if respond(engine, event, 1-discarded_owner_idx, discarded_uid):
+            return
         previous_trigger_source = flags.get("_runtime_discard_trigger_source")
         flags["_runtime_discard_trigger_source"] = str(source_uid or "")
         try:

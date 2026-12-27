@@ -201,3 +201,71 @@ def test_join_timeout_password_and_unconfirmed_members():
     assert guest.phase == "waiting"
     host.leave()
     assert guest.phase == "return_browser"
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_host_after_leave_renews_expired_login_once(monkeypatch, repeat):
+    from holywar.multiplayer.bridge import BridgeError
+
+    game = client("host", {})
+    game.host({"room_name": "First"})
+    game.leave()
+    stale = game.bridge
+    fresh = Link("host", {})
+    attempts = []
+
+    def expire(op, payload=None, **kwargs):
+        if op == "create_lobby":
+            attempts.append(payload)
+            raise BridgeError("Errore EOS durante creazione lobby: InvalidAuth (4).")
+        assert op == "leave_lobby"
+
+    def reconnect(name):
+        assert stale.closed and game.bridge is None
+        assert name == "Ada"
+        game.bridge, game.user_id = fresh, "host"
+
+    stale.request = expire
+    monkeypatch.setattr(game, "_ensure_online", lambda name: reconnect(name) if game.bridge is None else None)
+    request = {"room_name": "Second", "player_name": "Ada", "password": "test"}
+    if repeat:
+        fresh.request = expire
+        with pytest.raises(BridgeError, match="InvalidAuth"):
+            game.host(request)
+        assert len(attempts) == 2 and not game.active
+    else:
+        assert game.host(request)["is_host"]
+        assert game.room_name == "Second" and game.password_protected
+        assert fresh.room == "mine" and len(attempts) == 1
+
+
+@pytest.mark.parametrize("disabled_seat", [0, 1])
+@pytest.mark.parametrize("decline", ["chain_pass", "set_chain"])
+def test_online_chain_off_removes_pending_priority_for_both_clients(disabled_seat, decline):
+    peers = {}
+    host, guest = client("host", peers), client("guest", peers)
+    host.host({"room_name": "Chain", "player_name": "Host"})
+    guest.join({"lobby_id": host.lobby_id, "player_name": "Guest"})
+    guest.members = ["host", "guest"]
+    host.room_action({"action": "select_role", "role": "player1"})
+    guest.room_action({"action": "select_role", "role": "player2"})
+    session = host.session
+    session.start_test_game({"mode": "local", "initial_draw": False, "active_player": disabled_seat,
+                             "players": [{"hand":["Preghiera","Barriera Magica"], "sin":10, "deck":["Sif"]}
+                                         for _ in range(2)]})
+    session.mode = "online"
+    host.phase = "playing"
+    host._broadcast_state(start=True)
+    responder, caster = (host, guest) if disabled_seat == 0 else (guest, host)
+    player, enemy = session.engine.state.players[disabled_seat], session.engine.state.players[1-disabled_seat]
+    assert caster.snapshot()["game"]["players"][0]["hand"][0]["manual_quick"]
+    assert caster.request("action", {"type":"play", "uid":enemy.hand[0]})["ok"]
+    assert responder.snapshot()["game"]["chain"]["quick_cards"] == [player.hand[1]]
+    assert caster.snapshot()["game"]["chain"]["quick_cards"] == []
+    assert enemy.sin == 10
+    assert responder.request("action", {"type":decline, "enabled":False})["ok"]
+    for peer in (host, guest):
+        assert not peer.snapshot()["game"]["chain"]["active"]
+    assert enemy.sin == 5
+    assert responder.snapshot()["game"]["chain"]["enabled"] == (decline == "chain_pass")
+    assert caster.snapshot()["game"]["chain"]["enabled"]

@@ -3,6 +3,8 @@
 CARD_NAME = """Profanatore"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "optional_enter": True,
     "on_enter_mode": "scripted",

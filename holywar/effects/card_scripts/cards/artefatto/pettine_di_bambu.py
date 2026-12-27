@@ -9,6 +9,8 @@ def when_reaction_target(c, value):
 
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "target",
     "on_play_mode": "noop",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

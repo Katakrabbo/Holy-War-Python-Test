@@ -3,6 +3,8 @@
 CARD_NAME = 'Proibizione Cristiana'
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "saint",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
@@ -18,7 +20,7 @@ SCRIPT = {
                 "min_targets": 1,
                 "max_targets": 1,
             },
-            "effect": {"action": "negate_next_activation", "amount": 1},
+            "effect": {"action": "cancel_current_event"},
         },
     ],
 }

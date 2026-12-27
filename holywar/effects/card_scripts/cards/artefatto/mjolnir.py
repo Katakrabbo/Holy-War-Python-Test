@@ -3,6 +3,8 @@
 CARD_NAME = """Mjolnir"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "noop",
     "play_requirements": {
         "controller_has_cards": {

@@ -24,6 +24,8 @@ def when_prevent(c, value):
 
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "field",
     "on_play_mode": "noop",
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",

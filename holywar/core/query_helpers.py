@@ -123,6 +123,14 @@ def consume_barrier(engine: "GameEngine", defender: CardInstance) -> str | None:
             parts = tag.split(":")
             if len(parts) >= 3:
                 source_uid = parts[2].strip()
+            if tag.startswith("barrier_once:attack:") and source_uid in engine.state.instances:
+                from holywar.core.timing import responses_enabled
+                owner = engine.state.instances[source_uid].owner
+                ask = getattr(engine, "choose_effect", None)
+                if not responses_enabled(engine, owner, source_uid) or (ask and not ask(
+                    owner, source_uid, f"Annullare l’attacco contro {defender.definition.name}?", None
+                )):
+                    continue
             try:
                 defender.blessed.pop(i)
             except Exception:

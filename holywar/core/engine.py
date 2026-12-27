@@ -502,6 +502,10 @@ class GameEngine:
             changes = self.stat_changes.setdefault(uid, {}).setdefault(stat, [])
             changes.append((source.definition.name, int(amount)))
 
+    def blocks_faith_loss(self, uid: str, amount: int, source_uid: str) -> bool:
+        faith = self.state.instances[uid].current_faith or 0
+        return 0 < faith <= amount and destruction_ops.blocks_effect_destruction(self, uid, source_uid)
+
     def take_damage(self, uid: str, amount: int) -> None:
         card = self.state.instances[uid]
         before = card.current_faith or 0
@@ -664,6 +668,10 @@ class GameEngine:
         amount = dispatch(self, "before_sin", player_idx, amount, source=self.effect_source or self.state.flags.get("_runtime_effect_source"))
         if amount <= 0:
             return
+        from holywar.effects.card_scripts.operations import respond
+        if not self.state.flags.get("sin_mirror_once", {}).get(str(player_idx)):
+            respond(self, "sin", player_idx, self.effect_source or self.state.flags.get("_runtime_effect_source")
+                    or self.state.flags.get("rule_turn", {}).get("attacking"), amount=amount)
         self.state.players[player_idx].sin += amount
         if source == 1 - player_idx:
             self._credit_sin(source, amount)
@@ -842,6 +850,10 @@ class GameEngine:
             self.state.log(f"{src_name}: attivazione fallita. {reason or 'Nessun bersaglio valido disponibile per questa abilita.'}")
             return ActionResult(False, reason or "Nessun bersaglio valido disponibile per questa abilita.")
         self.record_table_action("activate", player_idx, uid)
+        from holywar.effects.card_scripts.operations import respond
+        if inst.definition.card_type.casefold() == "santo" and respond(self, "saint", 1-player_idx, uid):
+            self.mark_activated_this_turn(uid)
+            return ActionResult(True, f"Attivazione di {src_name} annullata.")
         msg = resolve_activated_effect(self, player_idx, uid, target)
         self._cleanup_zero_faith_saints()
         self.check_win_conditions()

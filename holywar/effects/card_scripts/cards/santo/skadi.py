@@ -3,6 +3,8 @@
 CARD_NAME = """Skadi"""
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "noop",
     "play_targeting": "none",
     "on_enter_mode": "scripted",

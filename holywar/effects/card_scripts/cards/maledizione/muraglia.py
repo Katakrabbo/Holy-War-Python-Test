@@ -3,6 +3,9 @@
 CARD_NAME = 'Muraglia'
 
 SCRIPT = {
+    "chain_mode": "both",
+    "chain_event": "attack",
+    "play_requirements": {"first_attack_only": True},
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",

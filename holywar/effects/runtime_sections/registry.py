@@ -292,6 +292,8 @@ class RuntimeRegistryMixin:
         self.register_script(
             CardScript(
                 name=card_name,
+                chain_mode=spec.get("chain_mode", "manual"),
+                chain_event=spec.get("chain_event"),
                 action_handlers=dict(spec.get("action_handlers", {}) or {}),
                 rule_hooks=dict(spec.get("rule_hooks", {}) or {}),
                 targeting_handlers=dict(spec.get("targeting_handlers", {}) or {}),

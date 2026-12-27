@@ -3,14 +3,12 @@ from __future__ import annotations
 CARD_NAME = 'Sacrificio del Tempo'
 
 SCRIPT = {
+    "chain_mode": "reaction",
+    "chain_event": "discard",
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "auto",
-    "can_play_from_hand": False,
     "play_targeting": "none",
-    "play_requirements": {
-        "auto_activate_when_discarded_from_hand_by_effect": True,
-    },
     "triggered_effects": [],
     "on_play_actions": [
         {

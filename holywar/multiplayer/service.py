@@ -163,6 +163,27 @@ class MultiplayerService:
             "chain_auto": bool(payload.get("chain_auto", False)),
         }
 
+    def _lobby_request(self, display_name: str, operation: str, payload=None, **kwargs):
+        # Called under self.lock before entering a room. A live bridge can
+        # outlast its EOS login while the player is editing a deck.
+        assert self.bridge is not None
+        try:
+            return self.bridge.request(operation, payload, **kwargs)
+        except BridgeError as exc:
+            if "InvalidAuth (4)" not in str(exc):
+                raise
+        stale = self.bridge
+        if operation != "find_lobbies":
+            # Creation/join may have succeeded before a metadata call failed.
+            self.leave()
+        if self.bridge is stale:
+            self.bridge = None
+            self.user_id = None
+            stale.close()
+        self._ensure_online(display_name)
+        assert self.bridge is not None
+        return self.bridge.request(operation, payload, **kwargs)
+
     def find_lobbies(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
             profile = self._profile(payload)
@@ -170,7 +191,7 @@ class MultiplayerService:
             if self.active:
                 return {"ok": True, "rooms": []}
             assert self.bridge is not None
-            result = dict(self.bridge.request("find_lobbies", timeout=30) or {})
+            result = dict(self._lobby_request(profile["name"], "find_lobbies", timeout=30) or {})
             return {"ok": True, "rooms": list(result.get("rooms", []))}
 
     def host(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -185,7 +206,7 @@ class MultiplayerService:
             self._ensure_online(profile["name"])
             assert self.bridge is not None
             try:
-                created = dict(self.bridge.request("create_lobby", {
+                created = dict(self._lobby_request(profile["name"], "create_lobby", {
                     "roomName": room_name,
                     "passwordProtected": bool(password),
                     "playerNames": profile["name"],
@@ -228,7 +249,7 @@ class MultiplayerService:
             self._ensure_online(profile["name"])
             assert self.bridge is not None
             try:
-                joined = dict(self.bridge.request("join_lobby", {"lobbyId": lobby_id}) or {})
+                joined = dict(self._lobby_request(profile["name"], "join_lobby", {"lobbyId": lobby_id}) or {})
                 self.lobby_id = str(joined.get("lobbyId") or lobby_id)
                 self.owner_id = str(joined.get("ownerId") or "")
                 self.role, self.player_role, self.phase = "guest", None, "authenticating"
@@ -506,7 +527,8 @@ class MultiplayerService:
             raise ValueError("Gli spettatori non possono interagire con la partita.")
         if self.role == "host":
             result = self._execute(operation, payload, PLAYER_ROLES[self.player_role])
-            self._after_game_operation()
+            if operation in {"action", "decision"}:
+                self._after_game_operation()
             if isinstance(result.get("game"), dict):
                 return self._snapshot_for_role(
                     self.player_role,
@@ -545,21 +567,22 @@ class MultiplayerService:
             return self.session.play_options(payload, network_actor_idx=actor_idx)
         return self.session.activation_options(payload, network_actor_idx=actor_idx)
 
-    def _after_game_operation(self) -> None:
+    def _after_game_operation(self, *, reply_to: str | None = None) -> None:
         winner = self.session.engine.state.winner if self.session.engine else None
         if winner is not None:
             with self.lock:
                 self.finished_at = self.finished_at or int(time.time()*1000)
                 self.phase, self.message = "rematch", "Partita terminata. Scegli se giocare il rematch."
                 self.rematch_votes.clear()
-        self._broadcast_state()
+        self._broadcast_state(exclude=reply_to)
         if winner is not None:
             self._broadcast_room()
 
-    def _broadcast_state(self, *, start: bool = False) -> None:
+    def _broadcast_state(self, *, start: bool = False, exclude: str | None = None) -> None:
         if self.role != "host" or self.phase not in {"playing", "rematch"}:
             return
-        recipients = [(uid, str(p.get("role") or "spectator")) for uid, p in self.profiles.items() if uid != self.user_id]
+        recipients = [(uid, str(p.get("role") or "spectator")) for uid, p in self.profiles.items()
+                      if uid not in (self.user_id, exclude)]
         for user_id, role in recipients:
             with self.session.lock:
                 snapshot = self._snapshot_for_role(role)
@@ -784,7 +807,9 @@ class MultiplayerService:
                     result = self._execute(operation, dict(message.get("payload") or {}), PLAYER_ROLES[role])
                     if isinstance(result.get("game"), dict):
                         result = self._snapshot_for_role(role, ok=bool(result.get("ok")), message=str(result.get("message") or ""))
-                    self._after_game_operation()
+                    # The reply already contains the requesting player's state.
+                    if operation in {"action", "decision"}:
+                        self._after_game_operation(reply_to=sender if "game" in result else None)
             except Exception as exc:
                 result = {"ok": False, "message": str(exc)}
             self._send_message({"kind": "response", "request_id": request_id, "result": result}, sender)

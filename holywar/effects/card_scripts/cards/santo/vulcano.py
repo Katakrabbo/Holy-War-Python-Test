@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Vulcano"
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "play_cost_fixed": 9,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",

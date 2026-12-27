@@ -226,6 +226,16 @@ class RuntimeResolutionMixin:
         inst = engine.state.instances[uid]
         script = self._scripts.get(_norm(inst.effect_name), CardScript(name=inst.definition.name))
         from holywar.effects.card_scripts.operations import requirement
+        turn = engine.state.flags.get("rule_turn", {})
+        responding = (turn.get("reaction") or (None,))[0] == uid
+        if script.play_requirements.get("first_attack_only"):
+            if (not responding
+                    and turn.get("received_attack") == (engine.state.turn_number, player_idx)):
+                return False, "Hai già ricevuto il primo attacco del turno."
+        if script.chain_mode == "reaction" and not responding and _norm(inst.definition.card_type) in {"benedizione", "maledizione"}:
+            return False, "Questa carta si usa solo in risposta a un evento compatibile."
+        if not responding and script.play_requirements.get("discard_for_response") and len(engine.state.players[player_idx].hand) < 2:
+            return False, "Serve una seconda carta da scartare."
         if not requirement(engine,player_idx,uid):
             return False, "Condizioni di gioco non soddisfatte."
         if not script.can_play_from_hand:
@@ -385,6 +395,22 @@ class RuntimeResolutionMixin:
                     "_runtime_reveal_card", "_runtime_redraw_event_card",
                     "_runtime_action_index_resume", "_runtime_selected_"))}
 
+    def _target_interrupted(self, engine, owner, source, action, targets):
+        # Validation and target previews must never trigger a reaction.
+        if _norm(action.target.type) not in {"selected_target", "selected_targets"}:
+            return False
+        from holywar.effects.card_scripts.operations import respond
+
+        kind = _norm(engine.state.instances[source].definition.card_type)
+        for uid in list(targets):
+            if engine._find_board_owner_of_uid(uid) != 1 - owner:
+                continue
+            if respond(engine, "target", 1 - owner, uid, source=source, curse=kind == "maledizione"):
+                return True
+            if not self._is_uid_on_field(engine, uid):
+                targets.remove(uid)
+        return False
+
     def _apply_sequence_step(self, engine, owner_idx, source_uid, targets, effect, mode, index):
         """Keep a summoning effect suspended until its summoned card finishes entering."""
         flags = engine.state.flags
@@ -439,6 +465,8 @@ class RuntimeResolutionMixin:
                 targets = self._collect_selectable_targets_for_manual_target(engine, owner_idx, action.target)
             else:
                 targets = self._resolve_targets(engine, owner_idx, action.target)
+            if self._target_interrupted(engine, owner_idx, source_uid, action, targets):
+                break
             self._log_script_action(engine, source_uid, action.effect, targets)
             if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "play", i):
                 break
@@ -605,6 +633,8 @@ class RuntimeResolutionMixin:
             ):
                 continue
             targets = self._resolve_targets(engine, owner_idx, action.target)
+            if self._target_interrupted(engine, owner_idx, source_uid, action, targets):
+                break
             self._log_script_action(engine, source_uid, action.effect, targets)
             if self._apply_sequence_step(engine, owner_idx, source_uid, targets, action.effect, "activate", i):
                 break
@@ -1217,6 +1247,9 @@ class RuntimeResolutionMixin:
         *,
         source_uid: str | None = None,
     ) -> list[str]:
+        from holywar.effects.card_scripts.operations import dispatch
+
+        selected = _norm(target.type) in {"selected_target", "selected_targets"}
         needle_in = {_norm(v) for v in target.card_filter.name_in}
         needle = _norm(target.card_filter.name_contains or "")
         type_filter = {_norm(v) for v in target.card_filter.card_type_in}
@@ -1308,6 +1341,8 @@ class RuntimeResolutionMixin:
                 half_cost = (max(0, int(inst.definition.faith or 0)) + 1) // 2
                 if total_inspiration < half_cost:
                     continue
+            if selected and dispatch(engine, "protected", owner_idx, False, card=uid, source=source_uid):
+                continue
             source_inst = engine.state.instances.get(source_uid) if source_uid else None
             source_type = _norm(source_inst.definition.card_type) if source_inst is not None else ""
             if source_type:

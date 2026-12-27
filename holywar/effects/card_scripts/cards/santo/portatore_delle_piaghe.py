@@ -3,6 +3,8 @@ from __future__ import annotations
 CARD_NAME = "Portatore delle Piaghe"
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "scripted",
     "on_enter_mode": "auto",
     "on_activate_mode": "scripted",
@@ -43,18 +45,11 @@ SCRIPT = {
             },
         }
     },
-    "protection_rules": [
-        {
-            "event": "target_by_effect",
-            "source_owner": "any",
-            "target_owner": "any",
-            "target_names": ["Portatore delle Piaghe"],
-        }
-    ],
     "triggered_effects": [],
     "on_play_actions": [],
     "on_activate_actions": [
         {
+            "condition": {"turn_scope": "my"},
             "target": {"type": "source_card"},
             "effect": {
                 "action": "choose_and_activate_effect",
@@ -73,3 +68,11 @@ SCRIPT = {
         }
     ],
 }
+
+
+def protect_from_other_cards(c, value):
+    if c.x == c.u and c.data.get("source") != c.u:
+        return True
+
+
+RULE_HOOKS = {"listen:protected": protect_from_other_cards}

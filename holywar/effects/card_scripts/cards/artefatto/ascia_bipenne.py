@@ -21,6 +21,8 @@ def when_protected(c, value):
 
 
 SCRIPT = {
+    "chain_mode": "manual",
+    "chain_event": None,
     "on_play_mode": "noop",
     "on_enter_mode": "scripted",
     "on_activate_mode": "auto",
